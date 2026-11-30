@@ -109,6 +109,25 @@ describe('errorLabel', () => {
     expect(label).toContain('Riprendi');
   });
 
+  it('words the per-minute quota pause of a block as a pause, without the 4 attempts', () => {
+    const label = errorLabel('phase1_chunk_failed_2', 'CircuitBreakerExhaustedError: Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Progressi salvati.');
+    expect(label).toBe('Blocco 2 in pausa. Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Progressi salvati. Clicca Riprendi per continuare dal blocco 2.');
+    expect(label).not.toContain('tentativi');
+    // The busy server did make 4 attempts.
+    expect(errorLabel('phase1_chunk_failed_2', 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.')).toContain('Errore al blocco 2 dopo 4 tentativi.');
+  });
+
+  it('names the real status of a rejected phase-1 request, not always 400', () => {
+    // The queue card gets the raw detail, the console the short reason: both name the status.
+    expect(errorLabel('bad_request_phase1', 'PermanentError: 403 permission_denied permission denied on resource project demo.'))
+      .toBe('Richiesta non valida durante la trascrizione (errore 403).');
+    expect(errorLabel('bad_request_phase1', 'Richiesta rifiutata da Gemini (errore 404).'))
+      .toBe('Richiesta non valida durante la trascrizione (errore 404).');
+    // No status in the detail (or no detail): the usual wording.
+    expect(errorLabel('bad_request_phase1')).toBe('Richiesta non valida durante la trascrizione (errore 400).');
+    expect(errorLabel('bad_request_phase1', 'PermanentError: richiesta rifiutata')).toBe('Richiesta non valida durante la trascrizione (errore 400).');
+  });
+
   it('maps phase1_chunk_failed_ with getaddrinfo / network detail to friendly Italian network message', () => {
     const label = errorLabel('phase1_chunk_failed_1', 'ConnectError: [Errno 11001] getaddrinfo failed');
     expect(label).toContain('Errore di connessione al blocco 1');

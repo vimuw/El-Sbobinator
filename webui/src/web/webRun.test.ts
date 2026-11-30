@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileDescriptor } from '../appState';
-import { CancelledError, CircuitBreakerExhaustedError, DegenerateOutputError, InvalidKeyError, QuotaDailyLimitError } from './pipeline/retry';
+import { CancelledError, CircuitBreakerExhaustedError, DegenerateOutputError, InvalidKeyError, PermanentError, QuotaDailyLimitError } from './pipeline/retry';
+import { GeminiHttpError } from './pipeline/gemini';
 import { FileMismatchError, defaultSettings, type AudioSource } from './pipeline/run';
 import { fileIdentity, newSession, sameFile, type CheckpointStore, type SessionState } from './pipeline/session';
-import { LOST_FILE_MESSAGE, UNSUPPORTED_FORMAT_MESSAGE, failurePayload, runWebFile, type WebRunOptions } from './webRun';
+import { LOST_FILE_MESSAGE, UNSUPPORTED_FORMAT_MESSAGE, consoleFailureLine, failurePayload, runWebFile, type WebRunOptions } from './webRun';
 
 type Reply = { status?: number; json: unknown };
 const okText = (text: string): Reply => ({ json: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] } });
@@ -115,6 +116,24 @@ describe('failurePayload', () => {
     const payload = failurePayload(new CircuitBreakerExhaustedError('503'), state('phase1', 2), base, Date.UTC(2026, 0, 1));
     expect(payload).toMatchObject({ error: 'phase1_chunk_failed_3', retryable: true, retry_reason: 'circuit_breaker_paused', recommended_retry_at: '2026-01-01T00:30:00.000Z' });
     expect(failurePayload(new CircuitBreakerExhaustedError('503'), state('phase2'), base).error).toBe('processing_failed');
+  });
+
+  it('keeps the busy wording for a server that never answers, and the saved progress after block 1', () => {
+    const busy = failurePayload(new CircuitBreakerExhaustedError('503 unavailable the model is overloaded'), state('phase1', 2), base);
+    expect(busy.error_detail).toBe('CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.');
+    const minute = failurePayload(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute'), state('phase2'), base);
+    expect(minute.error_detail).toBe('CircuitBreakerExhaustedError: Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Progressi salvati.');
+  });
+
+  it('says Gemini did not answer in time for a breaker that gave up on timeouts, not a busy server', () => {
+    // Regression: every attempt timing out was worded "server occupato", while the console said "non ha risposto in tempo".
+    const timeout = new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out');
+    const phase1 = failurePayload(timeout, state('phase1', 2), base);
+    expect(phase1).toMatchObject({ error: 'phase1_chunk_failed_3', retryable: true, retry_reason: 'circuit_breaker_paused' });
+    expect(phase1.error_detail).toBe('CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi. Progressi salvati.');
+    expect(failurePayload(timeout, state('phase1'), base).error_detail).toBe('CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi.');
+    expect(failurePayload(new CircuitBreakerExhaustedError('504 deadline_exceeded deadline exceeded'), state('phase2'), base))
+      .toMatchObject({ error: 'processing_failed', error_detail: 'CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi. Progressi salvati.' });
   });
 
   it('gives readable text for key, degenerate, mismatch and storage errors', () => {
@@ -320,6 +339,96 @@ describe('runWebFile', () => {
     await expect(runWebFile(options)).resolves.toBe('paused');
     expect(named('fileFailed')).toEqual([expect.objectContaining({ error: 'phase1_chunk_failed_1', retry_reason: 'circuit_breaker_paused' })]);
     expect(named('processDone')).toEqual([expect.objectContaining({ paused: 1, failed: 0 })]);
+    // The console words it like the queue card: no bridge code or class name, and nothing
+    // transcribed means no "Progressi salvati".
+    expect(named('appendConsole')).toContain('❌ Errore al blocco 1 dopo 4 tentativi. Dettaglio: Gemini non risponde dopo vari tentativi (server occupato). Clicca Riprendi per continuare dal blocco 1.');
+  });
+
+  it('pauses on requests that keep timing out, worded as no answer in time rather than a busy server', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (!url.includes(':generateContent')) throw new Error(`unexpected request ${url}`);
+      throw new DOMException('signal timed out', 'TimeoutError');
+    }));
+    const { options, named } = setup();
+    await expect(runWebFile(options)).resolves.toBe('paused');
+    const [payload] = named('fileFailed') as Array<{ error_detail?: string }>;
+    expect(payload).toMatchObject({ error: 'phase1_chunk_failed_1', retry_reason: 'circuit_breaker_paused' });
+    expect(payload.error_detail).toBe('CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi.');
+    const line = (named('appendConsole') as string[]).find(text => text.startsWith('❌'));
+    expect(line).toBe('❌ Errore al blocco 1 dopo 4 tentativi. Dettaglio: Gemini non ha risposto in tempo, anche dopo vari tentativi. Clicca Riprendi per continuare dal blocco 1.');
+    expect(line).not.toContain('server occupato');
+  });
+
+  // Google's free-tier per-minute body: it also says "exceeded your current quota".
+  const minuteMessage = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.6-flash';
+  const minute: Reply = { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: minuteMessage, details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '13s' },
+  ] } } };
+
+  it('pauses the revision too on a per-minute quota that outlasts the wait', async () => {
+    // Regression: phase 2 swallowed this breaker and ended the run with the section unrevised.
+    mockGemini([okText(chunkText(1)), minute, minute]);
+    const { options, named, records } = setup();
+    await expect(runWebFile(options)).resolves.toBe('paused');
+    const [payload] = named('fileFailed') as Array<{ error_detail?: string }>;
+    expect(payload).toMatchObject({ error: 'processing_failed', retry_reason: 'circuit_breaker_paused', retryable: true });
+    expect(payload.error_detail).toBe('CircuitBreakerExhaustedError: Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Progressi salvati.');
+    expect(named('fileDone')).toEqual([]);
+    // The section is still to revise when the run resumes.
+    expect([...records.values()][0]).toMatchObject({ stage: 'phase2', revised: [null], failedBlocks: [] });
+  });
+
+  it('pauses on a per-minute quota that outlasts the wait, without calling Gemini busy', async () => {
+    mockGemini([minute, minute]);
+    const { options, named } = setup();
+    await expect(runWebFile(options)).resolves.toBe('paused');
+    const [payload] = named('fileFailed') as Array<{ error_detail?: string }>;
+    expect(payload).toMatchObject({ error: 'phase1_chunk_failed_1', retry_reason: 'circuit_breaker_paused' });
+    expect(payload.error_detail).toBe('CircuitBreakerExhaustedError: Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa.');
+    const line = (named('appendConsole') as string[]).find(text => text.startsWith('❌'));
+    // Two requests (one after Google's retry delay), not 4 attempts: worded as a pause.
+    expect(line).toBe('❌ Blocco 1 in pausa. Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Clicca Riprendi per continuare dal blocco 1.');
+    expect(line).not.toContain('server occupato');
+  });
+
+  it('writes Gemini’s raw JSON body to the bug-report detail only, not to the console', async () => {
+    // A 403 fails at once (a 400 first retries the block by upload).
+    const rejected: Reply = { status: 403, json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Permission denied on resource project demo.' } } };
+    mockGemini([rejected]);
+    const { options, named } = setup();
+    await expect(runWebFile(options)).resolves.toBe('failed');
+    const [payload] = named('fileFailed') as Array<{ error: string; error_detail?: string }>;
+    expect(payload.error).toBe('bad_request_phase1');
+    expect(payload.error_detail).toContain('{"error"');
+    const line = (named('appendConsole') as string[]).find(text => text.startsWith('❌'));
+    // The label names the real status, so no "Dettaglio" repeats it with another code.
+    expect(line).toBe('❌ Richiesta non valida durante la trascrizione (errore 403).');
+
+    // When the label already names the status, no "Dettaglio" repeats it.
+    const badRequest = new PermanentError('400 invalid_argument request contains an invalid argument. {"error": {"code": 400}}');
+    expect(consoleFailureLine(failurePayload(badRequest, { stage: 'phase1', chunkTexts: [] } as unknown as SessionState, { index: 0, id: 'f1' }), badRequest))
+      .toBe('❌ Richiesta non valida durante la trascrizione (errore 400).');
+
+    // In phase 2 the same rejection is a processing_failed whose detail is the raw body too.
+    const revision = failurePayload(badRequest, { stage: 'phase2', chunkTexts: ['t'] } as unknown as SessionState, { index: 0, id: 'f1' });
+    expect(revision.error_detail).toContain('{"error"');
+    expect(consoleFailureLine(revision, badRequest)).toBe('❌ Elaborazione non completata. Dettaglio: Richiesta rifiutata da Gemini (errore 400).');
+
+    // A phase-1 fallback puts the detail inside the label: there too, the short reason, no class name.
+    const error = new GeminiHttpError(418, 'TEAPOT', 'I am a teapot.', null, '{"error": {"code": 418, "message": "I am a teapot."}}');
+    const fallback = failurePayload(error, { stage: 'phase1', chunkTexts: ['t'] } as unknown as SessionState, { index: 0, id: 'f1' });
+    expect(fallback.error_detail).toBe('GeminiHttpError: 418 TEAPOT. I am a teapot.');
+    expect(consoleFailureLine(fallback, error)).toBe('❌ Errore al blocco 2 dopo 4 tentativi. Dettaglio: Errore 418 di Gemini: I am a teapot. Clicca Riprendi per continuare dal blocco 2.');
+  });
+
+  it('writes a failure in the console in words, with the detail the label leaves out', () => {
+    expect(consoleFailureLine({ index: 0, id: 'f1', error: 'processing_failed', error_detail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.' }))
+      .toBe('❌ Elaborazione non completata. Dettaglio: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.');
+    expect(consoleFailureLine({ index: 0, id: 'f1', error: 'quota_daily_limit_phase1', error_detail: 'api_key_prompt_timeout' }))
+      .toBe('❌ Attesa chiave API scaduta. Sessione salvata — riprendi quando vuoi.');
+    expect(consoleFailureLine({ index: 0, id: 'f1', error: 'phase1_chunk_failed_3', error_detail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.' }))
+      .not.toContain('phase1_chunk_failed');
   });
 
   describe('no model switch when the first block fails', () => {

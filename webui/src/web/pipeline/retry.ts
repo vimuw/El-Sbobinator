@@ -66,13 +66,19 @@ export function isQuotaRelated(text: string, code: number | null): boolean {
   return code === 429 || ['resource_exhausted', 'quota', 'rate limit', 'too many requests'].some(marker => text.includes(marker));
 }
 
-const MINUTE_ONLY = ['per minute', 'per-minute', 'per_minute', 'requests_per_minute', 'requests per minute', 'requestsperminute', 'tokens_per_minute', 'tokens per minute', 'tokensperminute', 'tpm', 'rpm', 'generatecontenttokenspermodelperminute', 'generatecontentrequestspermodelperminute'];
-const DAILY_EXPLICIT = ['per day', 'per-day', 'per_day', 'perday', 'daily', 'generaterequestsperday', 'generate_content_free_tier_requests', 'requests_per_day', 'requests per day', 'exceeded your current quota'];
+// 'perminute' covers every per-minute quotaId (GenerateRequestsPerMinutePerProjectPerModel,
+// GenerateContentInputTokensPerModelPerMinute…); no per-day quotaId contains it.
+const MINUTE_ONLY = ['per minute', 'per-minute', 'per_minute', 'perminute', 'requests_per_minute', 'requests per minute', 'tokens_per_minute', 'tokens per minute', 'tpm', 'rpm'];
+// Markers only a per-day quota carries. The free tier's per-minute 429 also says "exceeded your
+// current quota" and names the generate_content_free_tier_requests metric, so those two mean a
+// daily quota only when no per-minute marker (its quotaId, GenerateRequestsPerMinute…) is there.
+const DAY_SCOPED = ['per day', 'per-day', 'per_day', 'perday', 'daily', 'generaterequestsperday', 'requests_per_day', 'requests per day'];
+const DAILY_EXPLICIT = [...DAY_SCOPED, 'generate_content_free_tier_requests', 'exceeded your current quota'];
 const HARD_LIMIT = [...DAILY_EXPLICIT, 'generatecontentfreetierrequests', 'requestsperday', 'check your plan and billing', 'plan and billing', 'insufficient_quota', 'insufficient quota', 'insufficient_balance', 'insufficient balance', 'billing', 'credit', 'balance'];
 
 export function isDailyOrKeyExhausted(rawText: string, code: number | null): boolean {
   const text = collapse(rawText);
-  if (MINUTE_ONLY.some(marker => text.includes(marker)) && !DAILY_EXPLICIT.some(marker => text.includes(marker))) return false;
+  if (MINUTE_ONLY.some(marker => text.includes(marker)) && !DAY_SCOPED.some(marker => text.includes(marker))) return false;
   if (HARD_LIMIT.some(marker => text.includes(marker))) return true;
   if (/\btokens?\b/.test(text) && ['exhaust', 'exceeded', 'finished', 'ended', 'insufficient', 'unavailable', 'depleted'].some(marker => text.includes(marker))) return true;
   return code === 503 && text.includes('resource_exhausted');
@@ -96,6 +102,41 @@ export function isInvalidKey(text: string, code: number | null): boolean {
 export function isDeterministicClientError(text: string, code: number | null): boolean {
   if (code !== null && [400, 401, 403].includes(code)) return true;
   return ['invalid_argument', 'bad request', 'unauthenticated', 'permission_denied', 'permission denied', 'api key not valid', 'api_key_invalid', 'invalid api key', 'forbidden', 'access denied'].some(marker => text.includes(marker));
+}
+
+const timedOut = (text: string) => ['timeout', 'timed out', 'deadline exceeded'].some(marker => text.includes(marker));
+
+/** A breaker that gave up because the requests timed out (ours or Gemini's deadline), not on a busy server or a quota. */
+export function isTimeoutBreaker(error: unknown): boolean {
+  if (!(error instanceof CircuitBreakerExhaustedError)) return false;
+  const text = errorText(error);
+  return !isQuotaRelated(text, null) && timedOut(text);
+}
+
+/** Why a request failed in the end, in Italian for the console: no class name, no raw JSON body. */
+export function failureReason(error: unknown): string {
+  const text = errorText(error);
+  const attempts = MODEL_UNAVAILABLE_RETRY_DELAYS.length + 1;
+  if (error instanceof CircuitBreakerExhaustedError) {
+    if (isQuotaRelated(text, null)) return 'limite di richieste al minuto di Gemini ancora attivo dopo l’attesa';
+    if (isTimeoutBreaker(error)) return `Gemini non ha risposto in tempo, anche dopo ${attempts} tentativi`;
+    return `server Gemini occupato anche dopo ${attempts} tentativi`;
+  }
+  if (error instanceof NetworkError) return timedOut(text) ? 'Gemini non ha risposto in tempo' : 'connessione a Gemini non riuscita';
+  if (error instanceof InvalidKeyError) return 'chiave API non valida';
+  if (error instanceof ModelNotFoundError) return 'modello non disponibile per questa chiave';
+  if (error instanceof PermanentError) {
+    // Its message is errorText of the HTTP error, which starts with the status.
+    const status = error.message.match(/^\d{3}\b/)?.[0];
+    return status ? `richiesta rifiutata da Gemini (errore ${status})` : 'richiesta rifiutata da Gemini';
+  }
+  // The caller ends the sentence: no period of the message's own.
+  const trimEnd = (message: string) => message.replace(/[.\s]+$/, '');
+  if (error instanceof GeminiHttpError) {
+    const message = trimEnd(error.apiMessage.slice(0, 160));
+    return `errore ${error.status} di Gemini${message ? `: ${message}` : ''}`;
+  }
+  return trimEnd(error instanceof Error ? error.message : String(error)).slice(0, 200);
 }
 
 export interface RetryEnv {
@@ -155,7 +196,10 @@ export async function retryWithQuota<T>(fn: (call: number) => Promise<T>, env: R
 
       if (error instanceof NetworkError && (env.isHidden() || env.wasHiddenSince(startedAt)) && hiddenRetries < MAX_HIDDEN_PAGE_RETRIES) {
         hiddenRetries += 1;
-        env.log(`Richiesta interrotta mentre la pagina era in background (${label}): riprovo appena torni sulla pagina.`);
+        // Our own request timeout fires whether or not the browser suspended the page: say which.
+        env.log(timedOut(text)
+          ? `Nessuna risposta da Gemini nel tempo massimo mentre la pagina era in background (${label}): riprovo appena torni sulla pagina.`
+          : `Richiesta interrotta mentre la pagina era in background (${label}): riprovo appena torni sulla pagina.`);
         await env.waitVisible();
         continue;
       }

@@ -1,8 +1,8 @@
 import type React from 'react';
-import { CircleAlert, FileText, FileX, HardDrive, KeyRound, Pause, RotateCcw, ServerCrash, Sparkles, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react';
+import { CircleAlert, FileText, FileX, HardDrive, KeyRound, Pause, RotateCcw, ServerCrash, Sparkles, TimerOff, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react';
 import type { RunOutcome } from '../appState';
 import { isKeyProblemMessage } from '../keyProblemMessages';
-import { errorLabel, isNetworkError, isQuotaError, isResumableError } from '../utils';
+import { BREAKER_PAUSE_REASON, breakerPauseCause, errorLabel, isNetworkError, isQuotaError, isResumableError } from '../utils';
 
 // What the last batch left for the user to do, in the place the processing banner had: a file
 // stopped (paused or failed) or finished with warnings. Notifications keep the history; this says
@@ -79,13 +79,19 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRes
   const label = errorLabel(outcome.error, outcome.errorDetail);
   if (outcome.retryReason === 'circuit_breaker_paused') {
     const at = retryTime(outcome.recommendedRetryAt);
-    return {
-      tone: 'warning',
-      icon: <ServerCrash className={ICON} />,
-      title: 'Sbobina in pausa: Gemini è sovraccarico',
-      message: `I server di Google non hanno risposto dopo 4 tentativi. I blocchi già fatti sono salvati: riprova tra qualche minuto${at ? ` (meglio dopo le ${at})` : ''}.`,
-      primary: resume(),
-    };
+    // Stopped on block 1 of phase 1 the detail has no "Progressi salvati": nothing transcribed yet.
+    const retry = `${outcome.errorDetail?.includes('Progressi salvati') ? 'I blocchi già fatti sono salvati: riprova' : 'Riprova'} tra qualche minuto${at ? ` (meglio dopo le ${at})` : ''}.`;
+    const cause = breakerPauseCause(outcome.errorDetail);
+    const message = `${BREAKER_PAUSE_REASON[cause]} ${retry}`;
+    // The free tier's per-minute limit, still on after the wait Google asked for: not an overload.
+    if (cause === 'minute') {
+      return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa: limite di richieste al minuto', message, primary: resume() };
+    }
+    // Every attempt timed out: Gemini did not answer in time, which is not an overloaded server.
+    if (cause === 'timeout') {
+      return { tone: 'warning', icon: <TimerOff className={ICON} />, title: 'Sbobina in pausa: Gemini non risponde in tempo', message, primary: resume() };
+    }
+    return { tone: 'warning', icon: <ServerCrash className={ICON} />, title: 'Sbobina in pausa: Gemini è sovraccarico', message, primary: resume() };
   }
   if (outcome.kind === 'paused') {
     return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa', message: label, primary: resume() };

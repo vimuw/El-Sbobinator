@@ -154,22 +154,57 @@ export function localMacroCleanup(md: string): [string, number, number] {
   return [kept.join('\n\n').trim(), removedExact, removedAdj];
 }
 
-/** Port of build_macro_blocks. */
-export function buildMacroBlocks(text: string, limit: number): string[] {
+/**
+ * Characters on each side of an audio seam kept inside one revision section. Chunks overlap by
+ * 60 s of audio (about 1 000 characters), which phase 1 often transcribes again in other words
+ * at the start of the next chunk: the revision removes that repeat only when it sees both copies.
+ */
+export const SEAM_WINDOW_CHARS = 2000;
+
+/** The phase-2 text: every phase-1 chunk between blank lines, as the desktop joined them. */
+export function joinChunkTexts(chunks: readonly string[]): string {
+  return chunks.map(text => `\n\n${text}\n\n`).join('');
+}
+
+/** Offsets in joinChunkTexts(chunks) where chunk k+1 starts. */
+export function chunkSeams(chunks: readonly string[]): number[] {
+  const seams: number[] = [];
+  let offset = 0;
+  chunks.forEach((text, k) => {
+    offset += text.length + 4;
+    if (k < chunks.length - 1) seams.push(offset);
+  });
+  return seams;
+}
+
+/** The revision sections of a lecture, cut away from the audio seams. */
+export function buildRevisionSections(chunks: readonly string[], limit: number): string[] {
+  return buildMacroBlocks(joinChunkTexts(chunks), limit, chunkSeams(chunks));
+}
+
+/**
+ * Port of build_macro_blocks: a section closes at a heading once past 70% of `limit`, or before
+ * the paragraph that would overflow it. With `seams` (offsets in `text`), the heading close skips
+ * headings within SEAM_WINDOW_CHARS of a seam: every chunk starts with a heading, so the first
+ * heading past 70% is often the seam itself. Without seams it splits exactly as the desktop did.
+ */
+export function buildMacroBlocks(text: string, limit: number, seams: readonly number[] = []): string[] {
   const blocks: string[] = [];
   let parts: string[] = [];
   let len = 0;
+  let offset = 0;
   const headingRe = /^\s*#{1,3}\s+\S/;
   for (const paragraph of text.split('\n\n')) {
     const seg = paragraph + '\n\n';
     const isHeading = headingRe.test(paragraph);
     const pastSoft = len > limit * 0.7;
     const hasContent = len > 500;
+    const nearSeam = seams.some(seam => Math.abs(seam - offset) <= SEAM_WINDOW_CHARS);
     if (len + paragraph.length > limit && parts.length) {
       blocks.push(parts.join(''));
       parts = [seg];
       len = seg.length;
-    } else if (isHeading && pastSoft && hasContent && parts.length) {
+    } else if (isHeading && pastSoft && hasContent && !nearSeam && parts.length) {
       blocks.push(parts.join(''));
       parts = [seg];
       len = seg.length;
@@ -177,6 +212,7 @@ export function buildMacroBlocks(text: string, limit: number): string[] {
       parts.push(seg);
       len += seg.length;
     }
+    offset += seg.length;
   }
   if (parts.length) {
     const joined = parts.join('');

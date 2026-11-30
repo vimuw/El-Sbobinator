@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_REVISIONE, PROMPT_SISTEMA } from '../../generationProfile';
 import { NOTICE_PREFIX } from '../../phaseLabels';
-import { CancelledError, QuotaDailyLimitError } from './retry';
+import { CancelledError, CircuitBreakerExhaustedError, QuotaDailyLimitError } from './retry';
 import { FileMismatchError, defaultSettings, duration, retryFailedSections, runPipeline, type AudioSource, type PipelineEnv, type PreparedAudio } from './run';
 import { newSession, type CheckpointStore, type SessionState } from './session';
 
@@ -14,6 +14,14 @@ type Reply = { status?: number; json?: unknown; text?: string } | ((body: Gemini
 
 const okText = (text: string) => ({ json: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] } });
 const chunkText = (i: number) => `## Argomento ${i}\n\n` + `Il blocco ${i} spiega la fisiologia del nefrone con molti dettagli unici numero ${i}. `.repeat(4).trim();
+
+// Google's free-tier per-minute 429: it also says "exceeded your current quota", and names its retry delay.
+const minuteMessage = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.6-flash';
+const minuteQuota = { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: minuteMessage, details: [
+  { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] },
+  { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '13s' },
+] } } };
+const busyServer = { status: 503, json: { error: { code: 503, status: 'UNAVAILABLE', message: 'The model is overloaded.' } } };
 
 // A scripted Gemini: each generateContent call takes the next reply; uploads are answered too.
 function mockGemini(replies: Reply[]) {
@@ -279,6 +287,91 @@ describe('runPipeline', () => {
     expect(saved.at(-1)!.chunkTexts).toEqual([chunkText(1)]);
   });
 
+  it('says in plain Italian why a section failed and that it comes back after the others', async () => {
+    const busy = { status: 503, json: { error: { code: 503, status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.' } } };
+    mockGemini([okText(chunkText(1)), busy, busy, busy, busy, okText('## Rivisto\n\nTesto rivisto.')]);
+    const { env, consoleLines } = makeEnv(fakeAudio(1));
+    const state = await runPipeline(session('gemini-3.6-flash', 22000), env);
+    expect(consoleLines).toContain('⚠ Revisione della sezione 1/1 non riuscita: server Gemini occupato anche dopo 4 tentativi. La riprovo dopo le altre sezioni.');
+    expect(consoleLines.filter(line => line.includes('non riuscita'))).toHaveLength(1);
+    expect(consoleLines.some(line => line.includes('{') || line.includes('high demand'))).toBe(false);
+    expect(state.failedBlocks).toEqual([]);
+  });
+
+  it('keeps the transcription time spent before a stop, for the final "Tempi" of the resumed run', async () => {
+    let clock = 0;
+    const { env, saved, controller } = makeEnv(fakeAudio(2), { now: () => clock });
+    mockGemini([() => {
+      clock += 9 * 60_000;
+      return okText(chunkText(1));
+    }, () => {
+      clock += 4 * 60_000;
+      controller.abort();
+      return okText(chunkText(2));
+    }]);
+    await expect(runPipeline(session(), env)).rejects.toBeInstanceOf(CancelledError);
+    // Block 1 is kept and the stop lands in phase 1: its 13 minutes are saved, not only at its end.
+    expect(saved.at(-1)!.stage).toBe('phase1');
+    expect(saved.at(-1)!.chunkTexts).toEqual([chunkText(1)]);
+    expect(saved.at(-1)!.phaseMs.phase1).toBe(13 * 60_000);
+  });
+
+  it('keeps the revision time spent before a stop, for the final "Tempi" of the resumed run', async () => {
+    let clock = 0;
+    const { env, saved, controller } = makeEnv(fakeAudio(1), { now: () => clock });
+    mockGemini([okText(chunkText(1)), () => {
+      clock += 26 * 60_000;
+      controller.abort();
+      return okText('## Rivisto\n\nTesto rivisto.');
+    }]);
+    await expect(runPipeline(session('gemini-3.6-flash', 22000), env)).rejects.toBeInstanceOf(CancelledError);
+    expect(saved.at(-1)!.stage).toBe('phase2');
+    expect(saved.at(-1)!.phaseMs.phase2).toBe(26 * 60_000);
+  });
+
+  it('pauses on a per-minute limit still on after the wait, and revises that section on resume', async () => {
+    // Regression: the quota-related breaker was swallowed like a busy server, so the section went
+    // to the retry pass and, failing again, the run ended with it unrevised instead of pausing.
+    mockGemini([okText(chunkText(1)), minuteQuota, minuteQuota]);
+    const { env, saved, consoleLines } = makeEnv(fakeAudio(1));
+    const error = await runPipeline(session('gemini-3.6-flash', 22000), env).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CircuitBreakerExhaustedError);
+    const paused = saved.at(-1)!;
+    expect(paused).toMatchObject({ stage: 'phase2', pendingRetry: [], failedBlocks: [] });
+    expect(paused.revised).toEqual([null]);
+    expect(consoleLines.some(line => line.includes('non riuscita'))).toBe(false);
+
+    mockGemini([okText('## Rivisto\n\nTesto rivisto.')]);
+    const resumed = await runPipeline(paused, makeEnv(fakeAudio(1)).env);
+    expect(resumed.stage).toBe('done');
+    expect(resumed.revised).toEqual(['## Rivisto\n\nTesto rivisto.']);
+    expect(resumed.failedBlocks).toEqual([]);
+  });
+
+  it('pauses on a per-minute limit in the retry pass too, with the section kept for it', async () => {
+    // A busy server still sends the section to the retry pass, where the per-minute limit pauses.
+    mockGemini([okText(chunkText(1)), busyServer, busyServer, busyServer, busyServer, minuteQuota, minuteQuota]);
+    const { env, saved, consoleLines } = makeEnv(fakeAudio(1));
+    await expect(runPipeline(session('gemini-3.6-flash', 22000), env)).rejects.toBeInstanceOf(CircuitBreakerExhaustedError);
+    expect(consoleLines).toContain('⚠ Revisione della sezione 1/1 non riuscita: server Gemini occupato anche dopo 4 tentativi. La riprovo dopo le altre sezioni.');
+    expect(consoleLines).not.toContain('⚠ Sezione 1 inclusa senza revisione.');
+    const paused = saved.at(-1)!;
+    expect(paused).toMatchObject({ stage: 'phase2', pendingRetry: [0], failedBlocks: [] });
+    expect(paused.revised).toEqual([null]);
+
+    mockGemini([okText('## Rivisto\n\nTesto rivisto.')]);
+    const resumed = await runPipeline(paused, makeEnv(fakeAudio(1)).env);
+    expect(resumed).toMatchObject({ stage: 'done', pendingRetry: [], failedBlocks: [], revised: ['## Rivisto\n\nTesto rivisto.'] });
+  });
+
+  it('still includes a section unrevised when the server stays busy in the retry pass', async () => {
+    mockGemini([okText(chunkText(1)), ...Array<Reply>(8).fill(busyServer)]);
+    const { env, warnings } = makeEnv(fakeAudio(1));
+    const state = await runPipeline(session('gemini-3.6-flash', 22000), env);
+    expect(state.failedBlocks).toEqual([0]);
+    expect(warnings).toEqual([['unrevised_blocks', '1 sezione inclusa senza revisione (sezione 1)']]);
+  });
+
   it('includes a section unrevised after the retry pass and adds the warning', async () => {
     const bad = { status: 400, json: { error: { status: 'INVALID_ARGUMENT', message: 'bad' } } };
     mockGemini([okText(chunkText(1)), bad, bad]);
@@ -366,6 +459,18 @@ describe('retryFailedSections', () => {
     const result = await retryFailedSections(state, makeEnv(fakeAudio(1)).env);
     expect(result).toEqual({ retried: [], remaining: [1, 2], cancelled: false, quotaExhausted: true });
     expect(state.body).toBe('<h1>vecchio</h1>');
+  });
+
+  it('stops at a per-minute limit still on after the wait: the sections left stay failed', async () => {
+    const { calls } = mockGemini([minuteQuota, minuteQuota]);
+    const state = finished();
+    const { env, consoleLines } = makeEnv(fakeAudio(1));
+    const result = await retryFailedSections(state, env);
+    // Section C is not tried while the limit is on.
+    expect(calls).toHaveLength(2);
+    expect(result).toEqual({ retried: [], remaining: [1, 2], cancelled: false, quotaExhausted: false });
+    expect(state.body).toBe('<h1>vecchio</h1>');
+    expect(consoleLines).toContain('⚠ Revisione interrotta: limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Riprova tra qualche minuto.');
   });
 
   const notFound = { status: 404, json: { error: { status: 'NOT_FOUND', message: 'models/gemini-3.6-flash is not found for API version v1beta.' } } };
