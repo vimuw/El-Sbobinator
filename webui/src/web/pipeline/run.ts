@@ -359,9 +359,13 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         reporter.progress(spanAt(PHASE1_SPAN, i + 1, total));
         if (i + 1 < total) await env.sleep(PIPELINE_DEFAULTS.pauseBetweenCallsSec, signal);
       }
-    } finally {
+    } catch (error) {
       state.phaseMs.phase1 += env.now() - started;
+      // After a stop or a failure too: the time already spent counts in the final "Tempi".
+      await save().catch(() => undefined);
+      throw error;
     }
+    state.phaseMs.phase1 += env.now() - started;
     state.stage = 'phase2';
     await save();
   }
@@ -500,9 +504,13 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         reporter.workDone('macro', done(), total);
         reporter.progress(spanAt(PHASE2_SPAN, done(), total));
       }
-    } finally {
+    } catch (error) {
       state.phaseMs.phase2 += env.now() - started;
+      // After a stop or a failure too: the time already spent counts in the final "Tempi".
+      await save().catch(() => undefined);
+      throw error;
     }
+    state.phaseMs.phase2 += env.now() - started;
     const unrevised = (state.failedBlocks ?? []).map(i => i + 1);
     if (unrevised.length) reporter.warning?.(RUN_WARNING.unrevised, unrevisedBlocksMessage(unrevised));
     state.stage = 'done';

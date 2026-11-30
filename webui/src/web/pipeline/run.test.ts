@@ -279,6 +279,37 @@ describe('runPipeline', () => {
     expect(saved.at(-1)!.chunkTexts).toEqual([chunkText(1)]);
   });
 
+  it('keeps the transcription time spent before a stop, for the final "Tempi" of the resumed run', async () => {
+    let clock = 0;
+    const { env, saved, controller } = makeEnv(fakeAudio(2), { now: () => clock });
+    mockGemini([() => {
+      clock += 9 * 60_000;
+      return okText(chunkText(1));
+    }, () => {
+      clock += 4 * 60_000;
+      controller.abort();
+      return okText(chunkText(2));
+    }]);
+    await expect(runPipeline(session(), env)).rejects.toBeInstanceOf(CancelledError);
+    // Block 1 is kept and the stop lands in phase 1: its 13 minutes are saved, not only at its end.
+    expect(saved.at(-1)!.stage).toBe('phase1');
+    expect(saved.at(-1)!.chunkTexts).toEqual([chunkText(1)]);
+    expect(saved.at(-1)!.phaseMs.phase1).toBe(13 * 60_000);
+  });
+
+  it('keeps the revision time spent before a stop, for the final "Tempi" of the resumed run', async () => {
+    let clock = 0;
+    const { env, saved, controller } = makeEnv(fakeAudio(1), { now: () => clock });
+    mockGemini([okText(chunkText(1)), () => {
+      clock += 26 * 60_000;
+      controller.abort();
+      return okText('## Rivisto\n\nTesto rivisto.');
+    }]);
+    await expect(runPipeline(session('gemini-3.6-flash', 22000), env)).rejects.toBeInstanceOf(CancelledError);
+    expect(saved.at(-1)!.stage).toBe('phase2');
+    expect(saved.at(-1)!.phaseMs.phase2).toBe(26 * 60_000);
+  });
+
   it('includes a section unrevised after the retry pass and adds the warning', async () => {
     const bad = { status: 400, json: { error: { status: 'INVALID_ARGUMENT', message: 'bad' } } };
     mockGemini([okText(chunkText(1)), bad, bad]);
