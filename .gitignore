@@ -25,6 +25,8 @@ node_modules/
 webui/dist/
 webui/dist-web/
 webui/.env.local
+# Revision bench inputs and answers: private lecture text
+webui/.bench/
 
 # IDE-specific config
 # Keep Windsurf settings and workflows private to this checkout.
