@@ -3,7 +3,7 @@ import type { ArchiveSession } from '../bridge';
 import { profileModel, sanitizeModelName } from '../generationProfile';
 import { INVALID_KEY_MESSAGE, modelUnavailableMessage } from '../keyProblemMessages';
 import { phaseText } from '../phaseLabels';
-import { getModelDisplayName } from '../utils';
+import { MINUTE_QUOTA_PAUSE_DETAIL, TIMEOUT_PAUSE_DETAIL, errorLabel, getModelDisplayName, isNetworkError } from '../utils';
 import type { EmitBridgeEvent } from './fakePipeline';
 import { isUnsupportedFormatError } from './chunker/types';
 import { createScreenWakeLock, type ScreenWakeLock } from './pageLifecycle';
@@ -15,8 +15,12 @@ import {
   ModelNotFoundError,
   PermanentError,
   QuotaDailyLimitError,
+  errorText,
+  failureReason,
   isLostFileError,
   isModelAccessError,
+  isQuotaRelated,
+  isTimeoutBreaker,
 } from './pipeline/retry';
 import { FileMismatchError, defaultSettings, duration, runPipeline, type AudioSource, type PageState, type PipelineEnv, type PipelineReporter } from './pipeline/run';
 import { webSessionHtmlPath } from './webSessions';
@@ -124,10 +128,19 @@ export function failurePayload(
   if (isUnsupportedFormatError(error)) return { ...base, error: UNSUPPORTED_FORMAT_MESSAGE, error_detail: detail(error) };
   if (error instanceof PermanentError && stage === 'phase1') return { ...base, error: 'bad_request_phase1', error_detail: detail(error) };
   if (error instanceof CircuitBreakerExhaustedError) {
+    // Before the first block there is nothing transcribed to keep: the session only remembers the cut.
+    const saved = stage === 'phase1' && chunk === 1 ? '' : ' Progressi salvati.';
+    // The per-minute 429 that outlasts the wait pauses the run too: it is a quota, not a busy server.
+    // Nor is a breaker that gave up on timeouts: Gemini did not answer in time, as failureReason says.
+    const reason = isQuotaRelated(errorText(error), null)
+      ? MINUTE_QUOTA_PAUSE_DETAIL
+      : isTimeoutBreaker(error)
+        ? TIMEOUT_PAUSE_DETAIL
+        : 'Gemini non risponde dopo vari tentativi (server occupato).';
     return {
       ...base,
       error: stage === 'phase1' ? `phase1_chunk_failed_${chunk}` : 'processing_failed',
-      error_detail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.',
+      error_detail: `CircuitBreakerExhaustedError: ${reason}${saved}`,
       retryable: true,
       retry_reason: 'circuit_breaker_paused',
       recommended_retry_at: new Date(now + PAUSE_RECOMMENDATION_MS).toISOString(),
@@ -141,6 +154,24 @@ export function failurePayload(
 }
 
 const modelLabel = (model: string) => profileModel(model).label;
+
+const asSentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
+/**
+ * The failure as the queue card and the banner word it (errorLabel), not the bridge code. A detail
+ * built from the error itself (`detail`) can carry Gemini's raw JSON body: given the `cause`, the
+ * console says its short reason instead, while error_detail keeps it for bug reports.
+ */
+export function consoleFailureLine({ error, error_detail }: FileFailedPayload, cause?: unknown): string {
+  const shown = cause !== undefined && error_detail === detail(cause) ? asSentence(failureReason(cause)) : error_detail;
+  // A connection failure is recognised from the raw text, as on the queue card.
+  const label = errorLabel(error, isNetworkError(error_detail) ? error_detail : shown);
+  const detailText = (shown ?? '').replace(/^\w*(Error|Exception):\s*/, '').trim();
+  const status = /\berrore (\d{3})\b/.exec(detailText)?.[1];
+  const repeated = label.includes(detailText) || (status !== undefined && label.includes(`errore ${status}`));
+  const extra = detailText && detailText !== 'api_key_prompt_timeout' && !repeated ? ` Dettaglio: ${detailText}` : '';
+  return `❌ ${label}${extra}`;
+}
 
 export type WebRunOutcome = 'completed' | 'completed_with_warnings' | 'cancelled' | 'failed' | 'paused';
 
@@ -266,7 +297,7 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
     const missingModels = isModelAccessError(error) && state ? [state.settings.model] : [];
     const payload = failurePayload(error, state, base, Date.now(), missingModels);
     quotaExhausted = error instanceof QuotaDailyLimitError;
-    emit('appendConsole', `❌ ${payload.error}${payload.error_detail ? ` — ${payload.error_detail}` : ''}`);
+    emit('appendConsole', consoleFailureLine(payload, error));
     emit('fileFailed', payload);
     outcome = payload.retry_reason === 'circuit_breaker_paused' ? 'paused' : 'failed';
     return outcome;

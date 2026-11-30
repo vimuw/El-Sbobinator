@@ -87,6 +87,30 @@ export function isNetworkError(detail?: string): boolean {
   return _NETWORK_ERROR_PATTERNS.some(marker => d.includes(marker));
 }
 
+// A per-minute quota that outlasted the wait for Google's retry delay: the web host's pause detail
+// (webRun's failurePayload), matched by errorLabel and RunOutcomeBanner.
+export const MINUTE_QUOTA_PAUSE_DETAIL = 'Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa.';
+// Every attempt timed out (our request timeout or Gemini's deadline): the pause detail for a
+// breaker that is not a busy server, matched by RunOutcomeBanner.
+export const TIMEOUT_PAUSE_DETAIL = 'Gemini non ha risposto in tempo, anche dopo vari tentativi.';
+
+// Why a circuit_breaker_paused run stopped, read from the pause detail above (anything else is a
+// busy server): the banner and the pause notification word it the same way.
+export type BreakerPauseCause = 'minute' | 'timeout' | 'busy';
+
+export function breakerPauseCause(detail?: string): BreakerPauseCause {
+  const d = detail ?? '';
+  if (d.includes(MINUTE_QUOTA_PAUSE_DETAIL)) return 'minute';
+  if (d.includes(TIMEOUT_PAUSE_DETAIL)) return 'timeout';
+  return 'busy';
+}
+
+export const BREAKER_PAUSE_REASON: Record<BreakerPauseCause, string> = {
+  minute: 'Gemini rifiuta altre richieste per il limite al minuto della chiave, anche dopo l’attesa.',
+  timeout: 'Gemini non ha risposto in tempo dopo 4 tentativi.',
+  busy: 'I server di Google non hanno risposto dopo 4 tentativi.',
+};
+
 export function errorLabel(raw: string | undefined, detail?: string): string {
   if (!raw) return 'Elaborazione non completata.';
   const r = raw.trim();
@@ -97,6 +121,12 @@ export function errorLabel(raw: string | undefined, detail?: string): string {
   if ((r === 'quota_daily_limit_phase1' || r === 'quota_daily_limit_phase2') && d === 'api_key_prompt_timeout') {
     return 'Attesa chiave API scaduta. Sessione salvata — riprendi quando vuoi.';
   }
+  if (r === 'bad_request_phase1') {
+    // Any permanent HTTP error (400, 403…): its detail starts with the status, or the console's
+    // short reason names it ("errore 403").
+    const status = /^(?:\w*Error:\s*)?(\d{3})\b/.exec(d)?.[1] ?? /\berrore (\d{3})\b/.exec(d)?.[1];
+    if (status) return `Richiesta non valida durante la trascrizione (errore ${status}).`;
+  }
   if (r in _ERROR_MAP) return _ERROR_MAP[r];
   if (r.startsWith('phase1_chunk_failed_')) {
     const chunkNum = r.replace('phase1_chunk_failed_', '');
@@ -104,6 +134,10 @@ export function errorLabel(raw: string | undefined, detail?: string): string {
       return `Errore di connessione al blocco ${chunkNum}: impossibile raggiungere i server Google. Verifica la connessione a Internet e clicca Riprendi.`;
     }
     const cleanD = d.replace(/CircuitBreakerExhaustedError:\s*/gi, '').replace(/RuntimeError:\s*/gi, '').trim();
+    // One request and one more after Google's retry delay, not 4 attempts: a pause, not an error.
+    if (cleanD.includes(MINUTE_QUOTA_PAUSE_DETAIL)) {
+      return `Blocco ${chunkNum} in pausa. ${sentence(cleanD)} Clicca Riprendi per continuare dal blocco ${chunkNum}.`;
+    }
     const detailText = cleanD ? ` Dettaglio: ${sentence(cleanD)}` : '';
     return `Errore al blocco ${chunkNum} dopo 4 tentativi.${detailText} Clicca Riprendi per continuare dal blocco ${chunkNum}.`;
   }

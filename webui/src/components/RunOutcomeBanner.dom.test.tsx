@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { RunOutcome } from '../appState';
-import { InvalidKeyError, ModelNotFoundError } from '../web/pipeline/retry';
+import { CircuitBreakerExhaustedError, InvalidKeyError, ModelNotFoundError } from '../web/pipeline/retry';
+import type { SessionState } from '../web/pipeline/session';
 import { failurePayload } from '../web/webRun';
 import { RunOutcomeBanner, type RunOutcomeActions } from './RunOutcomeBanner';
 
@@ -17,7 +18,7 @@ describe('RunOutcomeBanner', () => {
     const retryAt = new Date(Date.now() + 30 * 60_000);
     render(
       <RunOutcomeBanner
-        outcome={stopped({ kind: 'paused', error: 'phase1_chunk_failed_2', retryReason: 'circuit_breaker_paused', recommendedRetryAt: retryAt.toISOString(), warnings: [{ code: 'fallback_key_in_use', message: 'Quota della chiave 1 esaurita' }] })}
+        outcome={stopped({ kind: 'paused', error: 'phase1_chunk_failed_2', errorDetail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.', retryReason: 'circuit_breaker_paused', recommendedRetryAt: retryAt.toISOString(), warnings: [{ code: 'fallback_key_in_use', message: 'Quota della chiave 1 esaurita' }] })}
         actions={handlers}
         canResume
       />,
@@ -28,10 +29,48 @@ describe('RunOutcomeBanner', () => {
     expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini è sovraccarico');
     expect(screen.getByText('Lezione 4.mp3')).toBeTruthy();
     const time = retryAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    expect(banner.textContent).toContain(`meglio dopo le ${time}`);
+    expect(banner.textContent).toContain(`I blocchi già fatti sono salvati: riprova tra qualche minuto (meglio dopo le ${time})`);
     expect(screen.getByRole('list', { name: 'Avvisi' }).textContent).toBe('Quota della chiave 1 esaurita');
     fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
     expect(handlers.onResume).toHaveBeenCalledWith('f1');
+  });
+
+  it('pauses on a busy Gemini at block 1 without claiming saved blocks', () => {
+    const payload = failurePayload(new CircuitBreakerExhaustedError('503 unavailable the model is overloaded'), { stage: 'phase1', chunkTexts: [] } as unknown as SessionState, { index: 0, id: 'f1' });
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canResume />);
+    expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini è sovraccarico');
+    const banner = screen.getByTestId('run-outcome-banner');
+    expect(banner.textContent).toContain('Riprova tra qualche minuto');
+    expect(banner.textContent).not.toContain('salvati');
+  });
+
+  it('pauses on requests that kept timing out as Gemini not answering in time, not as an overloaded Gemini', () => {
+    const at = Date.now();
+    const payload = failurePayload(new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out'), { stage: 'phase1', chunkTexts: ['t', 't'] } as unknown as SessionState, { index: 0, id: 'f1' }, at);
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canResume />);
+    expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini non risponde in tempo');
+    const banner = screen.getByTestId('run-outcome-banner');
+    expect(banner.textContent).toContain('Gemini non ha risposto in tempo dopo 4 tentativi. I blocchi già fatti sono salvati: riprova tra qualche minuto');
+    expect(banner.textContent).not.toContain('sovraccarico');
+    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
+  });
+
+  it('pauses on a per-minute quota with its own words, not as an overloaded Gemini', () => {
+    const at = Date.now();
+    const pause = (chunks: number) => {
+      const payload = failurePayload(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute'), { stage: 'phase1', chunkTexts: Array(chunks).fill('t') } as unknown as SessionState, { index: 0, id: 'f1' }, at);
+      return stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined });
+    };
+    const { unmount } = render(<RunOutcomeBanner outcome={pause(2)} actions={actions()} canResume />);
+    expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: limite di richieste al minuto');
+    const banner = screen.getByTestId('run-outcome-banner');
+    expect(banner.textContent).toContain('I blocchi già fatti sono salvati: riprova tra qualche minuto');
+    expect(banner.textContent).not.toContain('sovraccarico');
+    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
+    unmount();
+    // Stopped on block 1: nothing transcribed to call saved.
+    render(<RunOutcomeBanner outcome={pause(0)} actions={actions()} canResume />);
+    expect(screen.getByTestId('run-outcome-banner').textContent).not.toContain('salvati');
   });
 
   it('sends the daily quota to the keys, with Riprendi as the second choice', () => {

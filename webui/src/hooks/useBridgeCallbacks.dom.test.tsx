@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CAPABILITIES, setHostCapabilities } from '../hostCapabilities';
 import { useBridgeCallbacks } from './useBridgeCallbacks';
 import type { AppStatus, FileItem, ProcessDonePayload, ProcessingAction } from '../appState';
+import { CircuitBreakerExhaustedError } from '../web/pipeline/retry';
+import type { SessionState } from '../web/pipeline/session';
+import { failurePayload } from '../web/webRun';
 
 function setPywebview(api: Record<string, unknown> | undefined) {
   Object.defineProperty(window, 'pywebview', {
@@ -392,6 +395,36 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
 
     act(() => { window.elSbobinatorBridge?.fileFailed({ id: 'file-1', index: 0, error: 'Errore generico di test' }); });
     expect(addNotification).toHaveBeenLastCalledWith('Errore elaborazione', 'Errore per "audio.mp3": Errore generico di test', 'error', 'processing');
+  });
+
+  it('fileFailed words a breaker pause by its cause, like the outcome banner', () => {
+    const addNotification = vi.fn<Parameters<typeof useBridgeCallbacks>[0]['addNotification']>();
+    const pausedFile: FileItem = {
+      id: 'f1', name: 'lezione.mp3', size: 1, duration: 60, path: '/l.mp3', status: 'paused', progress: 0, phase: 0,
+    };
+    const opts = makeMinimalHook({ addNotification });
+    opts.filesRef = { current: [pausedFile] } as unknown as ReturnType<typeof useRef<FileItem[]>>;
+    renderHook(() => { useBridgeCallbacks(opts); });
+    // The web host's own payloads, so the notification follows the details failurePayload writes.
+    const pause = (message: string) => {
+      const payload = failurePayload(new CircuitBreakerExhaustedError(message), { stage: 'phase1', chunkTexts: ['t', 't'] } as unknown as SessionState, { index: 0, id: 'f1' }, Date.now());
+      act(() => { window.elSbobinatorBridge?.fileFailed(payload); });
+      expect(addNotification).toHaveBeenLastCalledWith('Elaborazione in pausa', expect.stringContaining('Per "lezione.mp3": '), 'warning', 'processing');
+      return addNotification.mock.calls.at(-1)![1];
+    };
+
+    const minute = pause('429 resource_exhausted requests per minute');
+    expect(minute).toContain('limite al minuto');
+    expect(minute).not.toContain('esaurita');
+    expect(minute).not.toContain('sovraccarich');
+
+    const timeout = pause('networkerror: timeout: signal timed out');
+    expect(timeout).toContain('Gemini non ha risposto in tempo');
+    expect(timeout).not.toContain('esaurita');
+
+    const busy = pause('503 unavailable');
+    expect(busy).toContain('I server di Google non hanno risposto dopo 4 tentativi');
+    expect(busy).toContain('Riprendi');
   });
 
   it('does not auto-continue queued files after a circuit-breaker pause', async () => {

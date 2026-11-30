@@ -9,8 +9,11 @@ import {
   ModelNotFoundError,
   PermanentError,
   QuotaDailyLimitError,
+  errorText,
+  failureReason,
   isDailyOrKeyExhausted,
   isMinuteScopedRateLimit,
+  isTimeoutBreaker,
   retryWithQuota,
   withKeyRotation,
   type KeyRing,
@@ -97,6 +100,68 @@ describe('retryWithQuota', () => {
     expect(isMinuteScopedRateLimit('requests per minute', 429)).toBe(true);
   });
 
+  it('tells the free tier per-minute 429 from the daily one by its quotaId', async () => {
+    // Google's real bodies: both name the free-tier metric and "exceeded your current quota".
+    const freeTier429 = (quotaId: string, retryAfter: number | null) => {
+      const message = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.6-flash';
+      const body = { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message, details: [
+        { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId }] },
+        ...(retryAfter ? [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: `${retryAfter}s` }] : []),
+      ] } };
+      return new GeminiHttpError(429, 'RESOURCE_EXHAUSTED', message, retryAfter, JSON.stringify(body));
+    };
+    const minute = () => freeTier429('GenerateRequestsPerMinutePerProjectPerModel-FreeTier', 13);
+    const day = () => freeTier429('GenerateRequestsPerDayPerProjectPerModel-FreeTier', null);
+
+    const waited = fakeEnv();
+    await expect(retryWithQuota(failing<string>(minute(), 'ok'), waited.env, 30, 'x')).resolves.toBe('ok');
+    expect(waited.sleeps).toEqual([13]);
+    await expect(retryWithQuota(failing(minute()), fakeEnv().env, 30, 'x')).rejects.toBeInstanceOf(CircuitBreakerExhaustedError);
+
+    const daily = fakeEnv();
+    await expect(retryWithQuota(failing(day()), daily.env, 30, 'x')).rejects.toBeInstanceOf(QuotaDailyLimitError);
+    expect(daily.sleeps).toEqual([]);
+  });
+
+  it('treats the free tier per-minute input-token 429 as per-minute, not daily', async () => {
+    // Google's body for a long block: the input-token quota, with its own metric and quotaId.
+    const message = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 250000, model: gemini-3.6-flash';
+    const quotaBody = (quotaId: string, retryAfter: number | null) => new GeminiHttpError(429, 'RESOURCE_EXHAUSTED', message, retryAfter, JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message, details: [
+      { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_input_token_count', quotaId }] },
+      ...(retryAfter ? [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: `${retryAfter}s` }] : []),
+    ] } }));
+    const tokens = quotaBody('GenerateContentInputTokensPerModelPerMinute-FreeTier', 21);
+    expect(isDailyOrKeyExhausted(errorText(tokens), 429)).toBe(false);
+    expect(isMinuteScopedRateLimit(errorText(tokens), 429)).toBe(true);
+    const waited = fakeEnv();
+    await expect(retryWithQuota(failing<string>(tokens, 'ok'), waited.env, 30, 'x')).resolves.toBe('ok');
+    expect(waited.sleeps).toEqual([21]);
+
+    // The daily quotaId with the same message stays a daily limit.
+    expect(isDailyOrKeyExhausted(errorText(quotaBody('GenerateRequestsPerDayPerProjectPerModel-FreeTier', null)), 429)).toBe(true);
+  });
+
+  it('tells a breaker that gave up on timeouts from a busy server or a per-minute quota', () => {
+    expect(isTimeoutBreaker(new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out'))).toBe(true);
+    expect(isTimeoutBreaker(new CircuitBreakerExhaustedError('504 deadline_exceeded deadline exceeded'))).toBe(true);
+    expect(isTimeoutBreaker(new CircuitBreakerExhaustedError('503 unavailable the model is overloaded'))).toBe(false);
+    expect(isTimeoutBreaker(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute, timed out'))).toBe(false);
+    expect(isTimeoutBreaker(new NetworkError('timeout: signal timed out'))).toBe(false);
+  });
+
+  it('names the final reason of a failure without class names or the raw body', () => {
+    expect(failureReason(new CircuitBreakerExhaustedError('503 unavailable this model is currently experiencing high demand {"error": {}}'))).toBe('server Gemini occupato anche dopo 4 tentativi');
+    expect(failureReason(new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out'))).toBe('Gemini non ha risposto in tempo, anche dopo 4 tentativi');
+    expect(failureReason(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute'))).toBe('limite di richieste al minuto di Gemini ancora attivo dopo l’attesa');
+    expect(failureReason(new PermanentError('400 invalid_argument bad {"error": {}}'))).toBe('richiesta rifiutata da Gemini (errore 400)');
+    expect(failureReason(new InvalidKeyError('401'))).toBe('chiave API non valida');
+    expect(failureReason(new Error('Risposta vuota dal modello in revisione.'))).toBe('Risposta vuota dal modello in revisione');
+    // The caller adds the period: the API message's own goes, so the console never shows "..".
+    expect(failureReason(http(413, 'Request payload size exceeds the limit: 20971520 bytes. ', 'INVALID_ARGUMENT')))
+      .toBe('errore 413 di Gemini: Request payload size exceeds the limit: 20971520 bytes');
+    expect(failureReason(http(500, '', 'INTERNAL'))).toBe('errore 500 di Gemini');
+  });
+
   it('fails at once on client errors and a missing model', async () => {
     await expect(retryWithQuota(failing(http(400, 'API key not valid. Please pass a valid API key.', 'INVALID_ARGUMENT')), fakeEnv().env, 30, 'x')).rejects.toBeInstanceOf(InvalidKeyError);
     await expect(retryWithQuota(failing(http(403, 'Permission denied', 'PERMISSION_DENIED')), fakeEnv().env, 30, 'x')).rejects.toBeInstanceOf(PermanentError);
@@ -142,6 +207,14 @@ describe('retryWithQuota', () => {
     expect(waitVisible).toHaveBeenCalledOnce();
     expect(sleeps).toEqual([]);
     expect(logs[0]).toMatch(/background/);
+  });
+
+  it('blames our own timeout, not the background, for a request that timed out on a hidden page', async () => {
+    const { env, sleeps, logs } = fakeEnv({ wasHiddenSince: () => true });
+    const fn = failing(new NetworkError('timeout: signal timed out'), 'ok');
+    await expect(retryWithQuota(fn, env, 20, 'sezione 4/7')).resolves.toBe('ok');
+    expect(sleeps).toEqual([]);
+    expect(logs).toEqual(['Nessuna risposta da Gemini nel tempo massimo mentre la pagina era in background (sezione 4/7): riprovo appena torni sulla pagina.']);
   });
 
   it('treats a network error on a visible page as an ordinary retry', async () => {

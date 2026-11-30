@@ -8,10 +8,12 @@ import { buildBody, buildFinalMarkdown } from './export';
 import { GeminiClient, type GeminiFile, type GenerateResult, type GenerateUsage, type Part } from './gemini';
 import {
   CancelledError,
+  CircuitBreakerExhaustedError,
   DegenerateOutputError,
   QuotaDailyLimitError,
   errorCode,
   errorText,
+  failureReason,
   isInvalidKey,
   isModelAccessError,
   isQuotaRelated,
@@ -22,6 +24,13 @@ import {
 } from './retry';
 import type { ChunkPlan, CheckpointStore, PipelineSettings, SessionState } from './session';
 import { buildRevisionSections, detectDegenerateOutput, localMacroCleanup, safeOutputBasename } from './text';
+
+/**
+ * The per-minute 429 still on after Google's retry delay: retryWithQuota gives up with a
+ * quota-related breaker. A pause, like the daily quota, not a busy server.
+ */
+const isMinuteLimitPause = (error: unknown): boolean =>
+  error instanceof CircuitBreakerExhaustedError && isQuotaRelated(errorText(error), null);
 
 // Desktop defaults for new sessions (pipeline_settings.build_default_pipeline_settings and the services).
 export const PIPELINE_DEFAULTS = {
@@ -282,6 +291,8 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     } catch (error) {
       if (error instanceof CancelledError || signal.aborted) cancelled = true;
       else if (error instanceof QuotaDailyLimitError) quotaExhausted = true;
+      // The per-minute limit is still on: the sections not tried yet stay unrevised, for a later retry.
+      else if (isMinuteLimitPause(error)) reporter.console(`⚠ Revisione interrotta: ${failureReason(error)}. Riprova tra qualche minuto.`);
       else throw error;
     }
     for (const i of targets) {
@@ -482,7 +493,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         throwIfCancelled();
         setPhase(phaseText.revisionBlock(i + 1, total));
         reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-        if (!await revise(i, total)) {
+        if (!await revise(i, total, true)) {
           state.pendingRetry!.push(i);
           await save();
         }
@@ -517,8 +528,13 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     await save();
   }
 
-  /** False on a failure that is not quota or cancel: the section goes to the retry pass. */
-  async function revise(index: number, total: number): Promise<boolean> {
+  /**
+   * False on a failure that is not quota or cancel. A daily quota, a per-minute limit still on after
+   * Google's retry delay and a cancel are thrown: the run pauses with the section still unrevised,
+   * so resuming revises it again. `retryLater`: the section goes to the retry pass after the
+   * others, and the console says so.
+   */
+  async function revise(index: number, total: number, retryLater = false): Promise<boolean> {
     const source = state.macroBlocks![index].trim();
     const [cleaned, removedExact, removedAdjacent] = localMacroCleanup(source);
     if (removedExact + removedAdjacent) reporter.console(`Sezione ${index + 1}: ${removedExact + removedAdjacent} ripetizioni rimosse prima della revisione.`);
@@ -545,9 +561,9 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
       await save();
       return true;
     } catch (error) {
-      if (error instanceof QuotaDailyLimitError || error instanceof CancelledError) throw error;
+      if (error instanceof QuotaDailyLimitError || error instanceof CancelledError || isMinuteLimitPause(error)) throw error;
       if (isModelAccessError(error)) modelMissingKey = (error.keyIndex ?? 0) + 1;
-      reporter.console(`⚠ Revisione della ${label} non riuscita: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
+      reporter.console(`⚠ Revisione della ${label} non riuscita: ${failureReason(error)}.${retryLater ? ' La riprovo dopo le altre sezioni.' : ''}`);
       return false;
     }
   }
