@@ -13,13 +13,29 @@ import { DEFAULT_MODEL } from './utils';
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
-// The same values the desktop app (branch desktop-2.7) pinned on the Python side.
 describe('generation profile', () => {
-  it('sends the same prompts as the desktop pipeline', () => {
-    expect(PROMPT_SISTEMA).toHaveLength(3102);
-    expect(sha256(PROMPT_SISTEMA)).toBe('7dcacaaecd75f97bdf68e5e846d297950cc9e816650be161a3b6392364ce20c4');
-    expect(PROMPT_REVISIONE).toHaveLength(1345);
-    expect(sha256(PROMPT_REVISIONE)).toBe('70fd33bef767a23a02cc58b48235b2606e13bb405cd687edbe9db70016ce3f78');
+  // The desktop's prompt (7dcacaae…, kept in bench/revision/prompts/fase1-originale.md) with two
+  // changes (2026-11-28), because Gemini 3.6 read "manuale formale" more literally than 2.5 did:
+  // long, bureaucratic sentences, the teacher's caveats dropped, details the teacher never said.
+  // The opening asks for a sbobina faithful to the teacher instead of a print-ready manual, and
+  // REGOLA 2.5 "LINGUAGGIO SCIOLTO" asks for plain sentences. Rules 1-4 are unchanged.
+  it('sends the desktop phase-1 rules under the sbobina opening', () => {
+    expect(PROMPT_SISTEMA).toHaveLength(3660);
+    expect(sha256(PROMPT_SISTEMA)).toBe('62b1badfe66f283d933ae25574dbc509b1039acdc7b48462c18e33a980fbc252');
+    expect(PROMPT_SISTEMA).toMatch(/^Il tuo compito è scrivere la \*\*sbobina\*\*/);
+    expect(PROMPT_SISTEMA).toContain('senza aggiungere informazioni che non ha detto.');
+    expect(PROMPT_SISTEMA).not.toContain('MANUALE DI STUDIO formale');
+    expect(PROMPT_SISTEMA).toContain('5. LINGUAGGIO SCIOLTO:');
+  });
+
+  // The conservative revision (2026-11-28) replaced the desktop's (70fd33be…, kept in
+  // bench/revision/prompts/originale.md): measured on the revision bench, it keeps the
+  // details the desktop prompt condensed away. Change it only with a new bench run.
+  it('sends the conservative revision prompt measured on the bench', () => {
+    expect(PROMPT_REVISIONE).toHaveLength(1831);
+    expect(sha256(PROMPT_REVISIONE)).toBe('21da2a615be7606aad5b32980a679f635a68d082ac326a296596288eca7145d2');
+    expect(PROMPT_REVISIONE).toContain('NON RIASSUMERE MAI');
+    expect(PROMPT_REVISIONE).toContain('SOLO DOPPIONI VERI');
   });
 
   it('builds the chunk prompt like generation_service.build_chunk_prompt', () => {
