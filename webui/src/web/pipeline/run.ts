@@ -21,7 +21,7 @@ import {
   type RetryEnv,
 } from './retry';
 import type { ChunkPlan, CheckpointStore, PipelineSettings, SessionState } from './session';
-import { buildMacroBlocks, detectDegenerateOutput, localMacroCleanup, safeOutputBasename } from './text';
+import { buildRevisionSections, detectDegenerateOutput, localMacroCleanup, safeOutputBasename } from './text';
 
 // Desktop defaults for new sessions (pipeline_settings.build_default_pipeline_settings and the services).
 export const PIPELINE_DEFAULTS = {
@@ -456,8 +456,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   // ------------------------------------------------------------------ phase 2
   async function phase2() {
     if (!state.macroBlocks) {
-      const full = state.chunkTexts.map(text => `\n\n${text}\n\n`).join('');
-      state.macroBlocks = buildMacroBlocks(full, state.settings.macroCharLimit);
+      state.macroBlocks = buildRevisionSections(state.chunkTexts, state.settings.macroCharLimit);
       state.revised = state.macroBlocks.map(() => null);
       state.pendingRetry = [];
       state.failedBlocks = [];
