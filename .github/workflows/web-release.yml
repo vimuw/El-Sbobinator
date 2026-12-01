@@ -7,6 +7,10 @@ name: Publish El Sbobinator Web
 # which the installed desktop app (2.7.3) checks for updates.
 # Google Drive sync is optional: the build includes it only when the repository variable
 # EL_SBOBINATOR_GOOGLE_CLIENT_ID holds the site's OAuth client ID (public, not a secret).
+# It does not repeat the tests: it deploys only a commit whose CI (build.yml) passed the
+# Dependency gate after running the build, the unit tests and the browser suite on its own tree
+# (scripts/wait_for_ci_gate.mjs says which runs count). A documentation-only commit's CI skips
+# the tests, so it needs its own CI run from Actions → CI → Run workflow before the tag.
 on:
   push:
     tags:
@@ -14,6 +18,8 @@ on:
 
 permissions:
   contents: read
+  # To read the CI runs of the commit.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -24,7 +30,7 @@ env:
 
 jobs:
   publish:
-    name: Test, build and deploy the web site
+    name: Build and deploy the web site
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,25 +51,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: webui/package-lock.json
 
+      - name: Require CI to have passed on this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/wait_for_ci_gate.mjs
+
       - name: Install the locked frontend dependencies
         working-directory: webui
         run: npm ci
-
-      - name: Type check
-        working-directory: webui
-        run: npm run typecheck
-
-      - name: Run the frontend unit and DOM tests
-        working-directory: webui
-        run: npm test
-
-      - name: Install Chromium for the web browser tests
-        working-directory: webui
-        run: npx playwright install chromium
-
-      - name: Run the web browser tests (fake Gemini, Chromium)
-        working-directory: webui
-        run: npm run test:e2e:web
 
       - name: Build the static site with the tag's version
         working-directory: webui
