@@ -37,7 +37,7 @@ export function MovedAddressBanner({ onOpenBackup }: { onOpenBackup: () => void 
         type="button"
         aria-label="Nascondi fino alla prossima apertura"
         title="Nascondi fino alla prossima apertura"
-        className="icon-button compact-icon-button absolute right-2 top-2"
+        className="icon-button compact-icon-button touch-hit absolute right-2 top-2"
         onClick={() => setHidden(true)}
       >
         <X className="w-4 h-4" aria-hidden="true" />

@@ -202,7 +202,7 @@ export function RunOutcomeBanner({ outcome, actions, canResume }: { outcome: Run
         type="button"
         aria-label="Chiudi avviso"
         title="Chiudi avviso"
-        className="icon-button compact-icon-button run-outcome-close"
+        className="icon-button compact-icon-button touch-hit run-outcome-close"
         onClick={actions.onDismiss}
       >
         <X className="h-4 w-4" aria-hidden="true" />

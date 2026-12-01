@@ -35,6 +35,9 @@ function QueueFileCardInner({
   const isDraggable = file.status !== 'processing' && file.status !== 'done' && showDragHandle;
   const isPhase1ChunkFailure = Boolean(file.errorText?.startsWith('phase1_chunk_failed_'));
   const isPaused = file.status === 'error' && isPausedError(file.errorText, file.errorDetail);
+  // On a phone the labelled "Chiavi di riserva" pill left the name and size no room, so the
+  // actions turn to icons and sit closer together.
+  const isPhone = usePhoneLayout();
   const { attributes, listeners, setNodeRef, transform, transition: dndTransition, isDragging } = useSortable({
     id: file.id,
     disabled: !isDraggable,
@@ -70,7 +73,7 @@ function QueueFileCardInner({
               : 'is-queued'
         }`}
       >
-        <div className="relative z-10 flex items-center justify-between gap-4">
+        <div className={`relative z-10 flex items-center justify-between ${isPhone ? 'gap-2' : 'gap-4'}`}>
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* The drag handle takes over the status icon's slot on hover, so no column is reserved for it. */}
             <div className={`queue-icon-slot relative shrink-0 w-8 h-8${isDraggable ? ' has-handle' : ''}`}>
@@ -155,16 +158,16 @@ function QueueFileCardInner({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className={`flex items-center shrink-0 ${isPhone ? 'gap-0.5' : 'gap-2'}`}>
             {appState === 'idle' && file.status === 'error' && onOpenSettings && isQuotaError(file.errorText) && (
               <button
                 onClick={onOpenSettings}
-                className="compact-button"
+                className={isPhone ? 'icon-button compact-icon-button' : 'compact-button'}
                 title="Aggiungi una chiave API di riserva per evitare interruzioni"
                 aria-label="Chiavi di riserva"
               >
-                <Settings className="w-3.5 h-3.5" />
-                Chiavi di riserva
+                <Settings className={isPhone ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
+                {!isPhone && 'Chiavi di riserva'}
               </button>
             )}
             {appState === 'idle' && (file.status === 'error' || file.status === 'paused') && (
