@@ -187,7 +187,6 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
   let quotaExhausted = false;
   let outcome: WebRunOutcome = 'failed';
 
-  emit('appendConsole', `File 1/1: ${descriptor.name}`);
   emit('setCurrentFile', { index: 0, id: descriptor.id, total: 1 });
   emit('processingWarning', KEEP_PAGE_OPEN_WARNING);
   await wakeLock.start();
