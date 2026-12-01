@@ -35,6 +35,8 @@ export interface SessionState {
   durationSec?: number;
   /** Phase 1 text per chunk, index-aligned with plan. */
   chunkTexts: string[];
+  /** Chunks (0-based) whose saved text Gemini cut at its output limit: warned again after a resume. */
+  truncatedChunks?: number[];
   /** Tail of the previous chunk's text, passed to the next prompt. */
   prevMemory: string;
   macroBlocks?: string[];

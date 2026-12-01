@@ -149,10 +149,13 @@ export type RunOutcome = {
   warnings: ProcessingWarning[];
 };
 
-// Only about the run in progress: meaningless once it has ended.
-const RUN_ONLY_WARNING_CODES = new Set(['web_keep_page_open']);
-// Still worth reading after a sbobina is done (the rest only explain how the run went).
+// The outcome banner says what is true now; the console keeps how the run went. Every other code
+// ends with the run: "keep the page open", "quota of key 5 over: on with key 6".
+// Still worth reading after a sbobina is done.
 const AFTER_DONE_WARNING_CODES = new Set(['truncated_output', 'unrevised_blocks', 'fallback_key_invalid', 'fallback_key_model_missing']);
+// Still to fix while a sbobina is stopped: a reserve key that was skipped. A truncated block waits
+// for the finished sbobina, where it is worth checking (the run keeps it across a resume).
+const STOPPED_WARNING_CODES = new Set(['fallback_key_invalid', 'fallback_key_model_missing']);
 const OUTCOME_RANK: Record<RunOutcome['kind'], number> = { warning: 1, paused: 2, error: 3 };
 
 function keepOutcome(current: RunOutcome | null, next: RunOutcome): RunOutcome {
@@ -267,7 +270,6 @@ function nextOutcome(prev: ProcessingState, next: ProcessingState, action: Proce
     const file = prev.files.find(item => item.id === id);
     return file?.title || file?.name || '';
   };
-  const runWarnings = prev.processingWarnings.filter(warning => !RUN_ONLY_WARNING_CODES.has(warning.code));
   switch (action.type) {
     case 'outcome/clear':
       return null;
@@ -283,13 +285,13 @@ function nextOutcome(prev: ProcessingState, next: ProcessingState, action: Proce
         errorDetail: data.error_detail || undefined,
         retryReason: data.retry_reason,
         recommendedRetryAt: data.recommended_retry_at ?? undefined,
-        warnings: runWarnings,
+        warnings: prev.processingWarnings.filter(warning => STOPPED_WARNING_CODES.has(warning.code)),
       });
     }
     case 'bridge/file_done': {
       const data = action.data;
       const failedBlocks = Array.isArray(data.revision_failed_blocks) ? data.revision_failed_blocks : [];
-      const warnings = runWarnings.filter(warning => AFTER_DONE_WARNING_CODES.has(warning.code));
+      const warnings = prev.processingWarnings.filter(warning => AFTER_DONE_WARNING_CODES.has(warning.code));
       if (current?.fileId === data.id && !warnings.length && !failedBlocks.length) return null;
       if (!warnings.length && !failedBlocks.length && data.completion_status !== 'completed_with_warnings') return current;
       const doneFile = next.files.find(file => file.id === data.id);

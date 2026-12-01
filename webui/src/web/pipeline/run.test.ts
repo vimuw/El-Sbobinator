@@ -279,6 +279,23 @@ describe('runPipeline', () => {
     ]);
   });
 
+  it('still warns about a block cut short before a pause once the sbobina is resumed', async () => {
+    const truncated = { json: { candidates: [{ content: { parts: [{ text: chunkText(1) }] }, finishReason: 'MAX_TOKENS' }] } };
+    const quota = { status: 429, json: { error: { status: 'RESOURCE_EXHAUSTED', message: 'exceeded your current quota' } } };
+    mockGemini([truncated, quota]);
+    const first = makeEnv(fakeAudio(2));
+    await expect(runPipeline(session('gemini-3.6-flash', 22000), first.env)).rejects.toBeInstanceOf(QuotaDailyLimitError);
+    const paused = first.saved.at(-1)!;
+    expect(paused.truncatedChunks).toEqual([0]);
+
+    // The resumed run starts with an empty warning list: block 1 is still cut, and the finished
+    // sbobina has to say so.
+    mockGemini([okText(chunkText(2)), okText('## R\n\nTesto rivisto.')]);
+    const resumed = makeEnv(fakeAudio(2));
+    await runPipeline(structuredClone(paused), resumed.env);
+    expect(resumed.warnings).toEqual([['truncated_output', 'Gemini ha troncato il testo del blocco 1: potrebbe mancarne la parte finale']]);
+  });
+
   it('stops with the quota error, progress saved, when every key is exhausted', async () => {
     const quota = { status: 429, json: { error: { status: 'RESOURCE_EXHAUSTED', message: 'exceeded your current quota' } } };
     mockGemini([okText(chunkText(1)), quota]);
