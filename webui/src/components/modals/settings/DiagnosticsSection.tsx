@@ -166,23 +166,26 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = React.memo(
             </button>
           </SettingsRow>
           {/* The address in sight: without a mail app the button opens nothing and the browser
-              stays silent. */}
+              stays silent. Both buttons in one column on the right, so the second never wraps
+              alone under the text. */}
           <SettingsRow
             title="2. Scrivimi un’email"
             description={<>Descrivi il problema e incolla il report. Se non si apre nulla, scrivi a <span className="font-semibold text-[var(--text-primary)] select-all whitespace-nowrap">{SUPPORT_EMAIL}</span>.</>}
           >
-            <ReportProblemLink className="app-button-secondary is-settings-action shrink-0" />
-            <button
-              type="button"
-              className="app-button-secondary is-settings-action shrink-0"
-              aria-label={copiedText === SUPPORT_EMAIL ? 'Indirizzo email copiato' : 'Copia indirizzo email'}
-              onClick={() => void copyText(SUPPORT_EMAIL)}
-            >
-              {copiedText === SUPPORT_EMAIL
-                ? <Check className="w-4 h-4 text-[var(--success-text)]" aria-hidden="true" />
-                : <Copy className="w-4 h-4" aria-hidden="true" />}
-              <span aria-hidden="true">{copiedText === SUPPORT_EMAIL ? 'Copiato' : 'Copia indirizzo'}</span>
-            </button>
+            <div data-testid="email-actions" className="flex flex-col items-stretch gap-2 shrink-0">
+              <ReportProblemLink className="app-button-secondary is-settings-action" />
+              <button
+                type="button"
+                className="app-button-secondary is-settings-action"
+                aria-label={copiedText === SUPPORT_EMAIL ? 'Indirizzo email copiato' : 'Copia indirizzo email'}
+                onClick={() => void copyText(SUPPORT_EMAIL)}
+              >
+                {copiedText === SUPPORT_EMAIL
+                  ? <Check className="w-4 h-4 text-[var(--success-text)]" aria-hidden="true" />
+                  : <Copy className="w-4 h-4" aria-hidden="true" />}
+                <span aria-hidden="true">{copiedText === SUPPORT_EMAIL ? 'Copiato' : 'Copia indirizzo'}</span>
+              </button>
+            </div>
           </SettingsRow>
           {copyFailedAlert}
         </div>

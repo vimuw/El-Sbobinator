@@ -31,11 +31,13 @@ describe('DiagnosticsSection', () => {
     render(<DiagnosticsSection {...baseProps} onCopyReport={copy} />);
 
     const support = within(screen.getByRole('region', { name: 'Segnala un problema' }));
-    const emailLink = support.getByRole('link', { name: 'Segnala un problema' });
+    // The section is already titled "Segnala un problema": step 2 says what its button opens.
+    const emailLink = support.getByRole('link', { name: 'Apri l’email' });
+    expect(support.queryByRole('link', { name: 'Segnala un problema' })).toBeNull();
     const copyButton = support.getByRole('button', { name: 'Copia report diagnostico' });
     // Two numbered steps in the order they are done, each button on its own row's right.
     expect(copyButton.previousElementSibling?.textContent).toContain('1. Copia il report');
-    expect(emailLink.previousElementSibling?.textContent).toContain('2. Scrivimi un’email');
+    expect(emailLink.closest('[data-testid="settings-row"]')?.firstElementChild?.textContent).toContain('2. Scrivimi un’email');
     expect(emailLink.getAttribute('href')).toBe(BUG_REPORT_URL);
     expect(screen.getByRole('region', { name: 'Segnala un problema' }).textContent).not.toMatch(/modulo/i);
     expect(copyButton.compareDocumentPosition(emailLink) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -167,11 +169,16 @@ describe('DiagnosticsSection', () => {
     render(<DiagnosticsSection {...baseProps} />);
 
     const support = within(screen.getByRole('region', { name: 'Segnala un problema' }));
-    const emailLink = support.getByRole('link', { name: 'Segnala un problema' });
+    const emailLink = support.getByRole('link', { name: 'Apri l’email' });
     const row = emailLink.closest('[data-testid="settings-row"]') as HTMLElement;
     expect(within(row).getByText(SUPPORT_EMAIL)).toBeTruthy();
     const copyAddress = within(row).getByRole('button', { name: 'Copia indirizzo email' });
     expect(emailLink.compareDocumentPosition(copyAddress) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Regression: as two separate controls of the row, the copy button wrapped alone under the
+    // text whenever both did not fit beside it. One group keeps them together.
+    const actions = within(row).getByTestId('email-actions');
+    expect(emailLink.parentElement).toBe(actions);
+    expect(copyAddress.parentElement).toBe(actions);
 
     await act(async () => { fireEvent.click(copyAddress); });
     expect(writeText).toHaveBeenCalledWith(SUPPORT_EMAIL);
