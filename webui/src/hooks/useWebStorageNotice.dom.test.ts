@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CAPABILITIES, setHostCapabilities } from '../hostCapabilities';
 import { STORAGE_KEYS } from '../storageKeys';
-import { WEB_STORAGE_NOTICE_TITLE, useWebStorageNotice } from './useWebStorageNotice';
+import { WEB_STORAGE_NOTICE_MESSAGE, WEB_STORAGE_NOTICE_MESSAGE_DRIVE, WEB_STORAGE_NOTICE_TITLE, useWebStorageNotice } from './useWebStorageNotice';
 
 function installApi(persisted: boolean) {
   const check = vi.fn(async () => ({ ok: true, persisted }));
@@ -28,8 +28,8 @@ describe('useWebStorageNotice', () => {
 
     rerender({ apiReady: true, sessionCount: 1, addNotification });
     await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
-    expect(addNotification).toHaveBeenCalledWith(WEB_STORAGE_NOTICE_TITLE, expect.stringContaining('Impostazioni → Archiviazione'), 'warning', 'system', {
-      dedupeKey: 'web-storage-notice', actionType: 'open_settings',
+    expect(addNotification).toHaveBeenCalledWith(WEB_STORAGE_NOTICE_TITLE, WEB_STORAGE_NOTICE_MESSAGE, 'warning', 'system', {
+      dedupeKey: 'web-storage-notice', actionType: 'open_settings', actionData: { tab: 'storage' },
     });
     expect(localStorage.getItem(STORAGE_KEYS.WEB_STORAGE_NOTICE_V1)).not.toBeNull();
 
@@ -67,7 +67,10 @@ describe('useWebStorageNotice', () => {
     connected = false;
     rerender({ apiReady: true, sessionCount: 5, addNotification });
     await waitFor(() => expect(addNotification).toHaveBeenCalledTimes(1));
-    expect(addNotification).toHaveBeenCalledWith(WEB_STORAGE_NOTICE_TITLE, expect.any(String), 'warning', 'system', expect.any(Object));
+    // With no question asked about Drive, the notice is where the user hears of it.
+    expect(addNotification).toHaveBeenCalledWith(WEB_STORAGE_NOTICE_TITLE, WEB_STORAGE_NOTICE_MESSAGE_DRIVE, 'warning', 'system', expect.any(Object));
+    expect(WEB_STORAGE_NOTICE_MESSAGE_DRIVE).toContain('Safari dopo circa 7');
+    expect(WEB_STORAGE_NOTICE_MESSAGE_DRIVE).toContain('collegare Google Drive');
   });
 
 });

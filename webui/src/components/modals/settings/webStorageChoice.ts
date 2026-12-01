@@ -1,11 +1,10 @@
 import { STORAGE_KEYS } from '../../../storageKeys';
 
-// "Dove tengo le sbobine?" (web previews with Drive sync): the answer of this browser. There is no
-// "Drive only": the browser always keeps the working copy. Not a secret, so localStorage.
+// Web builds with Drive sync: where this browser keeps the sbobine, set by linking or leaving Drive
+// (no question asks it). There is no "Drive only": the browser always keeps the working copy.
+// Not a secret, so localStorage.
 
 export type WebStorageChoice = 'browser' | 'drive';
-
-export const LOCAL_ONLY_WARNING = 'Le sbobine stanno solo in questo browser, su questo dispositivo. Safari può cancellarle se non apri il sito per circa 7 giorni o se manca spazio. Ogni tanto fai un backup.';
 
 export function loadStorageChoice(): WebStorageChoice | null {
   try {

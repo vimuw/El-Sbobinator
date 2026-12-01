@@ -14,7 +14,7 @@ export interface DriveController {
   available: boolean;
   status: DriveStatus | null;
   busy: DriveAction | null;
-  /** "Dove tengo le sbobine?": a linked account always counts as Drive. */
+  /** Where the sbobine are kept: a linked account always counts as Drive. */
   choice: WebStorageChoice;
   choose: (choice: WebStorageChoice) => void;
   connect: () => void;

@@ -5,9 +5,10 @@ import type { AddNotificationOptions, NotificationCategory, NotificationType } f
 type AddNotification = (title: string, message: string, type?: NotificationType, category?: NotificationCategory, opts?: AddNotificationOptions) => void;
 
 export const WEB_STORAGE_NOTICE_TITLE = 'Le sbobine restano solo in questo browser';
-export const WEB_STORAGE_NOTICE_MESSAGE =
-  'Il browser può cancellarle se non apri il sito per qualche giorno (Safari dopo circa 7) o se manca spazio. '
-  + 'Scarica ogni tanto un backup da Impostazioni → Archiviazione.';
+const WEB_STORAGE_RISK = 'Il browser può cancellarle se non apri il sito per qualche giorno (Safari dopo circa 7) o se manca spazio. ';
+export const WEB_STORAGE_NOTICE_MESSAGE = `${WEB_STORAGE_RISK}Scarica ogni tanto un backup da Impostazioni → Archiviazione.`;
+/** Builds with the Drive sync: the notice is also how the user hears of it, with no question asked. */
+export const WEB_STORAGE_NOTICE_MESSAGE_DRIVE = `${WEB_STORAGE_RISK}Da Impostazioni → Archiviazione puoi collegare Google Drive o scaricare un backup.`;
 
 function alreadyShown(): boolean {
   try {
@@ -55,9 +56,11 @@ export function useWebStorageNotice({ apiReady, sessionCount, addNotification }:
       if (alreadyShown()) return;
       markShown();
       if (result?.ok && !result.persisted) {
-        addNotification(WEB_STORAGE_NOTICE_TITLE, WEB_STORAGE_NOTICE_MESSAGE, 'warning', 'system', {
+        const message = window.pywebview?.api?.get_drive_status ? WEB_STORAGE_NOTICE_MESSAGE_DRIVE : WEB_STORAGE_NOTICE_MESSAGE;
+        addNotification(WEB_STORAGE_NOTICE_TITLE, message, 'warning', 'system', {
           dedupeKey: 'web-storage-notice',
           actionType: 'open_settings',
+          actionData: { tab: 'storage' },
         });
       }
     }).catch(() => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NotificationMessage } from '../components/NotificationDropdown';
+import type { SettingsTab } from '../components/modals/SettingsModal';
 import { STORAGE_KEYS } from '../storageKeys';
 
 export const NOTIFICATIONS_STORAGE_KEY = STORAGE_KEYS.NOTIFICATIONS_V1;
@@ -31,7 +32,21 @@ export interface AddNotificationOptions {
 
 export interface UseNotificationsOptions {
   onRetryFailedRevisionBlocks?: (sessionDir: string, fileId?: string) => Promise<void>;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (tab: SettingsTab) => void;
+}
+
+export const DRIVE_RECONNECT_DEDUPE_KEY = 'drive-reconnect';
+export const DRIVE_RECONNECT_MESSAGE = 'L’accesso a Google Drive è scaduto: le sbobine restano in questo browser. Apri Impostazioni → Google Drive e tocca Riconnetti.';
+
+const SETTINGS_TABS: readonly SettingsTab[] = ['general', 'drive', 'storage', 'diagnostics'];
+
+// The settings page an "Apri Impostazioni" notification opens: the tab it carries in its data.
+// Notifications saved before the tab travelled with them fall back on their kind: the Drive
+// reconnect one goes to Google Drive, the others are about where the sbobine are kept.
+export function settingsTabOf(notification: { dedupeKey?: string; actionData?: unknown }): SettingsTab {
+  const tab = (notification.actionData as { tab?: unknown } | undefined)?.tab;
+  if (SETTINGS_TABS.includes(tab as SettingsTab)) return tab as SettingsTab;
+  return notification.dedupeKey === DRIVE_RECONNECT_DEDUPE_KEY ? 'drive' : 'storage';
 }
 
 // Older builds announced each new version with a notification under this key: no longer shown.
@@ -45,6 +60,13 @@ export function sanitizePersistedNotifications(list: unknown): PersistedNotifica
     if (!item || typeof item !== 'object') continue;
     const n = item as PersistedNotification;
     if (typeof n.dedupeKey === 'string' && n.dedupeKey.startsWith(UPDATE_SUCCESS_DEDUPE_PREFIX)) continue;
+
+    // Older builds sent the Drive reconnect notice to a "Drive: tocca per riconnettere" button that no
+    // longer exists. The saved notice also blocks a new one (same dedupe key), so it gets today's text.
+    if (n.dedupeKey === DRIVE_RECONNECT_DEDUPE_KEY && n.message !== DRIVE_RECONNECT_MESSAGE) {
+      result.push({ ...n, message: DRIVE_RECONNECT_MESSAGE });
+      continue;
+    }
 
     if (typeof n.message === 'string' && n.message.includes('regenerate_prompt_timeout')) {
       const cleanMessage = n.message
@@ -168,7 +190,7 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
       } else if (n.actionType === 'open_settings') {
         label = 'Apri Impostazioni';
         onAction = async () => {
-          optionsRef.current.onOpenSettings?.();
+          optionsRef.current.onOpenSettings?.(settingsTabOf(n));
         };
       } else {
         return { ...n } as NotificationMessage;

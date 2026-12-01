@@ -1262,7 +1262,7 @@ button {
   line-height: var(--leading-none);
 }
 
-/* A choice drawn as a settings row (e.g. "Dove tengo le sbobine?"): the radio stays real and focusable. */
+/* A choice drawn as a settings row: the radio stays real and focusable. */
 .settings-choice {
   display: flex;
   align-items: flex-start;

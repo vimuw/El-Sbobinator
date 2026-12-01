@@ -587,10 +587,8 @@ describe('app surfaces', () => {
     }
 
     // A button sized with Tailwind padding alone drifts off the scale; size it with the tokens.
-    // The storage-choice tiles are cards, not buttons.
     const offenders: string[] = [];
     for (const { file, source } of componentSources) {
-      if (file.endsWith('WebStorageChoiceModal.tsx')) continue;
       for (const [, className] of source.matchAll(/<button\b[^>]*?className="([^"]*\brounded-[^"]*)"/gs)) {
         if (/(?:^|\s)p[xy]?-\d/.test(className) && !/var\(--(?:control-height|icon-button)-/.test(className)) {
           offenders.push(`${file}: ${className.slice(0, 60)}`);
