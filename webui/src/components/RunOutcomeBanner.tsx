@@ -93,9 +93,8 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRes
     }
     return { tone: 'warning', icon: <ServerCrash className={ICON} />, title: 'Sbobina in pausa: Gemini è sovraccarico', message, primary: resume() };
   }
-  if (outcome.kind === 'paused') {
-    return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa', message: label, primary: resume() };
-  }
+  // Before the generic pause: with no new key typed in time the run pauses ("Attesa chiave API
+  // scaduta"), but what the user has to know is that every key ran out for today.
   if (isQuotaError(outcome.error)) {
     return {
       tone: 'warning',
@@ -105,6 +104,9 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRes
       primary: settings('Aggiungi una chiave'),
       secondary: resume(),
     };
+  }
+  if (outcome.kind === 'paused') {
+    return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa', message: label, primary: resume() };
   }
   const error = outcome.error ?? '';
   if (isKeyProblemMessage(error)) {
@@ -200,7 +202,7 @@ export function RunOutcomeBanner({ outcome, actions, canResume }: { outcome: Run
         type="button"
         aria-label="Chiudi avviso"
         title="Chiudi avviso"
-        className="icon-button compact-icon-button run-outcome-close"
+        className="icon-button compact-icon-button touch-hit run-outcome-close"
         onClick={actions.onDismiss}
       >
         <X className="h-4 w-4" aria-hidden="true" />

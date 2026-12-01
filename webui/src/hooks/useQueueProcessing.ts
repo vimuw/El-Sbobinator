@@ -152,6 +152,11 @@ export function useQueueProcessing({
     try {
       const fileDescriptors = await resolveQueuedFilesForProcessing();
       if (!fileDescriptors || fileDescriptors.length === 0) return false;
+      // The host runs one file at a time and does not know the queue: the position is the banner's
+      // (onFileContinued counts the previous file only once this one has started).
+      const position = isContinuation ? batchCompleted + 2 : 1;
+      const total = Math.max(isContinuation ? batchTotal : currentQueued.length, position);
+      appendConsole(`File ${position}/${total}: ${fileDescriptors[0].name}`);
       const result = await window.pywebview.api.start_processing?.(fileDescriptors, apiKey.trim(), true, preferredModel);
       if (!result?.ok) {
         appendConsole(`❌ ${result?.error || "Impossibile avviare l'elaborazione."}`);
@@ -163,7 +168,7 @@ export function useQueueProcessing({
       appendConsole(`❌ Errore avvio: ${getErrorMessage(e)}`);
       return false;
     }
-  }, [apiKey, appendConsole, appStateRef, dispatch, filesRef, preferredModel, resolveQueuedFilesForProcessing]);
+  }, [apiKey, appendConsole, appStateRef, batchCompleted, batchTotal, dispatch, filesRef, preferredModel, resolveQueuedFilesForProcessing]);
 
   const onFileContinued = useCallback(() => { setBatchCompleted(prev => prev + 1); }, []);
   const onBatchReset = useCallback(() => { setBatchTotal(0); setBatchCompleted(0); }, []);

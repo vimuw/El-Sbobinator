@@ -1,5 +1,5 @@
-import { BufferTarget, EncodedAudioPacketSource, EncodedPacket, Mp4OutputFormat, Output } from 'mediabunny';
-import { describe, expect, it } from 'vitest';
+import { BufferTarget, EncodedAudioPacketSource, EncodedPacket, Input, Mp4OutputFormat, Output } from 'mediabunny';
+import { describe, expect, it, vi } from 'vitest';
 import { parseAdtsHeader } from './adts';
 import { UnsupportedFormatError, chunkAudio, detectFormat } from './index';
 import { parseHeader } from './mp3';
@@ -314,6 +314,33 @@ describe('M4A chunking', () => {
       const file = new Blob(parts, { type: 'audio/mp4' });
       expect(await detectFormat(file)).toBe('mp4-aac');
       await expect(chunkAudio(file)).rejects.toMatchObject({ name: 'UnsupportedFormatError', message: 'Nessuna traccia audio nel file' });
+    }
+  });
+
+  // mediabunny 1.66.4 throws a plain Error on a file with no track index, where 1.66.2 found no tracks.
+  // The demuxer's message stays in the error, so the run's error detail says why the file has no audio.
+  it('treats a demuxer that throws on a missing track index as unreadable audio, keeping its message', async () => {
+    const file = await syntheticM4a(5);
+    const spy = vi.spyOn(Input.prototype, 'getPrimaryAudioTrack').mockRejectedValue(new Error('No "moov" box found; the file is invalid or incomplete.'));
+    try {
+      await expect(chunkAudio(file)).rejects.toMatchObject({
+        name: 'UnsupportedFormatError',
+        message: 'Nessuna traccia audio nel file (No "moov" box found; the file is invalid or incomplete.)',
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  // A file the browser can no longer read must still reach webRun as a lost file, not as unreadable audio.
+  it.each(['NotReadableError', 'NotFoundError'])('passes a lost file (%s) through unchanged', async name => {
+    const file = await syntheticM4a(5);
+    const lost = new DOMException('The file could not be read', name);
+    const spy = vi.spyOn(Input.prototype, 'getPrimaryAudioTrack').mockRejectedValue(lost);
+    try {
+      await expect(chunkAudio(file)).rejects.toBe(lost);
+    } finally {
+      spy.mockRestore();
     }
   });
 });

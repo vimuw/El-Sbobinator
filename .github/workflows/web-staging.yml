@@ -1,15 +1,24 @@
 name: Preview El Sbobinator Web (staging)
 
-# Manual preview of the static web site before a web-v* tag: the same tests and build as
-# web-release.yml, deployed to the Cloudflare Pages preview branch "staging", reachable at
+# Manual preview of the static web site before a web-v* tag: the same build as web-release.yml,
+# deployed to the Cloudflare Pages preview branch "staging", reachable at
 # https://staging.elsbobinator.pages.dev/ from any phone or tablet. Production
 # (elsbobinator.com, branch main) is untouched. Run it from Actions → "Run workflow",
 # choosing the branch to preview. The build has no web-v* version, so it says preview.
+# It does not repeat the tests: it deploys only a commit whose CI (build.yml) passed the
+# Dependency gate and ran the tests, and waits for that CI when it is still running (right after
+# a merge). A documentation-only commit's CI skips the tests, so it needs its own CI run from
+# Actions → CI → Run workflow.
+# A pull request's CI tested the branch merged into main, so it counts only when the branch
+# already contains main as it is now: a branch behind main needs updating with main, or its own
+# CI run from Actions → CI → Run workflow (scripts/wait_for_ci_gate.mjs says why).
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
+  # To read the CI runs of the commit.
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -20,7 +29,7 @@ env:
 
 jobs:
   staging:
-    name: Test, build and deploy the staging preview
+    name: Build and deploy the staging preview
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,25 +43,14 @@ jobs:
           cache: 'npm'
           cache-dependency-path: webui/package-lock.json
 
+      - name: Require CI to have passed on this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/wait_for_ci_gate.mjs
+
       - name: Install the locked frontend dependencies
         working-directory: webui
         run: npm ci
-
-      - name: Type check
-        working-directory: webui
-        run: npm run typecheck
-
-      - name: Run the frontend unit and DOM tests
-        working-directory: webui
-        run: npm test
-
-      - name: Install Chromium for the web browser tests
-        working-directory: webui
-        run: npx playwright install chromium
-
-      - name: Run the web browser tests (fake Gemini, Chromium)
-        working-directory: webui
-        run: npm run test:e2e:web
 
       - name: Build the static site as a preview
         working-directory: webui

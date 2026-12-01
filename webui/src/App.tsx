@@ -17,7 +17,7 @@ import { useBridgeCallbacks } from './hooks/useBridgeCallbacks';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useHistoryNavigation } from './hooks/useHistoryNavigation';
 import { usePreview } from './hooks/usePreview';
-import { useNotifications } from './hooks/useNotifications';
+import { DRIVE_RECONNECT_DEDUPE_KEY, DRIVE_RECONNECT_MESSAGE, settingsTabOf, useNotifications } from './hooks/useNotifications';
 import { useArchiveSync } from './hooks/useArchiveSync';
 import { useQueueIngest } from './hooks/useQueueIngest';
 import { useConfirmModal } from './hooks/useConfirmModal';
@@ -32,7 +32,6 @@ import { RegenerateModal } from './components/modals/RegenerateModal';
 import { NewKeyModal } from './components/modals/NewKeyModal';
 import { ConfirmActionModal } from './components/modals/ConfirmActionModal';
 import { DuplicateFileModal } from './components/modals/DuplicateFileModal';
-import { WebStorageChoicePrompt } from './components/modals/WebStorageChoiceModal';
 import { NavSidebar, type ActivePage } from './components/NavSidebar';
 import { NotificationDropdown } from './components/NotificationDropdown';
 import { usePhoneLayout } from './hooks/usePhoneLayout';
@@ -95,6 +94,12 @@ export default function App() {
     }
   }, [isSettingsOpen]);
 
+  const openSettingsAt = useCallback((tab: SettingsTab) => {
+    setSettingsInitialTab(tab);
+    setIsSettingsOpen(true);
+  }, [setIsSettingsOpen]);
+  const handleOpenBackupSettings = useCallback(() => openSettingsAt('storage'), [openSettingsAt]);
+
   const handleRetryFailedRevisionBlocksRef = useRef<(sessionDir: string, fileId?: string) => Promise<void>>(() => Promise.resolve());
   const startProcessingRef = useRef<(isContinuation?: boolean) => Promise<boolean>>(() => Promise.resolve(false));
 
@@ -109,7 +114,8 @@ export default function App() {
     clearAllNotifications,
   } = useNotifications({
     onRetryFailedRevisionBlocks: useCallback((sessionDir: string, fileId?: string) => handleRetryFailedRevisionBlocksRef.current(sessionDir, fileId), []),
-    onOpenSettings: useCallback(() => setIsSettingsOpen(true), [setIsSettingsOpen]),
+    // Each notification names the settings page it is about (Google Drive, Archiviazione).
+    onOpenSettings: openSettingsAt,
   });
 
   const [askNewKeyPrompt, setAskNewKeyPrompt] = useState(false);
@@ -415,10 +421,10 @@ export default function App() {
     onDocumentChangedElsewhere: data => markChangedElsewhere(data.session_dir),
     onDriveNeedsReconnect: () => addNotification(
       'Google Drive da ricollegare',
-      'L’accesso a Google Drive è scaduto: le sbobine restano in questo browser. Apri Impostazioni → Archiviazione e tocca “Drive: tocca per riconnettere”.',
+      DRIVE_RECONNECT_MESSAGE,
       'warning',
       'system',
-      { dedupeKey: 'drive-reconnect', actionType: 'open_settings' },
+      { dedupeKey: DRIVE_RECONNECT_DEDUPE_KEY, actionType: 'open_settings', actionData: { tab: 'drive' } },
     ),
   });
   useBodyScrollLock(isSettingsOpen || regeneratePrompt !== null || preview.content !== null || askNewKeyPrompt || confirmAction !== null || duplicatePrompt !== null || regenDirtyConfirm !== null);
@@ -500,11 +506,6 @@ export default function App() {
   }, [setConfirmAction]);
 
   const handleOpenSettings = useCallback(() => {
-    setIsSettingsOpen(true);
-  }, [setIsSettingsOpen]);
-
-  const handleOpenBackupSettings = useCallback(() => {
-    setSettingsInitialTab('storage');
     setIsSettingsOpen(true);
   }, [setIsSettingsOpen]);
 
@@ -677,15 +678,6 @@ export default function App() {
         onClose={() => void handleRegenDirtyCancel()}
         onConfirm={() => void handleRegenDirtyConfirm()}
       />
-      <WebStorageChoicePrompt
-        sessionCount={archiveTotal}
-        blocked={appState === 'processing' || appState === 'canceling' || isSettingsOpen || preview.content !== null}
-        onConnectResult={status => {
-          if (status.error) {
-            addNotification('Google Drive non collegato', `${status.error} Riprova da Impostazioni → Archiviazione.`, 'warning', 'system', { actionType: 'open_settings' });
-          }
-        }}
-      />
       {shouldRenderSettings && (
         <React.Suspense fallback={null}>
           <SettingsModal
@@ -761,7 +753,10 @@ export default function App() {
         onDelete={deleteNotification}
         onClearAll={clearAllNotifications}
         onNotificationClick={(notification) => {
-          if (notification.category === 'update' || notification.action?.type === 'open_settings') {
+          if (notification.action?.type === 'open_settings') {
+            setIsNotificationsOpen(false);
+            openSettingsAt(settingsTabOf({ dedupeKey: notification.dedupeKey, actionData: notification.action.data }));
+          } else if (notification.category === 'update') {
             setIsNotificationsOpen(false);
             setIsSettingsOpen(true);
           }

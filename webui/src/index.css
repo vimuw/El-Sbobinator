@@ -1262,7 +1262,7 @@ button {
   line-height: var(--leading-none);
 }
 
-/* A choice drawn as a settings row (e.g. "Dove tengo le sbobine?"): the radio stays real and focusable. */
+/* A choice drawn as a settings row: the radio stays real and focusable. */
 .settings-choice {
   display: flex;
   align-items: flex-start;
@@ -6613,12 +6613,13 @@ svg.lucide-trash-2 > * {
     .filter-chip,
     .completed-open-button,
     .queue-text-button,
-    button.compact-icon-button
+    button.compact-icon-button:not(.touch-hit)
   ) {
     position: relative;
   }
 
-  /* .touch-hit is for controls that are already positioned (absolute show-key eyes, checkboxes). */
+  /* .touch-hit is for controls that are already positioned (absolute show-key eyes, checkboxes,
+     banner close buttons): made relative here, a banner's X fell under its text on a phone. */
   :root[data-host="web"] :is(
     .sidebar-nav-item,
     .editor-fullpage-back,

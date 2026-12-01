@@ -104,7 +104,10 @@ describe('SidebarAccount', () => {
     for (const name of ['sidebar-drive-bob', 'sidebar-drive-tick', 'sidebar-drive-slash', 'sidebar-drive-shake']) {
       const from = css.indexOf(`@keyframes ${name}`);
       expect(from, name).toBeGreaterThan(-1);
-      const keyframes = css.slice(from, css.indexOf('}\n}', from));
+      // The block ends at its last frame's `}` and its own `}`, whatever line ending the checkout uses.
+      const end = css.slice(from).search(/\}\r?\n\}/);
+      expect(end, name).toBeGreaterThan(-1);
+      const keyframes = css.slice(from, from + end);
       expect(keyframes, name).not.toMatch(/rotate|scale/);
     }
   });

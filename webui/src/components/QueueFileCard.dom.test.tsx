@@ -555,6 +555,29 @@ describe('CompletedFileCard open affordance', () => {
     expect(retry).toHaveBeenCalledTimes(2);
   });
 
+  it('labels "Chiavi di riserva" on wider screens and shows it as an icon on a phone', () => {
+    const file = makeFile({ status: 'error', errorText: 'quota_daily_limit_phase1', size: 293_400_000 });
+    const card = () => (
+      <QueueWrapper>
+        <QueueFileCard file={file} appState="idle" onRemove={vi.fn()} onRetry={vi.fn()} onPreview={vi.fn()} onOpenSettings={vi.fn()} />
+      </QueueWrapper>
+    );
+    const { unmount } = render(card());
+    expect(screen.getByRole('button', { name: 'Chiavi di riserva' }).textContent).toBe('Chiavi di riserva');
+    unmount();
+
+    // The labelled pill squeezed the name to nothing and let the size run under it.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      render(card());
+      const button = screen.getByRole('button', { name: 'Chiavi di riserva' });
+      expect(button.textContent).toBe('');
+      expect(button.classList.contains('compact-icon-button')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('wraps the meta line on wider screens instead of cutting "6 ore fa" to "6 ore f"', () => {
     const { container } = render(
       <CompletedFileCard file={makeFile({ status: 'done', outputHtml: '/out/file.html', size: 293_400_000, effectiveModel: 'gemini-2.5-flash', completedAt: Date.now() - 6 * 3_600_000 })} onRemove={vi.fn()} onPreview={vi.fn()} />,

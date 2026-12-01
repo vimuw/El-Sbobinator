@@ -607,6 +607,53 @@ describe('App — executeRetryFromArchive concurrency protection', () => {
     });
   });
 
+  it('asks no storage question, and "Apri Impostazioni" on a notification opens Archiviazione', async () => {
+    vi.mocked(useApiReady).mockReturnValue(mockApiReadyWithKey);
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS_V1, JSON.stringify([{
+      id: 'storage', title: 'Le sbobine restano solo in questo browser', message: 'Fai un backup.', type: 'warning',
+      category: 'system', timestamp: Date.now(), read: false, dedupeKey: 'web-storage-notice', actionType: 'open_settings',
+    }]));
+    setPywebview({
+      get_completed_sessions: vi.fn().mockResolvedValue({ ok: true, sessions: [{ session_dir: 's1', name: 'Cardiologia' }] }),
+      get_archive_folders: vi.fn().mockResolvedValue({ ok: true, folders: [] }),
+      get_drive_status: vi.fn().mockResolvedValue({ available: true, connected: false, email: null, needs_reconnect: false, syncing: false, last_sync_at: null, error: null }),
+      connect_drive: vi.fn(),
+    });
+    await act(async () => { render(<App />); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByLabelText('Apri notifiche')); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apri Impostazioni' })); });
+    expect(await screen.findByRole('heading', { name: 'Archiviazione', level: 2 }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  // The Drive reconnect notice is about Drive: its "Apri Impostazioni" leads to Google Drive, where
+  // "Riconnetti" is, and its text names that path rather than Archiviazione.
+  it('"Apri Impostazioni" on the Drive reconnect notice opens Google Drive, with Riconnetti', async () => {
+    vi.mocked(useApiReady).mockReturnValue(mockApiReadyWithKey);
+    let driveNeedsReconnect: (() => void) | undefined;
+    vi.mocked(useBridgeCallbacks).mockImplementation((options) => {
+      driveNeedsReconnect = options.onDriveNeedsReconnect;
+      return undefined;
+    });
+    setPywebview({
+      get_completed_sessions: vi.fn().mockResolvedValue({ ok: true, sessions: [] }),
+      get_archive_folders: vi.fn().mockResolvedValue({ ok: true, folders: [] }),
+      get_drive_status: vi.fn().mockResolvedValue({ available: true, connected: true, email: 'studente@example.com', needs_reconnect: true, syncing: false, last_sync_at: null, error: null }),
+      connect_drive: vi.fn(),
+    });
+    await act(async () => { render(<App />); });
+    await act(async () => { driveNeedsReconnect?.(); });
+
+    await act(async () => { fireEvent.click(screen.getByLabelText('Apri notifiche')); });
+    expect(screen.getByText(/Apri Impostazioni → Google Drive e tocca Riconnetti\./)).toBeTruthy();
+    expect(screen.queryByText(/tocca per riconnettere/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apri Impostazioni' })); });
+    expect(await screen.findByRole('heading', { name: 'Google Drive', level: 2 }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Riconnetti' })).toBeTruthy();
+  });
+
   describe('App — Queue management interactions', () => {
     it('handles clear-all confirmation dialog and clear completed', async () => {
       vi.mocked(useApiReady).mockReturnValue(mockApiReadyWithKey);

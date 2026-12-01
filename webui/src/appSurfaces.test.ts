@@ -587,10 +587,8 @@ describe('app surfaces', () => {
     }
 
     // A button sized with Tailwind padding alone drifts off the scale; size it with the tokens.
-    // The storage-choice tiles are cards, not buttons.
     const offenders: string[] = [];
     for (const { file, source } of componentSources) {
-      if (file.endsWith('WebStorageChoiceModal.tsx')) continue;
       for (const [, className] of source.matchAll(/<button\b[^>]*?className="([^"]*\brounded-[^"]*)"/gs)) {
         if (/(?:^|\s)p[xy]?-\d/.test(className) && !/var\(--(?:control-height|icon-button)-/.test(className)) {
           offenders.push(`${file}: ${className.slice(0, 60)}`);
@@ -846,6 +844,19 @@ describe('app surfaces', () => {
   it('draws the player and the pinned Archive bar solid, like everything else: no glass', () => {
     expect(index).not.toMatch(/backdrop-filter:\s*blur\(14px\)/);
     expect(index).toMatch(/\.archive-sticky-toolbar\[data-stuck='true'\] \{[^}]*background: var\(--bg-floating\);/);
+  });
+
+  it('keeps the X of a banner in its corner on touch screens', () => {
+    // The touch rule makes compact icon buttons relative for their 44px tap area; on a phone that
+    // pulled the run banner's absolute X into the flex row, under the text and the actions.
+    const touchRelative = index.match(/@media \(pointer: coarse\) \{\s*:root\[data-host="web"\] :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{\s*position: relative;/)?.[1];
+    expect(touchRelative).toContain('button.compact-icon-button:not(.touch-hit)');
+    const absoluteClasses = [...index.matchAll(/(?:^|\n)\.([\w-]+) \{[^}]*position: absolute;/g)].map(([, name]) => name);
+    const positioned = componentSources.flatMap(({ file, source }) => [...source.matchAll(/className="([^"]*\bcompact-icon-button\b[^"]*)"/g)]
+      .map(([, classes]) => ({ file, classes: classes.split(/\s+/) }))
+      .filter(({ classes }) => classes.some(name => name === 'absolute' || absoluteClasses.includes(name))));
+    expect(positioned.map(({ file }) => file).sort()).toEqual(['MovedAddressBanner.tsx', 'RunOutcomeBanner.tsx']);
+    for (const { file, classes } of positioned) expect(classes, file).toContain('touch-hit');
   });
 
   it('keeps every animation with reduced motion turned on, like MotionConfig in App.tsx', () => {

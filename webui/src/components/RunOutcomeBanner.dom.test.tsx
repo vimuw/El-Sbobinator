@@ -18,7 +18,7 @@ describe('RunOutcomeBanner', () => {
     const retryAt = new Date(Date.now() + 30 * 60_000);
     render(
       <RunOutcomeBanner
-        outcome={stopped({ kind: 'paused', error: 'phase1_chunk_failed_2', errorDetail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.', retryReason: 'circuit_breaker_paused', recommendedRetryAt: retryAt.toISOString(), warnings: [{ code: 'fallback_key_in_use', message: 'Quota della chiave 1 esaurita' }] })}
+        outcome={stopped({ kind: 'paused', error: 'phase1_chunk_failed_2', errorDetail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.', retryReason: 'circuit_breaker_paused', recommendedRetryAt: retryAt.toISOString(), warnings: [{ code: 'fallback_key_invalid', message: 'La chiave di riserva 2 non è valida: l’ho saltata' }] })}
         actions={handlers}
         canResume
       />,
@@ -30,7 +30,7 @@ describe('RunOutcomeBanner', () => {
     expect(screen.getByText('Lezione 4.mp3')).toBeTruthy();
     const time = retryAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     expect(banner.textContent).toContain(`I blocchi già fatti sono salvati: riprova tra qualche minuto (meglio dopo le ${time})`);
-    expect(screen.getByRole('list', { name: 'Avvisi' }).textContent).toBe('Quota della chiave 1 esaurita');
+    expect(screen.getByRole('list', { name: 'Avvisi' }).textContent).toBe('La chiave di riserva 2 non è valida: l’ho saltata');
     fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
     expect(handlers.onResume).toHaveBeenCalledWith('f1');
   });
@@ -80,6 +80,18 @@ describe('RunOutcomeBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi una chiave' }));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
+  });
+
+  it('says every key ran out for today when no new key was typed in time, not just a pause', () => {
+    const handlers = actions();
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1', errorDetail: 'api_key_prompt_timeout' })} actions={handlers} canResume />);
+    // It read "Sbobina in pausa: Attesa chiave API scaduta", without the cause or the way out.
+    expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('finite su tutte le chiavi');
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi una chiave' }));
+    expect(handlers.onOpenSettings).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
+    expect(handlers.onResume).toHaveBeenCalledWith('f1');
   });
 
   it('shows a key problem as an error that opens the settings', () => {

@@ -47,6 +47,21 @@ function expectInOrder(workflow: string, markers: string[]) {
 
 const PUBLIC_ON_GITHUB = ['action-gh-release', 'upload-artifact', 'gh release', 'contents: write'];
 
+/** Read-only permissions: contents, plus the CI runs that the deploy waits for. */
+function expectReadOnlyDeploy(workflow: string) {
+  expect(workflow).toContain('permissions:\n  contents: read\n  # To read the CI runs of the commit.\n  actions: read\n');
+  expect(workflow).not.toMatch(/: write\b/);
+}
+
+/** The deploy relies on CI's tests instead of running them again, and builds only after CI passed. */
+function expectDeployAfterCi(workflow: string) {
+  const gate = step(workflow, 'Require CI to have passed on this commit');
+  expect(gate).toContain('node scripts/wait_for_ci_gate.mjs');
+  expect(gate).toContain('GITHUB_TOKEN: ${{ github.token }}');
+  for (const test of ['npm run typecheck', 'npm test', 'npm run test:e2e:web', 'playwright install']) expect(workflow).not.toContain(test);
+  expectInOrder(workflow, ['node scripts/wait_for_ci_gate.mjs', 'npm ci', 'npm run build:web', 'cloudflare/wrangler-action@']);
+}
+
 describe('CI workflow', () => {
   it('checks the web site with pinned actions and read-only permissions', () => {
     expectPinnedActions(CI);
@@ -104,6 +119,95 @@ describe('CI change scope', () => {
   });
 });
 
+describe('CI gate before a deploy', () => {
+  it('waits for the Dependency gate of any CI run of the commit', async () => {
+    const { gateVerdict, GATE_JOB } = await importScript('scripts/wait_for_ci_gate.mjs');
+    // The name main's branch protection requires and build.yml's gate job carries.
+    expect(GATE_JOB).toBe('Dependency gate');
+    expect(jobs(CI)['dependency-gate'].body).toContain(`name: ${GATE_JOB}`);
+    expect(gateVerdict([])).toBe('missing');
+    expect(gateVerdict([{ event: 'push', status: 'in_progress', gate: null }])).toBe('pending');
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'success', tests: true }])).toBe('passed');
+    expect(gateVerdict([{ event: 'schedule', status: 'completed', gate: 'success', tests: true }])).toBe('passed');
+    expect(gateVerdict([{ event: 'workflow_dispatch', status: 'completed', gate: 'success', tests: true }])).toBe('passed');
+    // The pull request's run passed while the push run after the merge is still going.
+    expect(gateVerdict([
+      { event: 'push', status: 'in_progress', gate: null },
+      { event: 'pull_request', status: 'completed', gate: 'success', tests: true, baseContained: true },
+    ])).toBe('passed');
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'failure' }, { event: 'workflow_dispatch', status: 'queued', gate: null }])).toBe('pending');
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'failure' }])).toBe('failed');
+    // A cancelled run never reached its gate: it is no evidence.
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: null }])).toBe('failed');
+  });
+
+  // A pull request run tests the branch merged into its base: that is the commit's own tree only
+  // when the commit already contains the base branch.
+  it('counts a pull request run only when the commit contains its base branch', async () => {
+    const { gateVerdict, testedOwnTree } = await importScript('scripts/wait_for_ci_gate.mjs');
+    const prRun = (baseContained: boolean, gate: string | null = 'success', status = 'completed') => ({ event: 'pull_request', status, gate, tests: gate === 'success', baseContained });
+    expect(gateVerdict([prRun(true)])).toBe('passed');
+    expect(gateVerdict([prRun(true, null, 'in_progress')])).toBe('pending');
+    // The branch is behind main: its run tested a tree that is not the one deployed.
+    expect(gateVerdict([prRun(false)])).toBe('untested');
+    expect(gateVerdict([prRun(false, null, 'in_progress')])).toBe('untested');
+    expect(gateVerdict([prRun(false), { event: 'push', status: 'completed', gate: 'failure' }])).toBe('failed');
+    expect(gateVerdict([prRun(false), { event: 'workflow_dispatch', status: 'completed', gate: 'success', tests: true }])).toBe('passed');
+    // A fork's pull request names no base in the API, and an unknown event proves nothing.
+    expect(testedOwnTree({ event: 'pull_request', status: 'completed', gate: 'success' })).toBe(false);
+    expect(testedOwnTree({ event: 'pull_request_target', status: 'completed', gate: 'success', tests: true, baseContained: true })).toBe(false);
+  });
+
+  // build.yml's Dependency gate also passes a documentation-only change, whose test jobs were
+  // skipped: such a run tested nothing, so a docs commit after an untested code commit would deploy it.
+  it('counts a run only when its unit tests and every browser shard passed', async () => {
+    const { gateVerdict, runChecks, CHECKS_JOB, WEB_CHECKS_JOB } = await importScript('scripts/wait_for_ci_gate.mjs');
+    const ci = jobs(CI);
+    expect(ci.checks.body).toMatch(new RegExp(`^ {4}name: ${CHECKS_JOB}$`, 'm'));
+    const webName = /^ {4}name: (.+)$/m.exec(ci['web-checks'].body)?.[1] ?? '';
+    expect(webName.startsWith(`${WEB_CHECKS_JOB} (`)).toBe(true);
+    // The shard count in the job name is the matrix's: the gate reads it from the names.
+    const shards = /^ {8}shard: \[([^\]]*)\]/m.exec(ci['web-checks'].body)?.[1].split(',').map(Number) ?? [];
+    expect(webName).toBe(`${WEB_CHECKS_JOB} (\${{ matrix.shard }}/${shards.length})`);
+    expect(shards).toEqual(shards.map((_, index) => index + 1));
+
+    const job = (name: string, conclusion: string | null = 'success') => ({ name, conclusion });
+    const shard = (n: number, of = 4, conclusion: string | null = 'success') => job(`${WEB_CHECKS_JOB} (${n}/${of})`, conclusion);
+    const tested = [job('Detect documentation-only changes'), job(CHECKS_JOB), shard(1), shard(2), shard(3), shard(4), job('Security Audit'), job('Dependency gate')];
+    expect(runChecks(tested)).toEqual({ gate: 'success', tests: true });
+    // A documentation-only run: the gate passed with every check skipped (a skipped matrix job
+    // keeps its unexpanded name).
+    const docsOnly = [job('Detect documentation-only changes'), job(CHECKS_JOB, 'skipped'), job(`${WEB_CHECKS_JOB} (\${{ matrix.shard }}/4)`, 'skipped'), job('Security Audit', 'skipped'), job('Dependency gate')];
+    expect(runChecks(docsOnly)).toEqual({ gate: 'success', tests: false });
+    const withShard = (replacement: { name: string; conclusion: string | null } | null) =>
+      runChecks(tested.flatMap(item => item.name === shard(3).name ? (replacement ? [replacement] : []) : [item])).tests;
+    expect(withShard(shard(3, 4, 'skipped'))).toBe(false);
+    expect(withShard(shard(3, 4, 'failure'))).toBe(false);
+    expect(withShard(shard(3, 4, null))).toBe(false);
+    expect(withShard(null)).toBe(false);
+    expect(runChecks(tested.filter(item => item.name !== CHECKS_JOB)).tests).toBe(false);
+    expect(runChecks(tested.map(item => item.name === CHECKS_JOB ? job(CHECKS_JOB, 'skipped') : item)).tests).toBe(false);
+    // More shards than before: every one of them must pass, whatever their number.
+    expect(runChecks([job(CHECKS_JOB), ...[1, 2, 3, 4, 5, 6].map(n => shard(n, 6))]).tests).toBe(true);
+    expect(runChecks([job(CHECKS_JOB), ...[1, 2, 3, 4, 5].map(n => shard(n, 6))]).tests).toBe(false);
+    expect(runChecks([job(CHECKS_JOB), shard(1), shard(2), shard(3), shard(4), shard(5, 4, 'failure')]).tests).toBe(false);
+    expect(runChecks([job(CHECKS_JOB), shard(1, 2), shard(2, 2), shard(3, 4), shard(4, 4)]).tests).toBe(false);
+    expect(runChecks([job(CHECKS_JOB)]).tests).toBe(false);
+
+    const docsRun = (event: string) => ({ event, status: 'completed', ...runChecks(docsOnly) });
+    expect(gateVerdict([docsRun('push')])).toBe('docs-only');
+    expect(gateVerdict([{ ...docsRun('pull_request'), baseContained: true }])).toBe('docs-only');
+    // A real run of the same tree still counts, and is still awaited.
+    expect(gateVerdict([docsRun('push'), { event: 'workflow_dispatch', status: 'completed', ...runChecks(tested) }])).toBe('passed');
+    expect(gateVerdict([docsRun('push'), { event: 'workflow_dispatch', status: 'in_progress', gate: null, tests: false }])).toBe('pending');
+    // A failed run of the same tree is reported as such.
+    expect(gateVerdict([docsRun('push'), { event: 'schedule', status: 'completed', gate: 'failure', tests: false }])).toBe('failed');
+    // A shard that failed or never ran fails the gate job too; even if it did not, the run is no evidence.
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'success', tests: false }])).toBe('docs-only');
+    expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'failure', tests: false }])).toBe('failed');
+  });
+});
+
 describe('npm audit exceptions', () => {
   const picomatch = { source: 1247710, name: 'picomatch', url: 'https://github.com/advisories/GHSA-fc5q-39xc-vjpf', range: '<=4.0.7' };
   const report = { vulnerabilities: { picomatch: { via: [picomatch] }, vite: { via: ['picomatch', 'tinyglobby'] } } };
@@ -139,14 +243,13 @@ describe('web release workflow', () => {
     expect(trigger).not.toMatch(/branches|pull_request/);
   });
 
-  it('pins actions and deploys only after the tests and the build', () => {
+  it('pins actions and deploys only after CI passed and the build', () => {
     expectPinnedActions(WEB_RELEASE);
-    expect(WEB_RELEASE).toContain('permissions:\n  contents: read');
+    expectReadOnlyDeploy(WEB_RELEASE);
+    expectDeployAfterCi(WEB_RELEASE);
     expectInOrder(WEB_RELEASE, [
       'git merge-base --is-ancestor',
-      'npm run typecheck',
-      'npm test',
-      'npm run test:e2e:web',
+      'node scripts/wait_for_ci_gate.mjs',
       'npm run build:web',
       'cloudflare/wrangler-action@',
       '- name: Check that elsbobinator.com serves the new version',
@@ -209,7 +312,7 @@ describe('web staging workflow', () => {
   it('is manual and never deploys production', () => {
     const trigger = WEB_STAGING.split('\non:\n')[1].split('\npermissions:')[0];
     expect(trigger.trim()).toBe('workflow_dispatch:');
-    expect(WEB_STAGING).toContain('permissions:\n  contents: read');
+    expectReadOnlyDeploy(WEB_STAGING);
     expectPinnedActions(WEB_STAGING);
     expect(WEB_STAGING).toContain('--project-name=elsbobinator --branch=staging');
     expect(WEB_STAGING).not.toContain('--branch=main');
@@ -219,7 +322,7 @@ describe('web staging workflow', () => {
     const build = step(WEB_STAGING, 'Build the static site');
     expect(build).toContain('EL_SBOBINATOR_GOOGLE_CLIENT_ID: ${{ vars.EL_SBOBINATOR_GOOGLE_CLIENT_ID }}');
     expect(build).toContain('EL_SBOBINATOR_SENTRY_DSN: ${{ vars.EL_SBOBINATOR_SENTRY_DSN }}');
-    expectInOrder(WEB_STAGING, ['npm run typecheck', 'npm test', 'npm run test:e2e:web', 'npm run build:web', 'cloudflare/wrangler-action@']);
+    expectDeployAfterCi(WEB_STAGING);
     for (const text of PUBLIC_ON_GITHUB) expect(WEB_STAGING).not.toContain(text);
   });
 });

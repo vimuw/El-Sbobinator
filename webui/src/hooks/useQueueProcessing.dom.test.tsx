@@ -101,6 +101,42 @@ describe('useQueueProcessing', () => {
     ]);
   });
 
+  it('logs each file with its position in the queue, not 1/1', async () => {
+    window.pywebview = {
+      api: {
+        check_path_exists: vi.fn().mockResolvedValue({ exists: true }),
+        start_processing: vi.fn().mockResolvedValue({ ok: true }),
+      } as unknown as PywebviewApi,
+    };
+    const queued = (id: string): FileItem => ({ id, path: `/test/${id}.mp3`, name: `${id}.mp3`, size: 1000, duration: 10, status: 'queued', progress: 0, phase: 0 });
+    const filesRef = { current: [queued('a'), queued('b'), queued('c')] };
+    const appendConsole = vi.fn();
+    const { result } = renderHook(() =>
+      useQueueProcessing({
+        filesRef,
+        appStateRef: { current: 'idle' as const },
+        apiKey: 'AIzaSyTestKey_123456789012345678901',
+        preferredModel: 'gemini-2.5-flash',
+
+        dispatch: vi.fn(),
+        appendConsole,
+        refreshArchiveSessions: vi.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.startProcessing();
+    });
+    // The first file is done: the queue continues (as useBridgeCallbacks.onBatchDone does).
+    filesRef.current = [{ ...queued('a'), status: 'done' }, queued('b'), queued('c')];
+    await act(async () => {
+      if (await result.current.startProcessing(true)) result.current.onFileContinued();
+    });
+
+    expect(appendConsole.mock.calls.map(([line]) => line)).toEqual(['File 1/3: a.mp3', 'File 2/3: b.mp3']);
+    expect(result.current.batchCompleted).toBe(1);
+  });
+
   it('increments and decrements batchTotal dynamically when processing', () => {
     const files: FileItem[] = [
       { id: '1', path: '/test/audio1.mp3', name: 'audio1.mp3', size: 1000, duration: 10, status: 'processing', progress: 0, phase: 1 },

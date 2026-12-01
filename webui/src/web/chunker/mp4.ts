@@ -18,13 +18,29 @@ import {
 } from 'mediabunny';
 import { DEFAULT_CHUNK_SEC, UnsupportedFormatError, now, type Chunk, type ChunkOptions, type ChunkResult, type SourceInfo } from './types';
 
+// A file without a track index (an interrupted recording that never got its moov) has no audio we can
+// read. mediabunny up to 1.66.2 reported no tracks; from 1.66.4 it throws a plain Error instead. Both
+// end as unreadable audio, and the demuxer's message stays in it so the error detail says why. A file
+// the browser lost (NotFoundError, NotReadableError) passes through unchanged, so the run can still say
+// the file was moved or deleted.
+async function primaryAudioTrack(input: Input) {
+  try {
+    return await input.getPrimaryAudioTrack();
+  } catch (error) {
+    if (error instanceof Error && error.name === 'Error') {
+      throw new UnsupportedFormatError(`Nessuna traccia audio nel file (${error.message})`);
+    }
+    throw error;
+  }
+}
+
 export async function chunkMp4(blob: Blob, opts: ChunkOptions = {}): Promise<ChunkResult> {
   const t0 = now();
   const chunkSec = opts.chunkSec ?? DEFAULT_CHUNK_SEC;
   const container = opts.mp4Output ?? 'adts';
   const input = new Input({ source: new BlobSource(blob), formats: [MP4, QTFF, ADTS] });
   try {
-    const track = await input.getPrimaryAudioTrack();
+    const track = await primaryAudioTrack(input);
     if (!track) throw new UnsupportedFormatError('Nessuna traccia audio nel file');
     const codec = await track.getCodec();
     if (codec !== 'aac') throw new UnsupportedFormatError(`Codec ${codec ?? 'sconosciuto'} non supportato (serve AAC)`);

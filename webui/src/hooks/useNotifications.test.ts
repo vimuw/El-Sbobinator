@@ -3,8 +3,11 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_KEYS } from '../storageKeys';
 import {
+  DRIVE_RECONNECT_DEDUPE_KEY,
+  DRIVE_RECONNECT_MESSAGE,
   NOTIFICATIONS_STORAGE_KEY,
   sanitizePersistedNotifications,
+  settingsTabOf,
   useNotifications,
   type PersistedNotification,
 } from './useNotifications';
@@ -350,6 +353,34 @@ describe('useNotifications', () => {
       expect(onRetryFailedRevisionBlocks).toHaveBeenCalledWith('/path/to/session', 'file-123');
     });
 
+    it('opens the settings page each open_settings notification carries', async () => {
+      const onOpenSettings = vi.fn();
+      const { result } = renderHook(() => useNotifications({ onOpenSettings }));
+      act(() => {
+        result.current.addNotification('Drive', 'Scaduto', 'warning', 'system', { dedupeKey: 'a', actionType: 'open_settings', actionData: { tab: 'drive' } });
+        result.current.addNotification('Browser', 'Backup', 'warning', 'system', { dedupeKey: 'b', actionType: 'open_settings', actionData: { tab: 'storage' } });
+      });
+      const [storage, drive] = result.current.notifications;
+      expect(drive.action?.label).toBe('Apri Impostazioni');
+      await act(async () => { await drive.action?.onAction(); });
+      expect(onOpenSettings).toHaveBeenLastCalledWith('drive');
+      await act(async () => { await storage.action?.onAction(); });
+      expect(onOpenSettings).toHaveBeenLastCalledWith('storage');
+    });
+  });
+});
+
+describe('settingsTabOf', () => {
+  it('takes the tab the notification carries', () => {
+    expect(settingsTabOf({ actionData: { tab: 'drive' } })).toBe('drive');
+    expect(settingsTabOf({ dedupeKey: 'web-storage-notice', actionData: { tab: 'storage' } })).toBe('storage');
+  });
+
+  // Notifications saved by older builds carry no tab.
+  it('sends a saved notice without a tab by its kind', () => {
+    expect(settingsTabOf({ dedupeKey: DRIVE_RECONNECT_DEDUPE_KEY })).toBe('drive');
+    expect(settingsTabOf({ dedupeKey: 'web-storage-notice' })).toBe('storage');
+    expect(settingsTabOf({ actionData: { tab: 'nowhere' } })).toBe('storage');
   });
 });
 
@@ -358,6 +389,19 @@ describe('sanitizePersistedNotifications', () => {
     expect(sanitizePersistedNotifications(null)).toEqual([]);
     expect(sanitizePersistedNotifications('string')).toEqual([]);
     expect(sanitizePersistedNotifications({})).toEqual([]);
+  });
+
+  // The old text pointed at a "Drive: tocca per riconnettere" button that does not exist, and the saved
+  // notice blocks a new one through its dedupe key.
+  it('gives a saved Drive reconnect notice the text that names the real button', () => {
+    const saved = {
+      id: 'r', title: 'Google Drive da ricollegare', type: 'warning', category: 'system', timestamp: 1, read: false,
+      dedupeKey: DRIVE_RECONNECT_DEDUPE_KEY, actionType: 'open_settings',
+      message: 'L’accesso a Google Drive è scaduto: le sbobine restano in questo browser. Apri Impostazioni → Archiviazione e tocca “Drive: tocca per riconnettere”.',
+    };
+    const [notice] = sanitizePersistedNotifications([saved]);
+    expect(notice).toEqual({ ...saved, message: DRIVE_RECONNECT_MESSAGE });
+    expect(DRIVE_RECONNECT_MESSAGE).toContain('Impostazioni → Google Drive e tocca Riconnetti');
   });
 
 });

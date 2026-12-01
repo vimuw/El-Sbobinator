@@ -97,7 +97,7 @@ async function throughGoogle(page: Page, action: () => Promise<void>) {
   await (await popup).waitForEvent('close');
 }
 
-/** A browser without sbobine links Drive from Impostazioni → Google Drive, in one tap. */
+/** A browser links Drive from Impostazioni → Google Drive, in one tap. */
 async function connectDrive(page: Page) {
   const panel = await openDriveSettings(page);
   await expect(panel.getByTestId('web-drive-reasons')).toContainText('le ritrovi sugli altri dispositivi');
@@ -118,7 +118,7 @@ const driveBodies = (drive: FakeDrive) => drive.files()
   .map(file => (file.content as { body?: string }).body ?? '');
 const trashedOnDrive = (drive: FakeDrive) => drive.files().filter(file => (file.content as { deleted_at?: string }).deleted_at).length;
 
-/** The PC's first sbobina, then the question it brings, answered with Drive. */
+/** The PC's first sbobina, kept in the browser until Drive is linked from the settings: no question in between. */
 async function firstSbobinaLinkedToDrive(page: Page) {
   await startWithKey(page);
   const chooserPromise = page.waitForEvent('filechooser');
@@ -126,10 +126,8 @@ async function firstSbobinaLinkedToDrive(page: Page) {
   await (await chooserPromise).setFiles({ name: 'Cardiologia.mp3', mimeType: 'audio/mpeg', buffer: syntheticMp3(400) });
   await page.getByRole('button', { name: /Avvia sbobinatura/i }).click();
   await expect(page.getByText('Sbobinatura completata!')).toBeVisible({ timeout: 40_000 });
-  const question = page.getByRole('dialog', { name: 'Dove tengo le sbobine?' });
-  await expect(question).toBeVisible();
-  await throughGoogle(page, () => question.getByRole('button', { name: /In questo browser \+ Google Drive/ }).click());
-  await expect(question).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await connectDrive(page);
 }
 
 async function syncNow(page: Page) {
@@ -145,7 +143,7 @@ test('a sbobina made on one browser reaches the other, and an edit there comes b
   await fakeGemini(page);
   await fakeGoogle(page.context(), drive, 'pc');
 
-  // PC: a finished sbobina asks where to keep it; Drive.
+  // PC: a finished sbobina, then Drive linked from the settings.
   await firstSbobinaLinkedToDrive(page);
   await expect.poll(() => driveBodies(drive).length).toBe(1);
   expect(JSON.stringify(drive.files())).not.toContain(DUMMY_KEY);

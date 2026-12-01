@@ -633,16 +633,32 @@ describe('processingReducer', () => {
     const busy: ProcessingAction = { type: 'bridge/file_failed', data: { id: 'a', index: 0, error: 'phase1_chunk_failed_2', retryable: true, retry_reason: 'circuit_breaker_paused' } };
     const queued = () => createInitialProcessingState([makeFile({ id: 'a', name: 'a.mp3' }), makeFile({ id: 'b', name: 'b.mp3' })]);
 
-    it('keeps a stopped file with the run warnings, without the run-only ones', () => {
-      const state = run(queued(), start('a'), warn('web_keep_page_open', 'Tieni la pagina aperta'), warn('fallback_key_in_use', 'Quota della chiave 1 esaurita'), busy);
+    it('keeps a stopped file with only the warnings still to fix, not how the run went', () => {
+      const state = run(
+        queued(),
+        start('a'),
+        warn('web_keep_page_open', 'Tieni la pagina aperta'),
+        // "On with key 6" read as if the run went on, under a banner saying it stopped.
+        warn('fallback_key_in_use', 'Quota giornaliera della chiave 5 esaurita: continuo con la chiave 6 di 6'),
+        warn('fallback_key_invalid', 'La chiave di riserva 3 non è valida: l’ho saltata. Controllala nelle impostazioni'),
+        warn('fallback_key_model_missing', 'La chiave di riserva 4 non può usare Gemini 3.6 Flash: l’ho saltata'),
+        // Checked on the finished sbobina, where the run carries it after a resume.
+        warn('truncated_output', 'Gemini ha troncato il testo del blocco 2'),
+        busy,
+      );
       expect(state.runOutcome).toMatchObject({
         kind: 'paused',
         fileId: 'a',
         fileName: 'a.mp3',
         error: 'phase1_chunk_failed_2',
         retryReason: 'circuit_breaker_paused',
-        warnings: [{ code: 'fallback_key_in_use', message: 'Quota della chiave 1 esaurita' }],
+        warnings: [
+          { code: 'fallback_key_invalid', message: 'La chiave di riserva 3 non è valida: l’ho saltata. Controllala nelle impostazioni' },
+          { code: 'fallback_key_model_missing', message: 'La chiave di riserva 4 non può usare Gemini 3.6 Flash: l’ho saltata' },
+        ],
       });
+      const failed = run(queued(), start('a'), warn('fallback_key_in_use', 'Quota della chiave 1 esaurita'), { type: 'bridge/file_failed', data: { id: 'a', index: 0, error: 'Chiave API non valida' } });
+      expect(failed.runOutcome).toMatchObject({ kind: 'error', warnings: [] });
     });
 
     it('treats the timeouts that keep the session as a pause', () => {

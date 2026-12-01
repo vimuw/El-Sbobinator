@@ -58,7 +58,6 @@ export async function runFakePipeline({ file, model, emit, signal, saveDocument,
     return !signal.aborted;
   };
 
-  emit('appendConsole', `File 1/1: ${file.name}`);
   emit('appendConsole', '[M0] Elaborazione simulata: nessuna richiesta a Gemini.');
   emit('setCurrentFile', { index: 0, id: file.id, total: 1 });
   emit('updateModel', model);

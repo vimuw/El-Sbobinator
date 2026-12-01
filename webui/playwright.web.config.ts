@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
@@ -45,8 +46,15 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
   build(driveDist, E2E_GOOGLE_CLIENT_ID);
 }
 
+// Vite 8.4 refuses a second `vite preview` of the same project; the two builds above need two servers.
+// Older Vite has no lock and rejects the unknown flag, hence the version check.
+const [viteMajor, viteMinor] = (JSON.parse(readFileSync(path.join(import.meta.dirname, 'node_modules', 'vite', 'package.json'), 'utf8')) as { version: string }).version
+  .split('.')
+  .map(Number);
+const bypassLock = viteMajor > 8 || (viteMajor === 8 && viteMinor >= 4) ? ' --bypass-lock' : '';
+
 const preview = (outDir: string, servedPort: number) => ({
-  command: `"${process.execPath}" "${vite}" preview --config vite.web.config.ts --outDir "${outDir}" --port ${servedPort} --strictPort`,
+  command: `"${process.execPath}" "${vite}" preview --config vite.web.config.ts --outDir "${outDir}" --port ${servedPort} --strictPort${bypassLock}`,
   url: `http://localhost:${servedPort}`,
   reuseExistingServer: false,
   timeout: 30000,

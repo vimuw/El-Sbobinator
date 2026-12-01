@@ -224,7 +224,6 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     log: line => reporter.console(line),
     signal,
   };
-  const truncatedBlocks: number[] = [];
   const invalidKeys: number[] = [];
   const modelMissingKeys: number[] = [];
   // The last key a section failed on for lacking the model (1-based), for the retry's message.
@@ -253,7 +252,14 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
 
   return { run, retrySections };
 
+  function reportTruncated() {
+    const chunks = state.truncatedChunks ?? [];
+    if (chunks.length) reporter.warning?.(RUN_WARNING.truncated, truncatedBlocksMessage(chunks.map(i => i + 1)));
+  }
+
   async function run(): Promise<SessionState> {
+    // A resumed run starts with a clean warning list: the blocks cut before the pause count too.
+    reportTruncated();
     if (state.stage === 'phase1') await phase1();
     if (state.stage === 'phase2') await phase2();
     if (!state.body) await exportBody();
@@ -351,10 +357,14 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         let regenerated = false;
         for (;;) {
           try {
-            const text = await transcribe(i, total, audio);
+            const { text, finishReason } = await transcribe(i, total, audio);
             state.chunkTexts[i] = text;
             state.prevMemory = text.slice(-PIPELINE_DEFAULTS.prevMemoryChars);
+            // Saved with the text it is about, so a resume still warns about it.
+            const truncated = finishReason === 'MAX_TOKENS' && !state.truncatedChunks?.includes(i);
+            if (truncated) state.truncatedChunks = [...(state.truncatedChunks ?? []), i];
             await save();
+            if (truncated) reportTruncated();
             break;
           } catch (error) {
             if (error instanceof DegenerateOutputError && !regenerated) {
@@ -381,7 +391,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     await save();
   }
 
-  async function transcribe(index: number, total: number, audio: PreparedAudio): Promise<string> {
+  async function transcribe(index: number, total: number, audio: PreparedAudio): Promise<GenerateResult> {
     const prompt = buildChunkPrompt(state.prevMemory);
     const label = `blocco ${index + 1}/${total}`;
     let mode: 'inline' | 'upload' = audio.codec === 'opus' && audio.blob.size <= PIPELINE_DEFAULTS.inlineMaxBytes ? 'inline' : 'upload';
@@ -436,11 +446,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
           if (!result.text) throw new Error('Risposta vuota dal modello (text=None)');
           const degenerate = detectDegenerateOutput(result.text);
           if (degenerate) throw new DegenerateOutputError(degenerate);
-          if (result.finishReason === 'MAX_TOKENS') {
-            reporter.console(`⚠ Risposta troncata per il ${label} (MAX_TOKENS).`);
-            if (!truncatedBlocks.includes(index + 1)) truncatedBlocks.push(index + 1);
-            reporter.warning?.(RUN_WARNING.truncated, truncatedBlocksMessage(truncatedBlocks));
-          }
+          if (result.finishReason === 'MAX_TOKENS') reporter.console(`⚠ Risposta troncata per il ${label} (MAX_TOKENS).`);
           return result;
         } catch (error) {
           const text = errorText(error);
@@ -458,8 +464,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     };
 
     try {
-      const result = await withKeys(() => retryWithQuota(call, retryEnv, PIPELINE_DEFAULTS.phase1RetrySleepSec, label));
-      return result.text;
+      return await withKeys(() => retryWithQuota(call, retryEnv, PIPELINE_DEFAULTS.phase1RetrySleepSec, label));
     } finally {
       const uploaded = file as GeminiFile | null;
       if (uploaded && fileClient) void fileClient.deleteFile(uploaded.name).catch(() => undefined);
