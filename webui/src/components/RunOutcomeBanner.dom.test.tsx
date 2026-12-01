@@ -82,6 +82,18 @@ describe('RunOutcomeBanner', () => {
     expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
   });
 
+  it('says every key ran out for today when no new key was typed in time, not just a pause', () => {
+    const handlers = actions();
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1', errorDetail: 'api_key_prompt_timeout' })} actions={handlers} canResume />);
+    // It read "Sbobina in pausa: Attesa chiave API scaduta", without the cause or the way out.
+    expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('finite su tutte le chiavi');
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi una chiave' }));
+    expect(handlers.onOpenSettings).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
+    expect(handlers.onResume).toHaveBeenCalledWith('f1');
+  });
+
   it('shows a key problem as an error that opens the settings', () => {
     const handlers = actions();
     render(<RunOutcomeBanner outcome={stopped({ error: 'Chiave API non valida: controlla di averla copiata per intero.' })} actions={handlers} canResume />);
