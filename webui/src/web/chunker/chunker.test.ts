@@ -313,7 +313,8 @@ describe('M4A chunking', () => {
     for (const parts of [[ftyp, mdat], [ftyp]]) {
       const file = new Blob(parts, { type: 'audio/mp4' });
       expect(await detectFormat(file)).toBe('mp4-aac');
-      await expect(chunkAudio(file)).rejects.toMatchObject({ name: 'UnsupportedFormatError', message: 'Nessuna traccia audio nel file' });
+      // mediabunny 1.66.2 finds no track; 1.66.4+ throws, and its reason follows in parentheses.
+      await expect(chunkAudio(file)).rejects.toMatchObject({ name: 'UnsupportedFormatError', message: expect.stringMatching(/^Nessuna traccia audio nel file( \(.+\))?$/) });
     }
   });
 
