@@ -859,6 +859,19 @@ describe('app surfaces', () => {
     for (const { file, classes } of positioned) expect(classes, file).toContain('touch-hit');
   });
 
+  it('keeps the X of the console hint in its corner instead of wrapping it under the text on a phone', () => {
+    // In the actions row the X followed "Apri console" onto its own last line on a phone.
+    expect(rule('.console-hint')).toMatch(/position: relative;/);
+    expect(rule('.console-hint')).toMatch(/padding: 8px 40px 8px 14px;/);
+    // With that padding a 16rem text no longer fitted beside its icon on a phone.
+    expect(rule('.console-hint-text')).toMatch(/flex: 1 1 10rem;/);
+    expect(index).toMatch(/\n\.console-hint-close \{[^}]*position: absolute;[^}]*top: 8px;[^}]*right: 8px;/);
+    const hint = componentSources.find(({ file }) => file === 'ConsoleHint.tsx')!.source;
+    const actions = hint.slice(hint.indexOf('console-hint-actions'), hint.indexOf('</div>', hint.indexOf('console-hint-actions')));
+    expect(actions).not.toContain('console-hint-close');
+    expect(hint).toContain('className="console-hint-close touch-hit"');
+  });
+
   it('keeps every animation with reduced motion turned on, like MotionConfig in App.tsx', () => {
     expect(index).not.toContain('prefers-reduced-motion');
   });

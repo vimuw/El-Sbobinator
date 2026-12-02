@@ -6281,13 +6281,16 @@ svg.lucide-trash-2 > * {
 }
 
 /* The "open the console" hint under the progress (ConsoleHint): a quiet line, not an alert. */
+/* The X sits in the top-right corner, like the run banner's: in the row it wrapped under the text
+   on a phone, alone on the last line. The right padding keeps the text and "Apri console" off it. */
 .console-hint {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
   margin-top: 12px;
-  padding: 8px 8px 8px 14px;
+  padding: 8px 40px 8px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   color: var(--text-secondary);
@@ -6299,8 +6302,9 @@ svg.lucide-trash-2 > * {
   color: var(--text-muted);
 }
 
+/* 10rem keeps the text beside its icon on a 320px phone, next to the room the X takes. */
 .console-hint-text {
-  flex: 1 1 16rem;
+  flex: 1 1 10rem;
   min-width: 0;
   margin: 0;
 }
@@ -6331,6 +6335,9 @@ svg.lucide-trash-2 > * {
 }
 
 .console-hint-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
   width: 28px;
   height: 28px;
   color: var(--text-muted);
