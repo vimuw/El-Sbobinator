@@ -133,7 +133,7 @@ describe('QueuePage Component', () => {
     expect(screen.getByTestId('processing-slot').contains(bannerSlot)).toBe(true);
   });
 
-  // "Rivedi le sezioni" starts the same retry as the card: a failure already notified must not escape.
+  // "rivedi con Gemini …" starts the same retry as the card: a failure already notified must not escape.
   it('revises the failed sections from the outcome banner and settles a notified failure', async () => {
     const { RevisionRetryError } = await import('../hooks/useRevisionRetry');
     const doneFile: FileItem = { ...queuedFile, status: 'done', outputHtml: '/sessions/s1/sbobina.html', outputDir: '/sessions/s1', revisionFailedBlocks: [2] };
@@ -148,29 +148,31 @@ describe('QueuePage Component', () => {
       />,
     );
 
-    fireEvent.click(within(screen.getByTestId('run-outcome-banner')).getByRole('button', { name: 'Rivedi le sezioni' }));
+    fireEvent.click(within(screen.getByTestId('run-outcome-banner')).getByRole('button', { name: 'rivedi con Gemini la sezione 2' }));
     expect(handleRetryFailedRevisionBlocks).toHaveBeenCalledWith('/sessions/s1', doneFile.id);
     await act(async () => { await Promise.resolve(); });
   });
 
   it('shows what the last run left above the dropzone, gives way to a new run and closes', async () => {
     const pausedFile: FileItem = { ...queuedFile, status: 'paused', errorText: 'phase1_chunk_failed_2' };
-    const handleQueueRetry = vi.fn();
+    const handleQueueResumeAll = vi.fn();
     const handleDismissRunOutcome = vi.fn();
     const runOutcome = { kind: 'paused' as const, fileId: pausedFile.id, fileName: pausedFile.name, error: 'phase1_chunk_failed_2', retryReason: 'circuit_breaker_paused', warnings: [] };
     const props = {
       ...defaultProps,
       files: [pausedFile],
       progress: { ...defaultProps.progress, runOutcome },
-      actions: { ...defaultProps.actions, handleQueueRetry, handleDismissRunOutcome },
+      actions: { ...defaultProps.actions, handleQueueResumeAll, handleDismissRunOutcome },
     };
     const { rerender } = render(<QueuePage {...props} />);
 
     const banner = screen.getByTestId('run-outcome-banner');
     expect(screen.getByTestId('processing-slot').contains(banner)).toBe(true);
     expect(screen.getByRole('button', { name: 'Aggiungi file audio o video' })).toBeTruthy();
-    fireEvent.click(within(banner).getByRole('button', { name: 'Riprendi' }));
-    expect(handleQueueRetry).toHaveBeenCalledWith(pausedFile.id);
+    // Resuming is the queue's button under the banner, not a second one inside it.
+    expect(within(banner).queryByRole('button', { name: /Riprendi/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Riprendi elaborazione (1 file)' }));
+    expect(handleQueueResumeAll).toHaveBeenCalled();
     fireEvent.click(within(banner).getByRole('button', { name: 'Chiudi avviso' }));
     expect(handleDismissRunOutcome).toHaveBeenCalled();
 

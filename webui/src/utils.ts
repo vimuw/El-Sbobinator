@@ -111,6 +111,14 @@ export const BREAKER_PAUSE_REASON: Record<BreakerPauseCause, string> = {
   busy: 'I server di Google non hanno risposto dopo 4 tentativi.',
 };
 
+// When to resume, with no clock time: nothing tells when Google recovers from an overload,
+// while the per-minute limit clears in a minute.
+export const BREAKER_RETRY_WHEN: Record<BreakerPauseCause, string> = {
+  minute: 'tra un minuto',
+  timeout: 'tra qualche minuto',
+  busy: 'più tardi',
+};
+
 export function errorLabel(raw: string | undefined, detail?: string): string {
   if (!raw) return 'Elaborazione non completata.';
   const r = raw.trim();

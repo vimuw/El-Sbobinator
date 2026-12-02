@@ -417,14 +417,17 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     expect(minute).toContain('limite al minuto');
     expect(minute).not.toContain('esaurita');
     expect(minute).not.toContain('sovraccarich');
+    expect(minute).toContain('clicca Riprendi tra un minuto');
 
     const timeout = pause('networkerror: timeout: signal timed out');
     expect(timeout).toContain('Gemini non ha risposto in tempo');
     expect(timeout).not.toContain('esaurita');
+    expect(timeout).toContain('clicca Riprendi tra qualche minuto');
 
+    // Nothing tells when an overload ends: no promise of "a few minutes".
     const busy = pause('503 unavailable');
     expect(busy).toContain('I server di Google non hanno risposto dopo 4 tentativi');
-    expect(busy).toContain('Riprendi');
+    expect(busy).toContain('clicca Riprendi più tardi');
   });
 
   it('does not auto-continue queued files after a circuit-breaker pause', async () => {

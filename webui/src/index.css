@@ -1228,8 +1228,10 @@ button {
   gap: 8px;
 }
 
-/* A link inside a settings sentence that opens another settings page. */
-.settings-inline-link {
+/* A link inside a sentence: a settings text that opens another settings page, or the run outcome
+   banner's action, which has no buttons of its own. */
+.settings-inline-link,
+.run-outcome-link {
   display: inline;
   padding: 0;
   border: 0;
@@ -1243,11 +1245,13 @@ button {
   cursor: pointer;
 }
 
-.settings-inline-link:hover {
+.settings-inline-link:hover,
+.run-outcome-link:hover {
   text-decoration-color: currentColor;
 }
 
-.settings-inline-link:focus-visible {
+.settings-inline-link:focus-visible,
+.run-outcome-link:focus-visible {
   border-radius: var(--radius-sm);
 }
 
@@ -2148,35 +2152,6 @@ button {
 
 .run-outcome-warnings li + li {
   margin-top: 0.2rem;
-}
-
-/* Actions sit to the right of the text, stacked and of equal width when there are two. */
-.run-outcome-actions {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  align-items: stretch;
-  gap: 0.5rem;
-}
-
-/* A phone has no room beside the text: the actions move under it, aligned with the text. */
-@media (max-width: 639px) {
-  .run-outcome {
-    flex-wrap: wrap;
-  }
-
-  .run-outcome-actions {
-    flex-basis: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding-left: calc(1.25rem + 0.85rem);
-  }
-}
-
-.run-outcome .app-button-secondary.is-settings-action {
-  background: transparent;
-  border-color: var(--border-strong);
-  color: var(--text-primary);
 }
 
 .run-outcome-close {
@@ -6635,6 +6610,7 @@ svg.lucide-trash-2 > * {
     .filter-chip,
     .completed-open-button,
     .queue-text-button,
+    .run-outcome-link,
     button.compact-icon-button:not(.touch-hit)
   ) {
     position: relative;
@@ -6652,6 +6628,7 @@ svg.lucide-trash-2 > * {
     .filter-chip,
     .completed-open-button,
     .queue-text-button,
+    .run-outcome-link,
     button.compact-icon-button,
     .touch-hit
   )::after {

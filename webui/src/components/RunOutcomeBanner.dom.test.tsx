@@ -3,24 +3,36 @@ import { describe, expect, it, vi } from 'vitest';
 import type { RunOutcome } from '../appState';
 import { CircuitBreakerExhaustedError, InvalidKeyError, ModelNotFoundError } from '../web/pipeline/retry';
 import type { SessionState } from '../web/pipeline/session';
-import { failurePayload } from '../web/webRun';
+import { LOST_FILE_MESSAGE, failurePayload } from '../web/webRun';
 import { RunOutcomeBanner, type RunOutcomeActions } from './RunOutcomeBanner';
 
 function actions(): RunOutcomeActions {
-  return { onResume: vi.fn(), onRemove: vi.fn(), onOpenSettings: vi.fn(), onOpenStorage: vi.fn(), onOpenSbobina: vi.fn(), onReviseSections: vi.fn(), onDismiss: vi.fn() };
+  return { onRemove: vi.fn(), onOpenSettings: vi.fn(), onOpenStorage: vi.fn(), onOpenSbobina: vi.fn(), onReviseSections: vi.fn(), onDismiss: vi.fn() };
 }
 
 const stopped = (overrides: Partial<RunOutcome>): RunOutcome => ({ kind: 'error', fileId: 'f1', fileName: 'Lezione 4.mp3', warnings: [], ...overrides });
 
+// Every control in the banner but its X: the actions, links inside the text.
+const links = () => screen.queryAllByRole('button').filter(button => button.getAttribute('aria-label') !== 'Chiudi avviso');
+
+/** The one link of the banner, after checking it sits inside the sentence it completes. */
+function onlyLink(name: string): HTMLElement {
+  expect(links().map(link => link.textContent)).toEqual([name]);
+  const link = screen.getByRole('button', { name });
+  expect(link.className).toBe('run-outcome-link');
+  expect(link.closest('.run-outcome-message')).toBeTruthy();
+  return link;
+}
+
 describe('RunOutcomeBanner', () => {
-  it('pauses on a busy Gemini with the saved progress, a retry time and Riprendi', () => {
+  it('pauses on a busy Gemini with the saved progress and "riprova più tardi" without a clock time', () => {
     const handlers = actions();
     const retryAt = new Date(Date.now() + 30 * 60_000);
     render(
       <RunOutcomeBanner
         outcome={stopped({ kind: 'paused', error: 'phase1_chunk_failed_2', errorDetail: 'CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.', retryReason: 'circuit_breaker_paused', recommendedRetryAt: retryAt.toISOString(), warnings: [{ code: 'fallback_key_invalid', message: 'La chiave di riserva 2 non è valida: l’ho saltata' }] })}
         actions={handlers}
-        canResume
+        canRevise
       />,
     );
     const banner = screen.getByTestId('run-outcome-banner');
@@ -29,30 +41,30 @@ describe('RunOutcomeBanner', () => {
     expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini è sovraccarico');
     expect(screen.getByText('Lezione 4.mp3')).toBeTruthy();
     const time = retryAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    expect(banner.textContent).toContain(`I blocchi già fatti sono salvati: riprova tra qualche minuto (meglio dopo le ${time})`);
+    expect(banner.textContent).toContain('I server di Google non hanno risposto dopo 4 tentativi. I blocchi già fatti sono salvati: riprova più tardi.');
+    // The recommended time is a fixed guess, not when Google recovers: never shown as a clock time.
+    expect(banner.textContent).not.toContain(time);
+    expect(banner.textContent).not.toContain('meglio dopo');
     expect(screen.getByRole('list', { name: 'Avvisi' }).textContent).toBe('La chiave di riserva 2 non è valida: l’ho saltata');
-    fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
-    expect(handlers.onResume).toHaveBeenCalledWith('f1');
   });
 
   it('pauses on a busy Gemini at block 1 without claiming saved blocks', () => {
     const payload = failurePayload(new CircuitBreakerExhaustedError('503 unavailable the model is overloaded'), { stage: 'phase1', chunkTexts: [] } as unknown as SessionState, { index: 0, id: 'f1' });
-    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini è sovraccarico');
     const banner = screen.getByTestId('run-outcome-banner');
-    expect(banner.textContent).toContain('Riprova tra qualche minuto');
+    expect(banner.textContent).toContain('Riprova più tardi.');
     expect(banner.textContent).not.toContain('salvati');
   });
 
   it('pauses on requests that kept timing out as Gemini not answering in time, not as an overloaded Gemini', () => {
     const at = Date.now();
     const payload = failurePayload(new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out'), { stage: 'phase1', chunkTexts: ['t', 't'] } as unknown as SessionState, { index: 0, id: 'f1' }, at);
-    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini non risponde in tempo');
     const banner = screen.getByTestId('run-outcome-banner');
     expect(banner.textContent).toContain('Gemini non ha risposto in tempo dopo 4 tentativi. I blocchi già fatti sono salvati: riprova tra qualche minuto');
     expect(banner.textContent).not.toContain('sovraccarico');
-    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
   });
 
   it('pauses on a per-minute quota with its own words, not as an overloaded Gemini', () => {
@@ -61,72 +73,86 @@ describe('RunOutcomeBanner', () => {
       const payload = failurePayload(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute'), { stage: 'phase1', chunkTexts: Array(chunks).fill('t') } as unknown as SessionState, { index: 0, id: 'f1' }, at);
       return stopped({ kind: 'paused', error: payload.error, errorDetail: payload.error_detail, retryReason: payload.retry_reason, recommendedRetryAt: payload.recommended_retry_at ?? undefined });
     };
-    const { unmount } = render(<RunOutcomeBanner outcome={pause(2)} actions={actions()} canResume />);
+    const { unmount } = render(<RunOutcomeBanner outcome={pause(2)} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: limite di richieste al minuto');
     const banner = screen.getByTestId('run-outcome-banner');
-    expect(banner.textContent).toContain('I blocchi già fatti sono salvati: riprova tra qualche minuto');
+    expect(banner.textContent).toContain('I blocchi già fatti sono salvati: riprova tra un minuto.');
     expect(banner.textContent).not.toContain('sovraccarico');
-    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
     unmount();
     // Stopped on block 1: nothing transcribed to call saved.
-    render(<RunOutcomeBanner outcome={pause(0)} actions={actions()} canResume />);
+    render(<RunOutcomeBanner outcome={pause(0)} actions={actions()} canRevise />);
     expect(screen.getByTestId('run-outcome-banner').textContent).not.toContain('salvati');
   });
 
-  it('sends the daily quota to the keys, with Riprendi as the second choice', () => {
+  it('sends the daily quota to the keys from the sentence that suggests a reserve key', () => {
     const handlers = actions();
-    render(<RunOutcomeBanner outcome={stopped({ error: 'quota_daily_limit_phase1' })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: 'quota_daily_limit_phase1' })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
-    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi una chiave' }));
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.');
+    fireEvent.click(onlyLink('aggiungi una chiave di riserva'));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
   });
 
   it('says every key ran out for today when no new key was typed in time, not just a pause', () => {
     const handlers = actions();
-    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1', errorDetail: 'api_key_prompt_timeout' })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1', errorDetail: 'api_key_prompt_timeout' })} actions={handlers} canRevise />);
     // It read "Sbobina in pausa: Attesa chiave API scaduta", without the cause or the way out.
     expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
     expect(screen.getByTestId('run-outcome-banner').textContent).toContain('finite su tutte le chiavi');
-    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi una chiave' }));
+    fireEvent.click(onlyLink('aggiungi una chiave di riserva'));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Riprendi' }));
-    expect(handlers.onResume).toHaveBeenCalledWith('f1');
   });
 
-  it('shows a key problem as an error that opens the settings', () => {
+  it('shows a key problem as an error that opens the settings, as a sentence of its own when the text names none', () => {
     const handlers = actions();
-    render(<RunOutcomeBanner outcome={stopped({ error: 'Chiave API non valida: controlla di averla copiata per intero.' })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: 'Chiave API non valida: controlla di averla copiata per intero.' })} actions={handlers} canRevise />);
     const banner = screen.getByTestId('run-outcome-banner');
     expect(banner.getAttribute('role')).toBe('alert');
     expect(banner.className).toContain('is-error');
     expect(screen.getByRole('heading').textContent).toBe('Chiave API da controllare');
-    fireEvent.click(screen.getByRole('button', { name: 'Apri le impostazioni' }));
+    expect(banner.textContent).toContain('copiata per intero. Apri le impostazioni.');
+    fireEvent.click(onlyLink('Apri le impostazioni'));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
   });
 
   it.each([
-    ['an invalid key', new InvalidKeyError('401'), []],
-    ['a model missing for the key', new ModelNotFoundError('models/x is not found'), []],
-    ['2.5 Flash missing', new ModelNotFoundError('models/x is not found'), ['gemini-2.5-flash']],
-    ['every model tried missing', new ModelNotFoundError('models/x is not found'), ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.6-flash']],
-  ])('recognises the web run failure for %s as a key problem', (_case, error, missingModels) => {
+    ['an invalid key', new InvalidKeyError('401'), [], 'Impostazioni → Chiave API'],
+    ['a model missing for the key', new ModelNotFoundError('models/x is not found'), [], 'impostazioni'],
+    ['2.5 Flash missing', new ModelNotFoundError('models/x is not found'), ['gemini-2.5-flash'], 'impostazioni'],
+    ['every model tried missing', new ModelNotFoundError('models/x is not found'), ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.6-flash'], 'impostazioni'],
+  ])('recognises the web run failure for %s as a key problem, linking the settings it names', (_case, error, missingModels, link) => {
+    const handlers = actions();
     const { error: text } = failurePayload(error, null, { index: 0, id: 'f1' }, Date.now(), missingModels);
-    render(<RunOutcomeBanner outcome={stopped({ error: text })} actions={actions()} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: text })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Chiave API da controllare');
+    // The text reads as before: only its mention of the settings became the link.
     expect(screen.getByTestId('run-outcome-banner').textContent).toContain(text);
-    expect(screen.getByRole('button', { name: 'Apri le impostazioni' })).toBeTruthy();
+    fireEvent.click(onlyLink(link));
+    expect(handlers.onOpenSettings).toHaveBeenCalled();
   });
 
-  it('names the failed block and hides Riprendi while the app cannot run', () => {
-    render(<RunOutcomeBanner outcome={stopped({ error: 'phase1_chunk_failed_3', errorDetail: 'Error: boom' })} actions={actions()} canResume={false} />);
+  it('names the failed block', () => {
+    render(<RunOutcomeBanner outcome={stopped({ error: 'phase1_chunk_failed_3', errorDetail: 'Error: boom' })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Sbobina interrotta al blocco 3');
     expect(screen.getByTestId('run-outcome-banner').textContent).toContain('Errore al blocco 3 dopo 4 tentativi');
-    expect(screen.queryByRole('button', { name: 'Riprendi' })).toBeNull();
   });
 
-  it('lists what to check in a finished sbobina and opens it or revises the sections', () => {
+  // The queue under the banner always holds the stopped file with its own Riprendi (or Avvia,
+  // which resumes it too): a second one here made three ways to do one thing.
+  it.each<[string, Partial<RunOutcome>]>([
+    ['a busy Gemini', { kind: 'paused', error: 'phase1_chunk_failed_2', errorDetail: 'Gemini non risponde (server occupato). Progressi salvati.', retryReason: 'circuit_breaker_paused' }],
+    ['a pause', { kind: 'paused', error: 'Elaborazione messa in pausa.' }],
+    ['a failed block', { error: 'phase1_chunk_failed_3', errorDetail: 'Error: boom' }],
+    ['a lost connection', { error: 'processing_failed', errorDetail: 'NetworkError: connessione di rete non disponibile' }],
+    ['a degenerate output', { error: 'phase1_degenerate_output' }],
+    ['a rejected request', { error: 'bad_request_phase1' }],
+    ['an unknown failure', { error: 'processing_failed' }],
+  ])('leaves resuming %s to the queue: no action in the banner', (_case, outcome) => {
+    render(<RunOutcomeBanner outcome={stopped(outcome)} actions={actions()} canRevise />);
+    expect(links()).toEqual([]);
+  });
+
+  it('lists what to check in a finished sbobina and opens it or revises the sections from the text', () => {
     const handlers = actions();
     render(
       <RunOutcomeBanner
@@ -140,7 +166,7 @@ describe('RunOutcomeBanner', () => {
           warnings: [{ code: 'truncated_output', message: 'Gemini ha troncato il testo del blocco 1' }],
         }}
         actions={handlers}
-        canResume
+        canRevise
       />,
     );
     expect(screen.getByRole('heading').textContent).toBe('Sbobina pronta, con avvisi');
@@ -149,35 +175,49 @@ describe('RunOutcomeBanner', () => {
       'Gemini ha troncato il testo del blocco 1',
       '2 sezioni incluse senza revisione (sezioni 2, 5)',
     ]);
-    fireEvent.click(screen.getByRole('button', { name: 'Apri la sbobina' }));
+    const banner = screen.getByTestId('run-outcome-banner');
+    expect(banner.textContent).toContain('Il testo è salvato: apri la sbobina e, prima di studiarla, controlla questi punti:');
+    expect(banner.textContent).toContain('Se vuoi, rivedi con Gemini le 2 sezioni senza revisione.');
+    expect(links().map(link => link.textContent)).toEqual(['apri la sbobina', 'rivedi con Gemini le 2 sezioni']);
+    expect(links().every(link => link.className === 'run-outcome-link')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'apri la sbobina' }));
     expect(handlers.onOpenSbobina).toHaveBeenCalledWith('web-session://s1/sbobina.html', 'Lezione 4', 'web-session://s1');
-    fireEvent.click(screen.getByRole('button', { name: 'Rivedi le sezioni' }));
+    fireEvent.click(screen.getByRole('button', { name: 'rivedi con Gemini le 2 sezioni' }));
     expect(handlers.onReviseSections).toHaveBeenCalledWith('web-session://s1', 'f1');
   });
 
-  it('offers to remove a file that retrying cannot fix', () => {
+  it('names a single section to revise, and offers no revision while the app cannot run', () => {
+    const outcome: RunOutcome = { kind: 'warning', fileId: 'f1', fileName: 'Lezione 4', htmlPath: 'web-session://s1/sbobina.html', sessionDir: 'web-session://s1', revisionFailedBlocks: [3], warnings: [] };
+    const { rerender } = render(<RunOutcomeBanner outcome={outcome} actions={actions()} canRevise />);
+    expect(screen.getByRole('button', { name: 'rivedi con Gemini la sezione 3' })).toBeTruthy();
+    rerender(<RunOutcomeBanner outcome={outcome} actions={actions()} canRevise={false} />);
+    expect(links().map(link => link.textContent)).toEqual(['apri la sbobina']);
+    expect(screen.getByTestId('run-outcome-banner').textContent).not.toContain('Se vuoi');
+  });
+
+  it('offers to remove a file that retrying cannot fix, from the sentence that says so', () => {
     const handlers = actions();
-    const { rerender } = render(<RunOutcomeBanner outcome={stopped({ error: 'Il browser non riesce più a leggere il file audio: è stato spostato.' })} actions={handlers} canResume />);
+    const { rerender } = render(<RunOutcomeBanner outcome={stopped({ error: LOST_FILE_MESSAGE })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('File audio non più leggibile');
-    expect(screen.queryByRole('button', { name: /Riprova|Riprendi/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dalla coda' }));
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain(LOST_FILE_MESSAGE);
+    fireEvent.click(onlyLink('Rimuovilo dalla coda'));
     expect(handlers.onRemove).toHaveBeenCalledWith('f1');
 
-    rerender(<RunOutcomeBanner outcome={stopped({ error: 'Il file ha prodotto 5 blocchi invece di 6: non è lo stesso audio.' })} actions={handlers} canResume />);
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'Il file ha prodotto 5 blocchi invece di 6: non è lo stesso audio.' })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Non è lo stesso file audio');
-    expect(screen.getByRole('button', { name: 'Rimuovi dalla coda' })).toBeTruthy();
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('non è lo stesso audio. Rimuovilo dalla coda.');
+    onlyLink('Rimuovilo dalla coda');
   });
 
   it('names an unsupported format without blocks, attempts or Riprendi (regression: "dopo 4 tentativi" on the first click)', () => {
     // The worker sends the chunker's error as a plain Error with its name (audioPort).
     const workerError = Object.assign(new Error('Formato non riconosciuto: il contenuto non è audio MP3 né AAC in M4A/MP4'), { name: 'UnsupportedFormatError' });
     const payload = failurePayload(workerError, null, { index: 0, id: 'f1' });
-    render(<RunOutcomeBanner outcome={stopped({ error: payload.error, errorDetail: payload.error_detail })} actions={actions()} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: payload.error, errorDetail: payload.error_detail })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Audio non leggibile');
     const text = screen.getByTestId('run-outcome-banner').textContent ?? '';
     expect(text).not.toMatch(/tentativi|blocco/);
-    expect(screen.queryByRole('button', { name: /Riprova|Riprendi/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Rimuovi dalla coda' })).toBeTruthy();
+    onlyLink('Rimuovilo dalla coda');
   });
 
   // Regression: an interrupted M4A recording (no moov) was titled "Formato audio non supportato" and
@@ -186,46 +226,36 @@ describe('RunOutcomeBanner', () => {
     const handlers = actions();
     const workerError = Object.assign(new Error('Nessuna traccia audio nel file'), { name: 'UnsupportedFormatError' });
     const payload = failurePayload(workerError, null, { index: 0, id: 'f1' });
-    render(<RunOutcomeBanner outcome={stopped({ error: payload.error, errorDetail: payload.error_detail })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: payload.error, errorDetail: payload.error_detail })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Audio non leggibile');
     const text = screen.getByTestId('run-outcome-banner').textContent ?? '';
     expect(text).toMatch(/incompleta o danneggiata/);
     expect(text).not.toMatch(/non supportato|tentativi|blocco/);
-    expect(screen.queryByRole('button', { name: /Riprova|Riprendi/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi dalla coda' }));
+    fireEvent.click(onlyLink('Rimuovilo dalla coda'));
     expect(handlers.onRemove).toHaveBeenCalledWith('f1');
   });
 
-  it('sends a full browser storage to Archiviazione, with Riprendi as the second choice', () => {
+  it('sends a full browser storage to Archiviazione from the sentence that names it', () => {
     const handlers = actions();
-    render(<RunOutcomeBanner outcome={stopped({ error: 'Spazio del browser esaurito: libera spazio (o elimina sbobine vecchie) e riprendi.' })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: 'Spazio del browser esaurito: libera spazio (o elimina sbobine vecchie) e riprendi.' })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Spazio del browser esaurito');
-    fireEvent.click(screen.getByRole('button', { name: 'Apri Archiviazione' }));
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('Libera spazio in Archiviazione, eliminando le sbobine');
+    fireEvent.click(onlyLink('Archiviazione'));
     expect(handlers.onOpenStorage).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
   });
 
   it('gives the common failures their own title', () => {
-    const { rerender } = render(<RunOutcomeBanner outcome={stopped({ error: 'processing_failed', errorDetail: 'NetworkError: connessione di rete non disponibile' })} actions={actions()} canResume />);
+    const { rerender } = render(<RunOutcomeBanner outcome={stopped({ error: 'processing_failed', errorDetail: 'NetworkError: connessione di rete non disponibile' })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Connessione persa');
-    expect(screen.getByRole('button', { name: 'Riprendi' })).toBeTruthy();
-    rerender(<RunOutcomeBanner outcome={stopped({ error: 'phase1_degenerate_output' })} actions={actions()} canResume />);
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'phase1_degenerate_output' })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Testo non valido da Gemini');
-    rerender(<RunOutcomeBanner outcome={stopped({ error: 'bad_request_phase1' })} actions={actions()} canResume />);
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'bad_request_phase1' })} actions={actions()} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Richiesta rifiutata da Gemini');
-  });
-
-  it('puts the actions beside the text, not inside it', () => {
-    render(<RunOutcomeBanner outcome={stopped({ error: 'quota_daily_limit_phase1' })} actions={actions()} canResume />);
-    const banner = screen.getByTestId('run-outcome-banner');
-    const buttons = screen.getByTestId('run-outcome-actions');
-    expect(buttons.parentElement).toBe(banner);
-    expect(banner.querySelector('.run-outcome-body')!.contains(buttons)).toBe(false);
   });
 
   it('closes on the X', () => {
     const handlers = actions();
-    render(<RunOutcomeBanner outcome={stopped({ error: 'processing_failed' })} actions={handlers} canResume />);
+    render(<RunOutcomeBanner outcome={stopped({ error: 'processing_failed' })} actions={handlers} canRevise />);
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi avviso' }));
     expect(handlers.onDismiss).toHaveBeenCalled();
   });

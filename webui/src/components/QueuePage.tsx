@@ -220,14 +220,13 @@ export function QueuePage({
     [files, completionFlash, doneFiles],
   );
   const outcomeActions = useMemo<RunOutcomeActions>(() => ({
-    onResume: handleQueueRetry,
     onRemove: requestRemoveFile,
     onOpenSettings: handleOpenSettings,
     onOpenStorage: handleOpenStorageSettings ?? handleOpenSettings,
     onOpenSbobina: (htmlPath, title, sessionDir) => openPreview(htmlPath, title, undefined, undefined, sessionDir),
     onReviseSections: (sessionDir, fileId) => { void settleRevisionRetry(handleRetryFailedRevisionBlocks(sessionDir, fileId)); },
     onDismiss: () => handleDismissRunOutcome?.(),
-  }), [handleQueueRetry, requestRemoveFile, handleOpenSettings, handleOpenStorageSettings, openPreview, handleRetryFailedRevisionBlocks, handleDismissRunOutcome]);
+  }), [requestRemoveFile, handleOpenSettings, handleOpenStorageSettings, openPreview, handleRetryFailedRevisionBlocks, handleDismissRunOutcome]);
   const showRunOutcome = Boolean(runOutcome) && !showProcessingBanner;
   const hasWork = pendingFiles.length > 0 || doneFiles.length > 0 || showProcessingBanner;
   const isConsoleDisabled = !hasApiKey || !isApiKeyValid || !hasWork;
@@ -408,7 +407,7 @@ export function QueuePage({
                     <AnimatePresence initial={false}>
                       {showRunOutcome && runOutcome && (
                         <motion.div key={`${runOutcome.kind}:${runOutcome.fileId}`} {...fade}>
-                          <RunOutcomeBanner outcome={runOutcome} actions={outcomeActions} canResume={hasApiKey && isApiKeyValid && isOnline} />
+                          <RunOutcomeBanner outcome={runOutcome} actions={outcomeActions} canRevise={hasApiKey && isApiKeyValid && isOnline} />
                         </motion.div>
                       )}
                     </AnimatePresence>
