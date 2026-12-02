@@ -60,6 +60,10 @@ test('runs the simulated pipeline and opens the sample document without a backen
 const MAIL_HANDLER = 'https://mail.example/compose?u=%s';
 for (const webHandler of [true, false]) {
   test(`opens the report email in a new tab during a run, ${webHandler ? 'with' : 'without'} a web mail handler @web-smoke`, async ({ playwright, baseURL }, testInfo) => {
+    // Without a web handler Chromium, headless or not, hands the mailto: to the system: on a
+    // developer PC that opens the real mail app or a tab of the everyday browser mid-suite. CI
+    // (Linux, no mail app) runs it; locally only with E2E_SYSTEM_MAIL=1.
+    test.skip(!webHandler && !process.env.CI && !process.env.E2E_SYSTEM_MAIL, 'opens the system mail app; set E2E_SYSTEM_MAIL=1 to run it');
     const profile = testInfo.outputPath('profile');
     mkdirSync(path.join(profile, 'Default'), { recursive: true });
     if (webHandler) {
