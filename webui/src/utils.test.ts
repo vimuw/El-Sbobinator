@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { errorLabel, formatDuration, formatRelativeTime, formatSize, isNetworkError, isPausedError, isQuotaError, isResumableError, readFileAsDataUrl, readAndOptimizeImageAsDataUrl, calculateOptimalDimensions, shortModelName, sortModelsByVersion, getModelDisplayName, MODEL_ORDER } from './utils';
+import { errorLabel, formatDuration, formatLectureMinutes, formatRelativeTime, formatSize, isNetworkError, isPausedError, isQuotaError, isResumableError, readFileAsDataUrl, readAndOptimizeImageAsDataUrl, calculateOptimalDimensions, shortModelName, sortModelsByVersion, getModelDisplayName, MODEL_ORDER } from './utils';
 
 describe('isQuotaError', () => {
   it('returns false for undefined', () => {
@@ -424,5 +424,15 @@ describe('model sorting and display names', () => {
       'gemini-3.8-flash',
       'gemini-4-hydrogen',
     ]);
+  });
+});
+
+describe('formatLectureMinutes', () => {
+  it('counts whole minutes, in the queue style past an hour', () => {
+    expect(formatLectureMinutes(0)).toBe('0 min');
+    expect(formatLectureMinutes(20)).toBe('1 min');
+    expect(formatLectureMinutes(2580)).toBe('43 min');
+    expect(formatLectureMinutes(3600)).toBe('1h 0m');
+    expect(formatLectureMinutes(7800)).toBe('2h 10m');
   });
 });

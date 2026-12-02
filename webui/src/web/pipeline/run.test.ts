@@ -210,6 +210,44 @@ describe('runPipeline', () => {
     expect(after(`macro ${sections}/${sections}`)).toBe('progress 95');
   });
 
+  it('reports the lecture length and the minutes each finished chunk covers', async () => {
+    const replies: Reply[] = [okText(chunkText(1)), okText(chunkText(2)), okText(chunkText(3))];
+    for (let i = 0; i < 4; i += 1) replies.push(okText('## Rivisto\n\nTesto rivisto.'));
+    mockGemini(replies);
+    const totals: Array<number | undefined> = [];
+    const covered: Array<number | undefined> = [];
+    const { env } = makeEnv(fakeAudio(3));
+    env.reporter = {
+      ...env.reporter,
+      totals: (_chunks, _macro, audioSec) => totals.push(audioSec),
+      workDone: (kind, _done, _total, audioSec) => { if (kind === 'chunks') covered.push(audioSec); },
+    };
+    const state = session();
+    const { chunkSec, stepSec } = state.settings;
+
+    await runPipeline(state, env);
+
+    // Chunks overlap: each one covers up to its end, the last one up to the end of the file.
+    expect(totals).toEqual([3 * stepSec, 3 * stepSec]);
+    expect(covered).toEqual([0, chunkSec, stepSec + chunkSec, 3 * stepSec, 3 * stepSec]);
+  });
+
+  it('shows the revision percent as soon as a run resumes in phase 2', async () => {
+    mockGemini([okText('## Rivisto\n\nTesto rivisto.')]);
+    const state = session('gemini-3.6-flash', 22000);
+    state.plan = [{ index: 0, startSec: 0, durationSec: 900 }];
+    state.chunkTexts = [chunkText(1)];
+    state.stage = 'phase2';
+    const events: string[] = [];
+    const { env } = makeEnv(fakeAudio(1));
+    env.reporter = { ...env.reporter, progress: value => events.push(`progress ${Math.round(value * 100)}`) };
+
+    await runPipeline(state, env);
+
+    // The banner already shows transcription done: the percent starts at the revision step, not near 0.
+    expect(events[0]).toBe('progress 70');
+  });
+
   it('resumes from the first chunk without text', async () => {
     const state = session();
     state.plan = [0, 1, 2].map(index => ({ index, startSec: index * 840, durationSec: 900 }));
@@ -468,6 +506,36 @@ describe('retryFailedSections', () => {
     expect(state.failedBlocks).toEqual([2]);
     expect(state.body).toContain('Seconda rivista');
     expect(state.body).toContain('revision-warning-banner');
+  });
+
+  it('reports the whole session percent, continuing from the sections already revised', async () => {
+    mockGemini([okText('## B\n\nSeconda rivista.'), okText('## C\n\nTerza rivista.')]);
+    const events: string[] = [];
+    const { env } = makeEnv(fakeAudio(1));
+    env.reporter = { ...env.reporter, progress: value => events.push(`progress ${Math.round(value * 100)}`) };
+
+    await retryFailedSections(finished(), env);
+
+    // 1 of 3 sections was revised: 70 + 25/3, then each retried section, then the export.
+    expect(events).toEqual(['progress 78', 'progress 87', 'progress 87', 'progress 95', 'progress 97']);
+  });
+
+  // The run leaves every section counted as done (the failed ones in raw) and a retry sets no
+  // current file: without a reset the revision bar starts full and then moves backwards.
+  it('resets the work counters so the bar starts with the percent and only moves forward', async () => {
+    mockGemini([okText('## B\n\nSeconda rivista.'), bad]);
+    const events: string[] = [];
+    const { env } = makeEnv(fakeAudio(1));
+    env.reporter = {
+      ...env.reporter,
+      progress: value => events.push(`progress ${Math.round(value * 100)}`),
+      workDone: (kind, done, total) => events.push(`${kind} ${done}/${total}`),
+    };
+
+    await retryFailedSections(finished(), env);
+
+    expect(events.slice(0, 3)).toEqual(['chunks 1/1', 'macro 1/3', 'progress 78']);
+    expect(events.filter(event => event.startsWith('macro'))).toEqual(['macro 1/3', 'macro 2/3', 'macro 3/3']);
   });
 
   it('keeps the body when nothing was revised and reports the quota', async () => {

@@ -165,12 +165,23 @@ function keepOutcome(current: RunOutcome | null, next: RunOutcome): RunOutcome {
 export type WorkTotalsPayload = {
   chunks?: number | null;
   macro?: number | null;
+  /** The lecture's length in seconds, once the audio is cut. */
+  audio_sec?: number | null;
 };
 
 export type WorkDonePayload = {
   kind: 'chunks' | 'macro';
   done: number;
   total?: number | null;
+  /** Chunks only: the seconds of lecture the finished chunks cover. */
+  audio_sec?: number | null;
+};
+
+/** Per-kind counters of the current file; `audioSec` is in seconds of lecture, when known. */
+export type WorkCounts = {
+  chunks: number;
+  macro: number;
+  audioSec?: number;
 };
 
 export type ProcessingState = {
@@ -182,14 +193,8 @@ export type ProcessingState = {
   activeProgress: number;
   currentFileIndex: number;
   currentBatchTotal: number;
-  workTotals: {
-    chunks: number;
-    macro: number;
-  };
-  workDone: {
-    chunks: number;
-    macro: number;
-  };
+  workTotals: WorkCounts;
+  workDone: WorkCounts;
   processingWarnings: ProcessingWarning[];
   runOutcome: RunOutcome | null;
 };
@@ -490,23 +495,28 @@ function reduceProcessing(state: ProcessingState, action: ProcessingAction): Pro
             )
           : state.files,
       };
-    case 'bridge/set_work_totals':
+    case 'bridge/set_work_totals': {
+      const audioSec = action.data.audio_sec ?? state.workTotals.audioSec;
       return {
         ...state,
         workTotals: {
           chunks: Number(action.data.chunks ?? state.workTotals.chunks ?? 0),
           macro: Number(action.data.macro ?? state.workTotals.macro ?? 0),
+          ...(audioSec === undefined ? {} : { audioSec: Number(audioSec) }),
         },
       };
+    }
     case 'bridge/update_work_done': {
       const prev = state.workDone[action.data.kind];
       const next = Number(action.data.done ?? 0);
-      if (prev === next) return state;
+      const audioSec = action.data.kind === 'chunks' && action.data.audio_sec != null ? Number(action.data.audio_sec) : state.workDone.audioSec;
+      if (prev === next && audioSec === state.workDone.audioSec) return state;
       return {
         ...state,
         workDone: {
           ...state.workDone,
           [action.data.kind]: next,
+          ...(audioSec === undefined ? {} : { audioSec }),
         },
       };
     }
@@ -519,6 +529,9 @@ function reduceProcessing(state: ProcessingState, action: ProcessingAction): Pro
         currentPhase: '',
         currentModel: '',
         activeProgress: 0,
+        // The counters and the lecture length belong to a file: the next one starts from nothing.
+        workTotals: { chunks: 0, macro: 0 },
+        workDone: { chunks: 0, macro: 0 },
         processingWarnings: [],
         currentFileIndex: action.data.index,
         currentBatchTotal: action.data.total,

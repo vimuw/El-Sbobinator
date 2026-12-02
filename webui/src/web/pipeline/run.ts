@@ -3,7 +3,7 @@
 // Audio work (cut, Opus encode) lives behind AudioSource, in a worker in the browser.
 
 import { PROMPT_REVISIONE, PROMPT_SISTEMA, buildChunkPrompt, profileModel } from '../../generationProfile';
-import { phaseText } from '../../phaseLabels';
+import { PROGRESS_SPAN, phaseText } from '../../phaseLabels';
 import { buildBody, buildFinalMarkdown } from './export';
 import { GeminiClient, type GeminiFile, type GenerateResult, type GenerateUsage, type Part } from './gemini';
 import {
@@ -81,8 +81,10 @@ export interface PipelineReporter {
   notice(text: string): void;
   console(line: string): void;
   progress(fraction: number): void;
-  totals(chunks: number, macro: number | null): void;
-  workDone(kind: 'chunks' | 'macro', done: number, total: number): void;
+  /** `audioSec`: the lecture's length, once the audio is cut. */
+  totals(chunks: number, macro: number | null, audioSec?: number): void;
+  /** `audioSec` (chunks only): the seconds of lecture the finished chunks cover. */
+  workDone(kind: 'chunks' | 'macro', done: number, total: number, audioSec?: number): void;
   /** A lasting problem shown in the processing banner until the file ends (null clears it). */
   warning?(code: string, message: string | null): void;
 }
@@ -138,11 +140,11 @@ export interface PipelineEnv {
   usage?: GenerateUsage;
 }
 
-const PHASE1_SPAN: [number, number] = [0.05, 0.7];
-const PHASE2_SPAN: [number, number] = [0.7, 0.95];
+const PHASE1_SPAN = PROGRESS_SPAN.transcription;
+const PHASE2_SPAN = PROGRESS_SPAN.revision;
 // The overall fraction once `done` of `total` steps have finished. It is sent again as each step
-// ends, with its counter, so the percent never lags the step bar (filled by workDone) by a step.
-const spanAt = ([from, to]: [number, number], done: number, total: number) => from + (to - from) * (total > 0 ? done / total : 0);
+// ends, with its counter, so the percent and the bar never lag the block counter by a step.
+const spanAt = ([from, to]: readonly [number, number], done: number, total: number) => from + (to - from) * (total > 0 ? done / total : 0);
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`;
 /** A console duration: "41 s" under a minute, "4 min 18 s" above. */
 export function duration(ms: number): string {
@@ -211,6 +213,13 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   const throwIfCancelled = () => {
     if (signal.aborted) throw new CancelledError('annullato');
   };
+  // Seconds of lecture the first `done` chunks cover: where the last of them ends (chunks overlap).
+  const coveredSec = (done: number): number | undefined => {
+    const last = done > 0 ? state.plan?.[done - 1] : undefined;
+    if (!last) return state.durationSec === undefined ? undefined : 0;
+    const end = last.startSec + last.durationSec;
+    return state.durationSec === undefined ? end : Math.min(state.durationSec, end);
+  };
   const retryEnv: RetryEnv = {
     sleep: secs => env.sleep(secs, signal),
     isOffline: () => env.page.isOffline(),
@@ -275,12 +284,20 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     const retried: number[] = [];
     let cancelled = false;
     let quotaExhausted = false;
-    reporter.totals(state.plan?.length ?? state.chunkTexts.length, total);
+    const chunksTotal = state.plan?.length ?? state.chunkTexts.length;
+    // The whole session's progress, as in phase 2: the banner shows transcription done and this
+    // retry inside the revision segment, so the percent continues from the sections already revised.
+    // A retry sets no current file, so the counters left by the run (every section done, the failed
+    // ones in raw) are reset here: the bar starts where the percent does and only moves forward.
+    const revisedBefore = total - targets.length;
+    reporter.totals(chunksTotal, total, state.durationSec);
+    reporter.workDone('chunks', state.chunkTexts.length, chunksTotal, coveredSec(state.chunkTexts.length));
+    reporter.workDone('macro', revisedBefore, total);
     try {
       for (const [n, i] of targets.entries()) {
         throwIfCancelled();
         setPhase(phaseText.revisionRetryBlock(i + 1, total));
-        reporter.progress(spanAt([0, 1], n, targets.length));
+        reporter.progress(spanAt(PHASE2_SPAN, revisedBefore + n, total));
         if (await revise(i, total)) {
           failed.delete(i);
           retried.push(i);
@@ -290,8 +307,9 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         }
         state.failedBlocks = [...failed].sort((a, b) => a - b);
         await save();
-        reporter.workDone('macro', total - failed.size, total);
-        reporter.progress(spanAt([0, 1], n + 1, targets.length));
+        // A section that fails again goes in raw, done as in phase 2: the bar keeps pace with the percent.
+        reporter.workDone('macro', revisedBefore + n + 1, total);
+        reporter.progress(spanAt(PHASE2_SPAN, revisedBefore + n + 1, total));
         if (n + 1 < targets.length) await env.sleep(PIPELINE_DEFAULTS.pauseBetweenCallsSec, signal);
       }
     } catch (error) {
@@ -327,8 +345,8 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     await save();
     const total = cut.plan.length;
     reporter.console(`Audio: ${cut.description}, ${total} blocchi da ${Math.round(state.settings.chunkSec / 60)} min (taglio in ${duration(cut.cutMs)}).`);
-    reporter.totals(total, null);
-    reporter.workDone('chunks', state.chunkTexts.length, total);
+    reporter.totals(total, null, cut.durationSec);
+    reporter.workDone('chunks', state.chunkTexts.length, total, coveredSec(state.chunkTexts.length));
     if (state.chunkTexts.length) reporter.console(`Ripresa dal blocco ${state.chunkTexts.length + 1}/${total}.`);
 
     const prepared = new Map<number, Promise<PreparedAudio>>();
@@ -376,7 +394,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
             throw error;
           }
         }
-        reporter.workDone('chunks', i + 1, total);
+        reporter.workDone('chunks', i + 1, total, coveredSec(i + 1));
         reporter.progress(spanAt(PHASE1_SPAN, i + 1, total));
         if (i + 1 < total) await env.sleep(PIPELINE_DEFAULTS.pauseBetweenCallsSec, signal);
       }
@@ -486,10 +504,12 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     const revised = state.revised!;
     const total = blocks.length;
     const done = () => revised.filter(text => text !== null).length;
-    reporter.totals(state.plan?.length ?? state.chunkTexts.length, total);
-    reporter.workDone('chunks', state.chunkTexts.length, state.plan?.length ?? state.chunkTexts.length);
+    reporter.totals(state.plan?.length ?? state.chunkTexts.length, total, state.durationSec);
+    reporter.workDone('chunks', state.chunkTexts.length, state.plan?.length ?? state.chunkTexts.length, coveredSec(state.chunkTexts.length));
     reporter.workDone('macro', done(), total);
     setPhase(phaseText.revision());
+    // A run resumed in phase 2 skips phase 1: the percent jumps to the revision step with the bar.
+    reporter.progress(spanAt(PHASE2_SPAN, done(), total));
     reporter.console(`Revisione: ${total} sezioni (limite ${state.settings.macroCharLimit} caratteri).`);
     const started = env.now();
     try {

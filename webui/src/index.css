@@ -2044,6 +2044,21 @@ button {
   color: var(--text-secondary);
 }
 
+/* The slow-block notice explains and suggests, so it wraps instead of truncating. */
+.processing-notice[data-notice-kind='slow'] {
+  align-items: flex-start;
+}
+
+.processing-notice[data-notice-kind='slow'] > span:first-child {
+  margin-top: 0.15rem;
+}
+
+.processing-notice-body {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-secondary);
+}
+
 /* Lasting warnings: quieter than a live notice, but they stay for the whole file. */
 .processing-warnings {
   display: flex;

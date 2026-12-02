@@ -15,6 +15,13 @@ const LEGACY_EXPORT_PREFIX = 'Fase:esportazione';
 
 export const COMPLETED_PHASE = '__completed__';
 
+// Overall progress (0..1) of each step. The banner sizes its segments from these spans, so the
+// filled bar and the percent say the same thing; analysis and cutting take the first 5%, export the last.
+export const PROGRESS_SPAN = {
+  transcription: [0.05, 0.7],
+  revision: [0.7, 0.95],
+} as const satisfies Record<string, readonly [number, number]>;
+
 export const NOTICE_PREFIX = {
   serverBusy: 'Server Gemini occupato',
   rateLimit: 'Rate limit',

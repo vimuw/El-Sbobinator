@@ -180,6 +180,16 @@ export const formatDuration = (seconds: number, fallback = ''): string => {
   return `${s}s`;
 };
 
+/**
+ * A stretch of lecture in whole minutes, for the processing banner: "45 min", "2h 10m" (the
+ * queue's style past an hour). Anything started counts as a minute, so a short file is not "0 min".
+ */
+export function formatLectureMinutes(seconds: number): string {
+  const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
 export interface ImageOptimizationOptions {
   maxWidth?: number;
   maxHeight?: number;

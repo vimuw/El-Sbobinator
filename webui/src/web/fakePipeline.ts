@@ -1,6 +1,6 @@
 import type { FileDescriptor } from '../appState';
 import type { ArchiveSession, BridgeCallbacks } from '../bridge';
-import { phaseText } from '../phaseLabels';
+import { PROGRESS_SPAN, phaseText } from '../phaseLabels';
 import { buildSampleDocument } from './sampleDocument';
 
 // M0 PLACEHOLDER — a deterministic simulated run with no Gemini calls. It drives the real UI through
@@ -64,13 +64,16 @@ export async function runFakePipeline({ file, model, emit, signal, saveDocument,
   if (!await step(phaseText.analysis(), 0.02)) return cancelled();
   if (!await step(phaseText.preconversion(), 0.05)) return cancelled();
 
-  emit('setWorkTotals', { chunks, macro: MACRO_BLOCKS });
+  // The lecture length the queue probed, or 15 minutes per simulated chunk.
+  const audioSec = file.duration && file.duration > 0 ? file.duration : chunks * CHUNK_SECONDS;
+  emit('setWorkTotals', { chunks, macro: MACRO_BLOCKS, audio_sec: audioSec });
+  const at = ([from, to]: readonly [number, number], done: number, total: number) => from + (to - from) * (done / total);
   for (let i = 1; i <= chunks; i += 1) {
-    if (!await step(phaseText.transcriptionChunk(i, chunks), 0.05 + 0.65 * ((i - 1) / chunks))) return cancelled();
-    emit('updateWorkDone', { kind: 'chunks', done: i, total: chunks });
+    if (!await step(phaseText.transcriptionChunk(i, chunks), at(PROGRESS_SPAN.transcription, i - 1, chunks))) return cancelled();
+    emit('updateWorkDone', { kind: 'chunks', done: i, total: chunks, audio_sec: audioSec * i / chunks });
   }
   for (let i = 1; i <= MACRO_BLOCKS; i += 1) {
-    if (!await step(phaseText.revisionBlock(i, MACRO_BLOCKS), 0.7 + 0.25 * ((i - 1) / MACRO_BLOCKS))) return cancelled();
+    if (!await step(phaseText.revisionBlock(i, MACRO_BLOCKS), at(PROGRESS_SPAN.revision, i - 1, MACRO_BLOCKS))) return cancelled();
     emit('updateWorkDone', { kind: 'macro', done: i, total: MACRO_BLOCKS });
   }
   if (!await step(phaseText.export(), 0.97)) return cancelled();

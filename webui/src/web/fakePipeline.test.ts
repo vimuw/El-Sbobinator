@@ -37,8 +37,11 @@ describe('fake pipeline (M0)', () => {
     expect(phases.map(parseRevisionIndex).filter(Boolean)).toEqual([{ current: 1, total: 2 }, { current: 2, total: 2 }]);
 
     expect(events.find(e => e.name === 'setCurrentFile')?.payload).toEqual({ index: 0, id: 'file-1', total: 1 });
-    expect(events.find(e => e.name === 'setWorkTotals')?.payload).toEqual({ chunks: 3, macro: 2 });
+    expect(events.find(e => e.name === 'setWorkTotals')?.payload).toEqual({ chunks: 3, macro: 2, audio_sec: 40 * 60 });
     expect(events.filter(e => e.name === 'updateWorkDone')).toHaveLength(5);
+    // The banner counts minutes of lecture: the last chunk covers the whole file.
+    const covered = events.filter(e => e.name === 'updateWorkDone' && (e.payload as { kind: string }).kind === 'chunks');
+    expect((covered.at(-1)?.payload as { audio_sec: number }).audio_sec).toBe(40 * 60);
     const progress = events.filter(e => e.name === 'updateProgress').map(e => Number(e.payload));
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     expect(progress.at(-1)).toBe(1);
