@@ -146,4 +146,46 @@ describe('GeminiClient usage hooks', () => {
     }
     expect(usage.recordFailure).not.toHaveBeenCalled();
   });
+
+  it('does not let a late 200 OK from an earlier parallel call clear daily-quota exhaustion, while a later attempt does', async () => {
+    const usage = createApiUsageStore(memoryStorage());
+    let releaseSlow!: () => void;
+    let callCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        await new Promise<void>(resolve => { releaseSlow = resolve; });
+        return okResponse();
+      }
+      if (callCount === 2) {
+        return new Response(JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests, limit: 20' } }), { status: 429 });
+      }
+      return okResponse();
+    }));
+    try {
+      const client = new GeminiClient(PRIMARY, 'https://example.invalid', usage);
+      const slow = client.generate(request);
+      await expect(client.generate(request)).rejects.toBeInstanceOf(GeminiHttpError);
+      releaseSlow();
+      await slow;
+
+      const afterLateOk = usage.getDailyUsage(PRIMARY, [], request.model);
+      expect(afterLateOk.primary_status).toBe('quota_exhausted');
+      expect(afterLateOk.credentials?.[0]).toMatchObject({
+        operational_status: 'temporarily_failing',
+        exhausted_models: [request.model],
+      });
+
+      // A genuinely newer request started after the exhaustion still clears it on 200 OK.
+      await client.generate(request);
+      const afterRecovery = usage.getDailyUsage(PRIMARY, [], request.model);
+      expect(afterRecovery.primary_status).toBe('operational');
+      expect(afterRecovery.credentials?.[0]).toMatchObject({
+        operational_status: 'active',
+        exhausted_models: [],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

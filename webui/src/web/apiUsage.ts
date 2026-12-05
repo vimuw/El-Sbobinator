@@ -86,6 +86,13 @@ export interface ApiUsageStore extends GenerateUsage {
 }
 
 export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage, now: () => Date = () => new Date()): ApiUsageStore {
+  let seq = 0;
+  // Monotonic sequence of the latest daily-quota exhaustion per (key, model) and latest key-level
+  // credential error: a late 200 OK from an earlier parallel request must not clear a newer failure.
+  const exhaustedAt = new Map<string, number>();
+  const credentialFailedAt = new Map<string, number>();
+  const modelKey = (apiKey: string, model: string) => `${hashKey(apiKey)}\0${model}`;
+
   const emptyState = (): UsageState => ({ schema_version: 1, quota_date: pacificDateString(now()), credentials: {} });
 
   const load = (): UsageState => {
@@ -100,6 +107,7 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
     const today = pacificDateString(now());
     if (state.quota_date !== today) {
       state.quota_date = today;
+      exhaustedAt.clear();
       for (const cred of Object.values(state.credentials)) {
         cred.exhausted_models = [];
         if (cred.operational_status === 'temporarily_failing') {
@@ -141,6 +149,7 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
   };
 
   const markQuotaExhausted = (apiKey: string, model: string) => update(apiKey, (cred, iso) => {
+    exhaustedAt.set(modelKey(apiKey, model), ++seq);
     if (!cred.exhausted_models.includes(model)) cred.exhausted_models.push(model);
     cred.operational_status = 'temporarily_failing';
     cred.last_error_code = 429;
@@ -149,14 +158,27 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
   });
 
   return {
-    recordAttempt: (apiKey, _model) => update(apiKey, (cred, iso) => {
-      if (cred.operational_status === 'unused' || cred.operational_status === 'temporarily_failing') cred.operational_status = 'active';
-      cred.last_used_iso = iso;
-    }),
+    recordAttempt: (apiKey, _model) => {
+      const attempt = ++seq;
+      update(apiKey, (cred, iso) => {
+        if (cred.operational_status === 'unused' || (cred.operational_status === 'temporarily_failing' && cred.exhausted_models.length === 0)) {
+          cred.operational_status = 'active';
+        }
+        cred.last_used_iso = iso;
+      });
+      return attempt;
+    },
 
-    recordSuccess: (apiKey, model) => update(apiKey, (cred, iso) => {
-      cred.operational_status = 'active';
+    recordSuccess: (apiKey, model, attempt) => update(apiKey, (cred, iso) => {
       cred.last_used_iso = iso;
+      const key = modelKey(apiKey, model);
+      const id = hashKey(apiKey);
+      if (attempt !== undefined && (attempt < (exhaustedAt.get(key) ?? -1) || attempt < (credentialFailedAt.get(id) ?? -1))) {
+        return;
+      }
+      exhaustedAt.delete(key);
+      credentialFailedAt.delete(id);
+      cred.operational_status = 'active';
       cred.exhausted_models = cred.exhausted_models.filter(m => m !== model);
     }),
 
@@ -170,6 +192,7 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
       const status = credentialStatusFor(error);
       if (!status) return;
       update(apiKey, (cred, iso) => {
+        if (status === 'invalid' || status === 'permission_denied') credentialFailedAt.set(hashKey(apiKey), ++seq);
         cred.operational_status = status;
         cred.last_error_code = code;
         cred.last_error_message = (error instanceof GeminiHttpError ? error.apiMessage : String(error)).slice(0, 200);
@@ -191,10 +214,12 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
       if (primaryKey.trim() && probe) {
         const cred = credentialFor(state, primaryKey);
         if (probe === 'active' && (cred.operational_status === 'invalid' || cred.operational_status === 'permission_denied')) {
+          credentialFailedAt.delete(hashKey(primaryKey));
           cred.operational_status = cred.last_used_iso ? 'active' : 'unused';
           cred.last_error_code = null;
           cred.last_error_message = null;
         } else if (probe !== 'active') {
+          credentialFailedAt.set(hashKey(primaryKey), ++seq);
           cred.operational_status = probe;
           cred.last_error_code = code;
           cred.last_error_message = message?.slice(0, 200) ?? null;

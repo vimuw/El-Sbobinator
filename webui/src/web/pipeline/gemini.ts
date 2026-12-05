@@ -24,8 +24,9 @@ export interface GenerateResult {
 
 /** Told about every generateContent call, like usage_service around retry_with_quota. */
 export interface GenerateUsage {
-  recordAttempt(apiKey: string, model: string): void;
-  recordSuccess(apiKey: string, model: string): void;
+  /** Returns an optional monotonic attempt token passed back to recordSuccess so a late parallel 200 cannot clear a newer exhaustion. */
+  recordAttempt(apiKey: string, model: string): number | void;
+  recordSuccess(apiKey: string, model: string, attempt?: number): void;
   recordFailure(apiKey: string, model: string, error: unknown): void;
 }
 
@@ -113,10 +114,11 @@ export class GeminiClient {
   }
 
   async generate(request: GenerateRequest): Promise<GenerateResult> {
-    this.usage?.recordAttempt(this.apiKey, request.model);
+    const attempt = this.usage?.recordAttempt(this.apiKey, request.model);
     try {
       const result = await this.generateOnce(request);
-      this.usage?.recordSuccess(this.apiKey, request.model);
+      if (typeof attempt === 'number') this.usage?.recordSuccess(this.apiKey, request.model, attempt);
+      else this.usage?.recordSuccess(this.apiKey, request.model);
       return result;
     } catch (error) {
       if (!isAbortError(error)) this.usage?.recordFailure(this.apiKey, request.model, error);
