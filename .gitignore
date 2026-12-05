@@ -69,3 +69,9 @@ learning_proposal.md
 # Browser E2E artifacts
 /test-results/
 /playwright-report/
+
+# Local check, E2E and audit output (e.g. --output build/e2o)
+/build/
+
+# Vitest JSON report
+webui/.vitest/
