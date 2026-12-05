@@ -312,4 +312,49 @@ describe('EditorBubbleMenu', () => {
       expect(focus).toHaveBeenCalled();
     } finally { window.removeEventListener('keydown', pageEscape); }
   });
+
+  it('ignores scroll events from unrelated background panes while closing on editor scroll', () => {
+    const backgroundMain = document.createElement('main');
+    const scrollContainer = document.createElement('div');
+    scrollContainer.className = 'editor-page-container';
+    scrollContainer.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 1000, width: 800, height: 1000 }) as DOMRect;
+    const page = document.createElement('div');
+    page.className = 'editor-page';
+    page.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 1000, width: 800, height: 1000 }) as DOMRect;
+    const editorDom = document.createElement('div');
+    const innerScroller = document.createElement('div');
+    editorDom.appendChild(innerScroller);
+    page.appendChild(editorDom);
+    scrollContainer.appendChild(page);
+    document.body.append(backgroundMain, scrollContainer);
+
+    try {
+      const { editor } = createMockEditor({
+        view: {
+          dom: editorDom,
+          coordsAtPos: vi.fn().mockReturnValue({ top: 100, left: 200, bottom: 120 }),
+        },
+      });
+      render(<EditorBubbleMenu editor={editor as unknown as TiptapEditor} />);
+      editor.emit('selectionUpdate');
+      expect(screen.getByTitle('Grassetto (Ctrl+B)')).toBeTruthy();
+
+      // Background dashboard scroll (e.g. behind the full-page editor) must not dismiss the menu.
+      fireEvent.scroll(backgroundMain);
+      expect(screen.getByTitle('Grassetto (Ctrl+B)')).toBeTruthy();
+
+      // Scrolling the editor's own container closes the menu.
+      fireEvent.scroll(scrollContainer);
+      expect(screen.queryByTitle('Grassetto (Ctrl+B)')).toBeNull();
+
+      // Reopen and verify scrolling an inner container (such as a wide table wrapper) also closes it.
+      editor.emit('selectionUpdate');
+      expect(screen.getByTitle('Grassetto (Ctrl+B)')).toBeTruthy();
+      fireEvent.scroll(innerScroller);
+      expect(screen.queryByTitle('Grassetto (Ctrl+B)')).toBeNull();
+    } finally {
+      backgroundMain.remove();
+      scrollContainer.remove();
+    }
+  });
 });

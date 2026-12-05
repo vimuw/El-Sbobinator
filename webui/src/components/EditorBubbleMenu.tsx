@@ -6,7 +6,7 @@ import {
   Eraser, Link2, Link2Off, Heading1, Heading2, Heading3,
   RemoveFormatting
 } from 'lucide-react';
-import { getLastHighlightColor } from '../editorUtils';
+import { getLastHighlightColor, isEditorScrollEvent } from '../editorUtils';
 import { HighlightIcon } from './HighlightIcon';
 import { editorIsBold } from '../editorBold';
 import { shortcutLabel } from '../keyboardLabels';
@@ -97,7 +97,8 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
       mouseUpTimer = setTimeout(updatePosition, 20);
     };
 
-    const handleScroll = () => {
+    const handleScroll = (event: Event) => {
+      if (!isEditorScrollEvent(event, editor.isDestroyed ? null : editor.view?.dom)) return;
       setCoords(null);
       setIsLinkOpen(false);
     };

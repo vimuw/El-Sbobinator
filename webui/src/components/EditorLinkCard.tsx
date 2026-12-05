@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { type Editor as TiptapEditor } from '@tiptap/core';
 import { Copy, ExternalLink, Link2Off, Pencil, Play, X } from 'lucide-react';
 import { openDocumentLink, youtubePreviewSrc, youtubeVideoId } from '../editorLinks';
+import { isEditorScrollEvent } from '../editorUtils';
 import { shortcutLabel } from '../keyboardLabels';
 
 type CardState = { href: string; top: number; left: number };
@@ -31,7 +32,10 @@ export function EditorLinkCard({ editor, onEdit }: { editor: TiptapEditor; onEdi
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => { if (!cardRef.current?.contains(document.activeElement)) setCard(null); }, 150);
     };
-    const close = () => setCard(null);
+    const close = (event: Event) => {
+      if (!isEditorScrollEvent(event, editor.isDestroyed ? null : editor.view?.dom)) return;
+      setCard(null);
+    };
     editor.on('selectionUpdate', update);
     editor.on('focus', update);
     editor.on('blur', hide);
