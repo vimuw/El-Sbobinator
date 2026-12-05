@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioPlayer } from './AudioPlayer';
+import { DOCK_COLLAPSE_DELAY_MS, DOCK_IDLE_HIDE_MS, DOCK_TOUCH_COLLAPSE_MS } from '../hooks/useDockFold';
 
 beforeEach(() => {
   localStorage.clear();
@@ -26,25 +27,13 @@ describe('AudioPlayer', () => {
     expect(pause.classList.contains('icon-swap-in')).toBe(true);
   });
 
-  it('keeps the play/pause icon still when the player folds and unfolds after a swap', () => {
-    vi.useFakeTimers();
-    try {
-      render(<AudioPlayer src="/audio/test.mp3" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Avvia riproduzione' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Riduci il player a icona' }));
-      act(() => { vi.advanceTimersByTime(280); });
+  it('keeps the pill play/pause icon still on mount and swaps cleanly when toggled', () => {
+    const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+    const pill = container.querySelector('.player-hover-pill')!;
+    expect(pill.querySelector('svg.lucide-play')!.classList.contains('icon-swap-in')).toBe(false);
 
-      // The pill shows the state it folded with: nothing swapped while it was on screen.
-      const pill = screen.getByRole('button', { name: /Mostra il player audio \(in riproduzione/ });
-      expect(pill.querySelector('svg.lucide-audio-lines')!.classList.contains('icon-swap-in')).toBe(false);
-
-      fireEvent.click(pill);
-      const pause = screen.getByRole('button', { name: 'Metti in pausa' }).querySelector('svg')!;
-      expect(pause.classList.contains('lucide-pause')).toBe(true);
-      expect(pause.classList.contains('icon-swap-in')).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.click(screen.getByRole('button', { name: 'Avvia riproduzione' }));
+    expect(pill.querySelector('svg.lucide-audio-lines')!.classList.contains('icon-swap-in')).toBe(true);
   });
 
   it('renders skip-back and skip-forward buttons', () => {
@@ -80,12 +69,10 @@ describe('AudioPlayer', () => {
     expect(scrubber.style.getPropertyValue('--progress')).toBe('50%');
   });
 
-  it('draws the folded pill ring at the saved position from the first frame', () => {
-    localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: true, side: 'right' }));
+  it('draws the compact pill progress bar at the saved position from the first frame', () => {
     const { container } = render(<AudioPlayer src="/audio/test.mp3" initialTime={30} initialDuration={60} />);
-    const ring = container.querySelector('.player-pill-progress')!;
-    const length = Number(ring.getAttribute('stroke-dasharray'));
-    expect(Number(ring.getAttribute('stroke-dashoffset'))).toBeCloseTo(length / 2);
+    const progress = container.querySelector<HTMLElement>('.player-hover-pill-progress')!;
+    expect(progress.style.getPropertyValue('--progress')).toBe('50%');
   });
 
   it('starts at zero when only the position was saved: it cannot be placed without the length', () => {
@@ -128,10 +115,10 @@ describe('AudioPlayer', () => {
     try {
       const onStateChange = vi.fn();
       const { container } = render(<AudioPlayer src="/audio/test.mp3" onRelink={vi.fn()} onStateChange={onStateChange} />);
-      // One line: play, the skips, the scrubber with the time heard, ⋮, the chevron (pill on the right by default).
-      const bar = container.querySelector<HTMLElement>('.audio-player.player-phone')!;
-      expect(Array.from(bar.querySelectorAll(':scope > button, :scope > div > button, :scope > .player-phone-seek > *'), el => el.getAttribute('aria-label') ?? el.textContent))
-        .toEqual(['Avvia riproduzione', 'Indietro di 10 secondi', 'Avanti di 10 secondi', 'Posizione audio', '00:00', 'Opzioni del player', 'Riduci il player a icona']);
+      // One line inside the expanded bar: play, the skips, the scrubber with the time heard, ⋮, pin.
+      const bar = container.querySelector<HTMLElement>('.audio-player.player-phone > .player-bar-content')!;
+      expect(Array.from(bar.querySelectorAll(':scope > button, :scope > div > button, :scope > div > div > button, :scope > .player-phone-seek > *'), el => el.getAttribute('aria-label') ?? el.textContent))
+        .toEqual(['Avvia riproduzione', 'Indietro di 10 secondi', 'Avanti di 10 secondi', 'Posizione audio', '00:00', 'Opzioni del player', 'Blocca la barra audio aperta']);
       expect(screen.queryByRole('button', { name: /^Velocità di riproduzione/ })).toBeNull();
       expect(screen.queryByLabelText("Torna all'inizio")).toBeNull();
       const audio = container.querySelector('audio')!;
@@ -253,120 +240,464 @@ describe('AudioPlayer', () => {
     }
   });
 
-  it('folds the phone player from the chevron on the pill side, after the bar wipes into its corner', () => {
-    vi.useFakeTimers();
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
-    try {
-      localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: false, side: 'right' }));
-      const { container } = render(<AudioPlayer src="/audio/test.mp3" onRelink={vi.fn()} />);
-      const tab = screen.getByRole('button', { name: 'Riduci il player a icona' });
-      expect(tab.classList.contains('is-right')).toBe(true);
-      // The chevron closes the line on the pill's side: after the menu, at the right edge.
-      expect(tab.previousElementSibling?.contains(screen.getByRole('button', { name: 'Opzioni del player' }))).toBe(true);
-      expect(tab.nextElementSibling?.tagName).not.toBe('BUTTON');
+  describe('touchscreen centered dock', () => {
+    it('keeps the centered pill always reachable on touchscreens without auto-hiding when idle', () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" initialTime={30} initialDuration={60} />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
 
-      fireEvent.click(tab);
-      expect(container.querySelector('.audio-player.is-folding')).not.toBeNull();
-      expect(screen.getByRole('slider', { name: 'Posizione audio' })).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(279); });
-      expect(screen.getByRole('slider', { name: 'Posizione audio' })).toBeTruthy();
-      act(() => { vi.advanceTimersByTime(1); });
-      expect(screen.queryByRole('slider', { name: 'Posizione audio' })).toBeNull();
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS * 3); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        // Hover events do not open the bar on touchscreens; tap opens it.
+        fireEvent.mouseEnter(dock);
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    });
 
-      fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Riduci il player a icona' }));
-    } finally {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
+    it('expands on tap, collapses on tap outside, and keeps shortcuts working while collapsed', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const pill = screen.getByRole('button', { name: /Mostra il player audio/ });
+
+        // Shortcuts still reach the audio while collapsed.
+        fireEvent.keyDown(window, { code: 'F4' });
+        expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(pill);
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // Tapping outside the dock collapses it cleanly back to the centered pill.
+        fireEvent.pointerDown(document.body);
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('keeps the collapsed pill interactive while held on pointerdown and expands only on release', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const pill = screen.getByRole('button', { name: /Mostra il player audio/ });
+        const barContent = container.querySelector('.player-bar-content')!;
+
+        // Pressing down on the collapsed pill must not prematurely expand the dock or disable the pill.
+        fireEvent.pointerDown(pill, { pointerType: 'touch' });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(pill.getAttribute('aria-hidden')).not.toBe('true');
+        expect(pill.tabIndex).toBe(0);
+        expect(barContent.hasAttribute('inert')).toBe(true);
+
+        // Cancelling / dragging off before release keeps the dock collapsed without flickering open.
+        fireEvent.pointerCancel(window);
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Completing the tap expands cleanly once on release.
+        fireEvent.pointerDown(pill, { pointerType: 'touch' });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        fireEvent.pointerUp(window);
+        fireEvent.click(pill);
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('collapses on a downward swipe over the bar but not while dragging the scrubber', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        const scrubber = screen.getByRole('slider', { name: 'Posizione audio' });
+        fireEvent.touchStart(scrubber, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.touchEnd(scrubber, { changedTouches: [{ clientX: 100, clientY: 200 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 110, clientY: 160 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('auto-collapses after inactivity on touchscreens and resets the timer on interaction', () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // Interacting partway through resets the 4s auto-collapse timer.
+        act(() => { vi.advanceTimersByTime(DOCK_TOUCH_COLLAPSE_MS - 500); });
+        fireEvent.click(screen.getByRole('button', { name: 'Avvia riproduzione' }));
+        act(() => { vi.advanceTimersByTime(DOCK_TOUCH_COLLAPSE_MS - 500); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    });
+
+    it('pins open on touchscreens across tap-outside, swipe and timeout, and folds immediately when unpinned', () => {
+      vi.useFakeTimers();
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Blocca la barra audio aperta' }));
+
+        fireEvent.pointerDown(document.body);
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 200 }] });
+        act(() => { vi.advanceTimersByTime(DOCK_TOUCH_COLLAPSE_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // Unpinning on touch gives immediate feedback by folding back into the pill.
+        fireEvent.click(screen.getByRole('button', { name: 'Sblocca la barra audio (nascondi automaticamente)' }));
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    });
   });
 
-  it('puts the phone chevron first when the pill lives on the left, and swipes left to fold', () => {
-    vi.useFakeTimers();
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' || query === '(prefers-reduced-motion: reduce)' }));
-    try {
-      localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: false, side: 'left' }));
-      const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
-      const tab = screen.getByRole('button', { name: 'Riduci il player a icona' });
-      expect(tab.classList.contains('is-left')).toBe(true);
-      // First on the line, before play.
-      expect(tab.nextElementSibling).toBe(screen.getByRole('button', { name: 'Avvia riproduzione' }));
+  describe('desktop hover-dock', () => {
+    it('starts as a centered pill, hides after mouse inactivity, and reappears on mouse movement', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" initialTime={30} initialDuration={60} />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        expect(dock).not.toBeNull();
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        expect(container.querySelector<HTMLElement>('.player-hover-pill-progress')!.style.getPropertyValue('--progress')).toBe('50%');
+        expect(container.querySelector('.player-bar-content')!.hasAttribute('inert')).toBe(true);
 
-      const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
-      // A swipe away from the pill's corner leaves the bar open; toward it folds.
-      fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
-      fireEvent.touchEnd(play, { changedTouches: [{ clientX: 200, clientY: 105 }] });
-      expect(container.querySelector('.audio-player.is-folding')).toBeNull();
-      fireEvent.touchStart(play, { touches: [{ clientX: 200, clientY: 100 }] });
-      fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 105 }] });
-      // Reduced motion (stubbed above) still gets the wipe on close, the same as on open.
-      expect(container.querySelector('.audio-player.is-folding.is-left')).not.toBeNull();
-      act(() => { vi.advanceTimersByTime(280); });
-      expect(screen.queryByRole('slider', { name: 'Posizione audio' })).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
-  });
+        // Stays visible right before the idle threshold, then fades out when idle.
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS - 1); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(true);
 
-  it('folds into a pill that keeps playing, remembers the fold and opens again on tap', () => {
-    vi.useFakeTimers();
-    const { unmount, container } = render(<AudioPlayer src="/audio/test.mp3" />);
-    // The fold animation is for the user's own fold, not for the player opening with the editor.
-    expect(container.querySelector('.audio-player.did-fold')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Avvia riproduzione' }));
-    // Desktop folds from the same chevron as the phone, on the pill's side: the right by default.
-    expect(screen.getByRole('button', { name: 'Riduci il player a icona' }).className).toBe('player-fold-tab is-right');
-    fireEvent.click(screen.getByRole('button', { name: 'Riduci il player a icona' }));
-    act(() => { vi.advanceTimersByTime(280); });
-    vi.useRealTimers();
+        // Moving the mouse wakes the compact pill and restarts the idle timer.
+        fireEvent.mouseMove(window, { clientX: 120, clientY: 200 });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS - 100); });
+        // Same coordinates (synthetic event) do not reset the timer.
+        fireEvent.mouseMove(window, { clientX: 120, clientY: 200 });
+        act(() => { vi.advanceTimersByTime(100); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
-    const pill = screen.getByRole('button', { name: /Mostra il player audio \(in riproduzione/ });
-    expect(container.querySelector('.audio-player.is-collapsed.did-fold')).not.toBeNull();
-    expect(document.activeElement).toBe(pill);
-    expect(screen.queryByRole('slider', { name: 'Posizione audio' })).toBeNull();
-    expect(document.querySelector('audio')).not.toBeNull();
-    // Shortcuts still reach the audio while folded.
-    fireEvent.keyDown(window, { code: 'F4' });
-    expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
-    unmount();
+    it('expands on hover without clicking, collapses after a grace delay on leave, then hides on idle', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const barContent = container.querySelector('.player-bar-content')!;
 
-    render(<AudioPlayer src="/audio/test.mp3" />);
-    fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
-    expect(screen.getByRole('slider', { name: 'Posizione audio' })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Riduci il player a icona' }));
-    expect(JSON.parse(localStorage.getItem('el-sbobinator.audio-player.v1')!)).toEqual({ collapsed: false, side: 'right' });
-  });
+        fireEvent.mouseEnter(dock);
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        expect(barContent.hasAttribute('inert')).toBe(false);
 
-  it('folds on a downward swipe over the bar but not while dragging the scrubber', () => {
-    vi.useFakeTimers();
-    render(<AudioPlayer src="/audio/test.mp3" />);
-    const scrubber = screen.getByRole('slider', { name: 'Posizione audio' });
-    fireEvent.touchStart(scrubber, { touches: [{ clientX: 100, clientY: 100 }] });
-    fireEvent.touchEnd(scrubber, { changedTouches: [{ clientX: 100, clientY: 200 }] });
-    expect(screen.getByRole('slider', { name: 'Posizione audio' })).toBeTruthy();
+        // Stays expanded even well past the idle timeout while hovered.
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
 
-    const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
-    fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
-    fireEvent.touchEnd(play, { changedTouches: [{ clientX: 110, clientY: 160 }] });
-    act(() => { vi.advanceTimersByTime(280); });
-    vi.useRealTimers();
-    expect(screen.queryByRole('slider', { name: 'Posizione audio' })).toBeNull();
-    expect(screen.getByRole('button', { name: /Mostra il player audio \(in pausa/ })).toBeTruthy();
-  });
+        // Leaving waits for the grace delay before collapsing back into the compact pill.
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS - 1); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
 
-  it('moves the pill to the corner it is dragged to without opening the player', () => {
-    localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: true, side: 'right' }));
-    const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
-    const pill = screen.getByRole('button', { name: /Mostra il player audio/ });
-    fireEvent.pointerDown(pill, { clientX: 900, pointerId: 1 });
-    fireEvent.pointerMove(pill, { clientX: 400, pointerId: 1 });
-    fireEvent.pointerUp(pill, { clientX: 40, pointerId: 1 });
-    fireEvent.click(pill);
+        // After collapsing, inactivity hides the pill again.
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
-    expect(container.querySelector('.audio-player.is-collapsed.is-left')).not.toBeNull();
-    expect(screen.queryByRole('slider', { name: 'Posizione audio' })).toBeNull();
-    expect(JSON.parse(localStorage.getItem('el-sbobinator.audio-player.v1')!)).toEqual({ collapsed: true, side: 'left' });
+    it('stays expanded while dragging the scrubber outside the bar until pointerup', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const scrubber = screen.getByRole('slider', { name: 'Posizione audio' });
+
+        fireEvent.mouseEnter(dock);
+        fireEvent.pointerDown(scrubber, { pointerType: 'mouse' });
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        fireEvent.pointerUp(window);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stays expanded while the speed popover is open even after the pointer leaves the bar', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+
+        fireEvent.mouseEnter(dock);
+        fireEvent.click(screen.getByRole('button', { name: 'Velocità di riproduzione: 1x' }));
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // Closing the popover releases the lock and allows the bar to collapse once fade-out ends.
+        fireEvent.pointerDown(document.body);
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not stay trapped open after clicking Play with a mouse, but stays open for keyboard Tab focus', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        // Mouse click on Play gives focus to the button, yet leaving the bar still collapses it.
+        fireEvent.mouseEnter(dock);
+        fireEvent.pointerDown(play, { pointerType: 'mouse' });
+        act(() => { play.focus(); });
+        fireEvent.pointerUp(window);
+        fireEvent.click(play);
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Keyboard Tab navigation keeps the dock open until focus leaves.
+        fireEvent.keyDown(window, { key: 'Tab' });
+        fireEvent.focus(play);
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        fireEvent.blur(play, { relatedTarget: document.body });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('wakes the pill on keyboard Tab focus without stranding focus on an aria-hidden pill, and collapses after keyboard activation blurs', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const pill = container.querySelector<HTMLButtonElement>('.player-hover-pill')!;
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        // Hide on idle first, then Tab onto the pill.
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(true);
+
+        fireEvent.keyDown(window, { key: 'Tab' });
+        act(() => { pill.focus(); });
+        expect(document.activeElement).toBe(pill);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(pill.getAttribute('aria-hidden')).not.toBe('true');
+        expect(pill.tabIndex).toBe(0);
+
+        // Stays awake while the pill holds keyboard focus.
+        act(() => { vi.advanceTimersByTime(DOCK_IDLE_HIDE_MS * 2); });
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+
+        // Activating with Enter expands, moves focus to Play, hides the pill, and collapses on blur without mouse hover.
+        fireEvent.keyDown(pill, { key: 'Enter' });
+        fireEvent.click(pill);
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        expect(document.activeElement).toBe(play);
+        expect(pill.getAttribute('aria-hidden')).toBe('true');
+
+        fireEvent.blur(play, { relatedTarget: document.body });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does not stick expanded after a right-click pointerdown or when the window blurs during a drag', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const scrubber = screen.getByRole('slider', { name: 'Posizione audio' });
+
+        // Right-click (non-primary button) must not engage the drag lock.
+        fireEvent.mouseEnter(dock);
+        fireEvent.pointerDown(scrubber, { pointerType: 'mouse', button: 2 });
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Window blur during a primary drag releases the drag lock even if pointerup is swallowed.
+        fireEvent.mouseEnter(dock);
+        fireEvent.pointerDown(scrubber, { pointerType: 'mouse', button: 0 });
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        fireEvent.blur(window);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Window blur while dragging inside the dock (without mouseLeave) also collapses cleanly.
+        fireEvent.mouseEnter(dock);
+        fireEvent.pointerDown(scrubber, { pointerType: 'mouse', button: 0 });
+        fireEvent.blur(window);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('keeps the collapsed pill collapsed during mouse pointerdown without prior hover and expands on click release', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const pill = container.querySelector<HTMLButtonElement>('.player-hover-pill')!;
+        const barContent = container.querySelector('.player-bar-content')!;
+
+        // Pressing mouse primary button on the collapsed pill without prior hover must not prematurely expand.
+        fireEvent.pointerDown(pill, { pointerType: 'mouse', button: 0 });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        expect(pill.getAttribute('aria-hidden')).not.toBe('true');
+        expect(pill.tabIndex).toBe(0);
+        expect(barContent.hasAttribute('inert')).toBe(true);
+
+        // Releasing elsewhere (dragged off before click) leaves it collapsed.
+        fireEvent.pointerUp(window);
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Completing the click on the pill expands it and keeps it open for subsequent in-dock clicks.
+        fireEvent.pointerDown(pill, { pointerType: 'mouse', button: 0 });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+        fireEvent.pointerUp(window);
+        fireEvent.click(pill, { detail: 1 });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+        fireEvent.pointerDown(play, { pointerType: 'mouse', button: 0 });
+        fireEvent.pointerUp(window);
+        fireEvent.click(play);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS * 2); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('pins the bar permanently open across mounts and unpins back to auto-hide', () => {
+      vi.useFakeTimers();
+      try {
+        const { container, unmount } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+
+        fireEvent.mouseEnter(dock);
+        const pin = screen.getByRole('button', { name: 'Blocca la barra audio aperta' });
+        expect(pin.getAttribute('aria-pressed')).toBe('false');
+        fireEvent.click(pin);
+        expect(pin.getAttribute('aria-pressed')).toBe('true');
+        expect(JSON.parse(localStorage.getItem('el-sbobinator.audio-player.v1')!).pinned).toBe(true);
+
+        // Leaving and waiting does not collapse or hide while pinned.
+        fireEvent.mouseLeave(dock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS + DOCK_IDLE_HIDE_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        expect(dock.classList.contains('is-idle-hidden')).toBe(false);
+        unmount();
+
+        // Re-mounting restores the pinned open state immediately.
+        const second = render(<AudioPlayer src="/audio/test.mp3" />);
+        const secondDock = second.container.querySelector('.audio-player.is-hover-dock')!;
+        expect(secondDock.classList.contains('is-expanded')).toBe(true);
+        expect(secondDock.classList.contains('is-pinned')).toBe(true);
+
+        // Unpinning while hovering keeps it open until the cursor leaves.
+        fireEvent.mouseEnter(secondDock);
+        fireEvent.click(screen.getByRole('button', { name: 'Sblocca la barra audio (nascondi automaticamente)' }));
+        expect(secondDock.classList.contains('is-expanded')).toBe(true);
+        fireEvent.mouseLeave(secondDock);
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(secondDock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('collapses a hover-expanded bar on downward touch swipe on hybrid touch+mouse devices', () => {
+      vi.useFakeTimers();
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        // Expand via mouse hover on a fine-pointer device that also supports touch.
+        fireEvent.pointerEnter(dock, { pointerType: 'mouse' });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // Downward touch swipe over the bar collapses it even though hover opened it.
+        fireEvent.pointerDown(play, { pointerType: 'touch' });
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.pointerUp(window);
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 108, clientY: 160 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+
+        // Later mouse hover still re-expands and collapses cleanly.
+        fireEvent.pointerEnter(dock, { pointerType: 'mouse' });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+        fireEvent.pointerLeave(dock, { pointerType: 'mouse' });
+        act(() => { vi.advanceTimersByTime(DOCK_COLLAPSE_DELAY_MS); });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('offers to keep the audio in the browser, with its size, instead of removing it (web)', async () => {

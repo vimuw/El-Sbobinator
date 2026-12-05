@@ -143,7 +143,8 @@ describe('App', () => {
   it('renders the app header with logo', async () => {
     await act(async () => { render(<App />); });
     const sidebar = screen.getByRole('navigation');
-    expect(within(sidebar).getByRole('img', { name: 'El Sbobinator' }).getAttribute('src')).toBe('./icon.png');
+    const logo = within(sidebar).getByRole('img', { name: 'El Sbobinator' });
+    expect(logo.tagName.toLowerCase()).toBe('svg');
   });
 
   it('renders in setup mode when no API key is set', async () => {
@@ -376,7 +377,7 @@ describe('App — executeRetryFromArchive concurrency protection', () => {
 
     // Verify "Riprovo…" spinner/text is shown (meaning the file item was added and isRetryingBlocks is true)
     expect(await screen.findByText('Riprovo…')).toBeTruthy();
-    expect(await screen.findByText('Revisione blocchi mancanti')).toBeTruthy();
+    expect(await screen.findByText('Revisione delle sezioni mancanti')).toBeTruthy();
 
     // Now go back to Archive page to trigger second retry
     await act(async () => {

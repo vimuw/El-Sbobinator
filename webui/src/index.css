@@ -1696,35 +1696,6 @@ button {
   color: var(--accent-text);
 }
 
-/* Phone fold tab: a slim chevron at the bar's edge, on the side the pill goes to. */
-.player-fold-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
-}
-
-.player-fold-tab.is-right {
-  margin-left: -4px;
-}
-
-.player-fold-tab.is-left {
-  margin-right: -4px;
-}
-
-.player-fold-tab:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-
 .kebab-item.player-menu-item {
   min-height: 40px;
   gap: 12px;
@@ -1772,44 +1743,70 @@ button {
   from { opacity: 0; transform: translateY(4px) scale(0.98); }
 }
 
-/* Folded player: a round button in a bottom corner, its ring filling as the lecture plays. */
-.player-pill {
-  position: relative;
+/* Centered compact pill that expands smoothly into the full bar (hover on desktop, tap on touch). */
+.player-hover-pill {
+  position: absolute;
+  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
   border: none;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  touch-action: none;
+  overflow: hidden;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--duration-state) var(--ease-out) var(--duration-instant),
+    transform var(--duration-base) var(--ease-out) var(--duration-instant),
+    color var(--duration-state) var(--ease-out);
 }
 
-.player-pill.is-playing {
+/* The dock clips overflow while morphing, so the pill's keyboard ring sits inside its rounded edge. */
+.player-hover-pill:focus-visible {
+  outline-offset: var(--focus-ring-inset);
+}
+
+.player-hover-pill.is-playing {
   color: var(--accent-text);
 }
 
-.player-pill-ring {
+.player-hover-pill-progress {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  left: 16px;
+  right: 16px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.player-hover-pill-progress::after {
+  content: '';
+  display: block;
+  width: var(--progress, 0%);
   height: 100%;
-  transform: rotate(-90deg);
-  fill: none;
-  stroke-width: 3;
+  border-radius: inherit;
+  background: var(--accent-text);
+  opacity: 0.72;
+  transition: width var(--duration-base) linear;
 }
 
-.player-pill-track {
-  stroke: var(--border-subtle);
+.player-pin-control svg {
+  transform: rotate(35deg);
+  transition: transform var(--duration-state) var(--ease-out);
 }
 
-.player-pill-progress {
-  stroke: var(--accent-text);
-  stroke-linecap: round;
-  transition: stroke-dashoffset var(--duration-base) linear;
+.player-pin-control.is-active svg {
+  transform: rotate(0deg);
+  fill: currentColor;
 }
 
 /* ═══ DROPZONE ═══ */
@@ -4956,10 +4953,10 @@ svg.lucide-trash-2 > * {
     transform var(--duration-state) var(--ease-out);
 }
 
-/* While the editor scrolls, the dock, open or folded, steps out of the way and the scroll pill
-   runs down the scrollbar to the bottom, as floating bars do on phones; it comes back as the pill
-   fades. The audio keeps playing. A dock with a menu open is in use: it stays, and the pill waits. */
-.editor-fullpage:has(.editor-scroll-percent[data-visible='true']) .editor-player-dock:not(:has([aria-expanded='true'])) {
+/* While the editor scrolls, an unpinned dock steps out of the way and the scroll pill runs down
+   the scrollbar to the bottom; it comes back as the pill fades. The audio keeps playing. A pinned
+   dock or one with a menu open stays visible throughout scrolling. */
+.editor-fullpage:has(.editor-scroll-percent[data-visible='true']) .editor-player-dock:not(:has([aria-expanded='true'])):not(:has(> .audio-player.is-pinned)) {
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
@@ -4994,6 +4991,7 @@ svg.lucide-trash-2 > * {
 }
 
 .audio-dock-empty .audio-dock-empty-action {
+  flex-shrink: 0;
   min-height: 2rem;
   padding-block: 0;
 }
@@ -5001,7 +4999,6 @@ svg.lucide-trash-2 > * {
 /* While the audio gets ready the open dock keeps the player's one-row height. The notice fades
    in only if the wait lasts: a quick load swaps in the player before anything flashes. */
 .audio-dock-loading {
-  min-height: calc(2rem + 0.75rem);
   color: var(--text-muted);
 }
 
@@ -5017,133 +5014,115 @@ svg.lucide-trash-2 > * {
   from { opacity: 0; }
 }
 
-/* The folded empty dock marks the missing audio with a small plus on its headphones. */
-.audio-dock-pill-badge {
-  position: absolute;
-  top: 9px;
-  right: 8px;
-  display: inline-flex;
-  width: 13px;
-  height: 13px;
+/* Unified centered dock (Google Docs style): keeps a constant footer height so the editor's bottom
+   inset never jumps while the centered pill morphs into the full bar and back. */
+.editor-fullpage-footer:has(.audio-player.is-hover-dock) {
+  align-items: flex-end;
+  min-height: 62px;
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock) {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-pill);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
+  height: 46px;
+  transition:
+    width var(--duration-base) var(--ease-move),
+    max-width var(--duration-base) var(--ease-move),
+    height var(--duration-base) var(--ease-move),
+    padding var(--duration-base) var(--ease-move),
+    border-radius var(--duration-base) var(--ease-move),
+    opacity var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out);
 }
 
-/* Folded, the dock shrinks to the pill's glass circle and moves to the chosen bottom corner. */
-.editor-fullpage-footer:has(.audio-player.is-collapsed) {
-  justify-content: flex-end;
+.editor-player-dock:has(> .audio-player.is-hover-dock):not(:has(.player-more-panel)) {
+  overflow: hidden;
 }
 
-.editor-fullpage-footer:has(.audio-player.is-collapsed.is-left) {
-  justify-content: flex-start;
+.editor-player-dock:has(> .audio-player.is-hover-dock.is-expanded):not(:has(> .audio-dock-empty)):not(:has(> .audio-dock-loading)) {
+  width: min(100%, 960px);
 }
 
-/* The glass circle belongs to the pill itself, not to the dock around it: dragging the pill
-   toward the other corner then carries the whole circle instead of leaving it behind. */
-.editor-player-dock:has(> .audio-player.is-collapsed) {
+.editor-player-dock:has(> .audio-dock-empty.is-hover-dock) {
   width: auto;
+  min-width: 76px;
+  max-width: min(100%, 780px);
+}
+
+.editor-player-dock:has(> .audio-dock-loading.is-hover-dock) {
+  width: 300px;
+  max-width: 100%;
+  padding: 0 14px;
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock:not(.is-expanded)) {
+  width: 76px;
+  max-width: 76px;
+  height: 32px;
   padding: 0;
-  border: none;
   border-radius: var(--radius-pill);
-  background: none;
-  box-shadow: none;
 }
 
-.editor-player-dock > .audio-player.is-collapsed > .player-pill {
-  width: 50px;
-  height: 50px;
-  border: 1px solid var(--border-floating);
-  background: var(--bg-floating);
-  box-shadow: var(--shadow-md);
+.editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded)) {
+  width: auto;
+  max-width: 76px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-pill);
 }
 
-/* The ring keeps the 2px inset the dock's padding gave it. */
-.editor-player-dock > .audio-player.is-collapsed > .player-pill > .player-pill-ring {
-  inset: 2px;
-  width: calc(100% - 4px);
-  height: calc(100% - 4px);
-}
-
-/* Folding wipes the bar into the pill's corner; unfolding wipes it back out of that corner.
-   Both ways share one duration and a symmetric curve, so closing reads as the same slide.
-   Only after the user folds or unfolds (.did-fold), never when the editor opens. */
-.editor-player-dock:has(> .audio-player.is-folding) {
-  animation: player-dock-close-right 280ms var(--ease-move) forwards;
-}
-
-.editor-player-dock:has(> .audio-player.is-folding.is-left) {
-  animation-name: player-dock-close-left;
-}
-
-.editor-player-dock:has(> .audio-player.did-fold:not(.is-collapsed):not(.is-folding)) {
-  animation: player-dock-open-right 280ms var(--ease-move);
-}
-
-.editor-player-dock:has(> .audio-player.did-fold.is-left:not(.is-collapsed):not(.is-folding)) {
-  animation-name: player-dock-open-left;
-}
-
-.editor-player-dock:has(> .audio-player.is-collapsed.did-fold) {
-  animation: player-pill-in 160ms var(--ease-out);
-}
-
-@keyframes player-dock-close-right {
-  from { clip-path: inset(0 0 0 0 round 24px); }
-  to { clip-path: inset(0 0 0 calc(100% - 48px) round 24px); opacity: 0.6; }
-}
-
-@keyframes player-dock-close-left {
-  from { clip-path: inset(0 0 0 0 round 24px); }
-  to { clip-path: inset(0 calc(100% - 48px) 0 0 round 24px); opacity: 0.6; }
-}
-
-@keyframes player-dock-open-right {
-  from { clip-path: inset(0 0 0 calc(100% - 48px) round 24px); opacity: 0.6; }
-  to { clip-path: inset(0 0 0 0 round 24px); opacity: 1; }
-}
-
-@keyframes player-dock-open-left {
-  from { clip-path: inset(0 calc(100% - 48px) 0 0 round 24px); opacity: 0.6; }
-  to { clip-path: inset(0 0 0 0 round 24px); opacity: 1; }
-}
-
-@keyframes player-pill-in {
-  from { opacity: 0; transform: scale(0.85); }
-}
-
-/* The centered empty dock is far from the pill's corner, so a wipe toward it would end mid-page
-   and jump: it shrinks away in place instead, and grows back the same way. */
-.editor-player-dock:has(> .audio-player.audio-dock-empty.is-folding) {
-  animation: audio-dock-empty-out 280ms var(--ease-move) forwards;
-}
-
-.editor-player-dock:has(> .audio-player.audio-dock-empty.did-fold:not(.is-collapsed):not(.is-folding)) {
-  animation: audio-dock-empty-in 220ms var(--ease-out);
-}
-
-@keyframes audio-dock-empty-out {
-  to { opacity: 0; transform: translateY(6px) scale(0.96); }
-}
-
-@keyframes audio-dock-empty-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.96); }
-}
-
-/* Past 992px (960px + the footer's 16px gutters) the capped player no longer reaches the window
-   edge where its pill sits, so a wipe toward the corner would stop mid-page: it folds in place too. */
-@media (min-width: 993px) {
-  .editor-player-dock:has(> .audio-player.is-folding),
-  .editor-player-dock:has(> .audio-player.is-folding.is-left) {
-    animation: audio-dock-empty-out 280ms var(--ease-move) forwards;
+/* On touchscreens the compact pill stays finger-sized (44px tall, Apple HIG touch target). */
+@media (pointer: coarse) {
+  .editor-player-dock:has(> .audio-dock-empty.is-hover-dock) {
+    min-width: 84px;
   }
 
-  .editor-player-dock:has(> .audio-player.did-fold:not(.is-collapsed):not(.is-folding)),
-  .editor-player-dock:has(> .audio-player.did-fold.is-left:not(.is-collapsed):not(.is-folding)) {
-    animation: audio-dock-empty-in 220ms var(--ease-out);
+  .editor-player-dock:has(> .audio-player.is-hover-dock:not(.is-expanded)) {
+    width: 84px;
+    max-width: 84px;
+    height: 44px;
   }
+
+  .editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded)) {
+    max-width: 84px;
+    height: 44px;
+  }
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock.is-idle-hidden) {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.audio-player.is-hover-dock {
+  height: 100%;
+  min-height: 0;
+}
+
+.audio-player.is-hover-dock.is-expanded > .player-hover-pill {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+  transition:
+    opacity var(--duration-instant) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.audio-player.is-hover-dock > .player-bar-content {
+  width: 100%;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-instant) var(--ease-out);
+}
+
+.audio-player.is-hover-dock.is-expanded > .player-bar-content {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--duration-state) var(--ease-out) var(--duration-instant);
 }
 
 
@@ -6808,6 +6787,10 @@ svg.lucide-trash-2 > * {
 
   .editor-fullpage-footer {
     padding: 0 8px 8px;
+  }
+
+  .editor-fullpage-footer:has(.audio-player.is-hover-dock) {
+    min-height: 54px;
   }
 
   .editor-player-dock:has(> div > audio) {

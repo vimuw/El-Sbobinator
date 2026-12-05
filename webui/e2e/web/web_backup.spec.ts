@@ -37,6 +37,20 @@ async function openStorageSettings(page: Page) {
   await expect(page.getByTestId('web-backup')).toBeVisible();
 }
 
+async function expandAudioDock(page: Page) {
+  const dock = page.locator('.editor-player-dock');
+  const player = dock.locator('> .audio-player.is-hover-dock');
+  await expect(player).toBeVisible();
+  if (!(await player.evaluate(el => el.classList.contains('is-expanded')))) {
+    await page.mouse.move(10, 10);
+    await page.mouse.move(20, 20);
+    await expect(player).not.toHaveClass(/is-idle-hidden/);
+    await dock.hover();
+    await expect(player).toHaveClass(/is-expanded/);
+  }
+  await dock.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+}
+
 test('downloads a backup and restores sbobina, edit and audio in an empty browser', async ({ page, browser }) => {
   await fakeGemini(page);
   await startWithKey(page);
@@ -54,6 +68,7 @@ test('downloads a backup and restores sbobina, edit and audio in an empty browse
   await page.keyboard.type(' Modifica da salvare nel backup.');
   await expectAutosaved(page);
   // A sbobina keeps its audio only on request; only a kept audio goes into the backup.
+  await expandAudioDock(page);
   await page.getByRole('button', { name: 'Opzioni audio collegato' }).click();
   const keep = page.getByRole('switch', { name: /Tieni l’audio in questo browser/ });
   await keep.click();
@@ -92,6 +107,7 @@ test('downloads a backup and restores sbobina, edit and audio in an empty browse
   await expect(other.locator('.tiptap-editor')).toContainText('Modifica da salvare nel backup.');
   const audio = other.locator('.editor-player-dock audio');
   await expect(audio).toHaveAttribute('src', /^blob:/);
+  await expandAudioDock(other);
   await other.getByRole('button', { name: 'Avvia riproduzione' }).click();
   await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3);
 

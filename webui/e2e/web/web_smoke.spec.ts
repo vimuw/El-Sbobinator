@@ -32,7 +32,7 @@ test('runs the simulated pipeline and opens the sample document without a backen
   await chooser.setFiles({ name: 'Lezione web.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(2048) });
   await page.getByRole('button', { name: /Avvia sbobinatura/i }).click();
 
-  await expect(page.getByText('Trascrizione e sbobinatura')).toBeVisible();
+  await expect(page.getByText('Trascrizione dei blocchi audio')).toBeVisible();
   await expect(page.getByText('Sbobinatura completata!')).toBeVisible({ timeout: 20_000 });
   await page.locator('.queue-card.is-completed', { hasText: 'Lezione web' }).click();
 
@@ -96,7 +96,7 @@ for (const webHandler of [true, false]) {
       const chooser = await chooserPromise;
       await chooser.setFiles({ name: 'Lezione email.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(2048) });
       await page.getByRole('button', { name: /Avvia sbobinatura/i }).click();
-      await expect(page.getByText('Trascrizione e sbobinatura')).toBeVisible();
+      await expect(page.getByText('Trascrizione dei blocchi audio')).toBeVisible();
 
       const address = page.url();
       const mailTab = webHandler ? context.waitForEvent('page') : null;
