@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import playwrightWebConfig, { requiredE2eServers } from '../playwright.web.config';
 
 // The CI scripts and workflows live outside webui; plain JavaScript and YAML, read as text.
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -47,9 +48,9 @@ function expectInOrder(workflow: string, markers: string[]) {
 
 const PUBLIC_ON_GITHUB = ['action-gh-release', 'upload-artifact', 'gh release', 'contents: write'];
 
-/** Read-only permissions: contents, plus the CI runs that the deploy waits for. */
+/** Read-only permissions: contents, plus the CI runs and merged PR metadata that the deploy checks. */
 function expectReadOnlyDeploy(workflow: string) {
-  expect(workflow).toContain('permissions:\n  contents: read\n  # To read the CI runs of the commit.\n  actions: read\n');
+  expect(workflow).toContain('permissions:\n  contents: read\n  # To read the CI runs and merged PR metadata of the commit.\n  actions: read\n  pull-requests: read\n');
   expect(workflow).not.toMatch(/: write\b/);
 }
 
@@ -66,10 +67,19 @@ describe('CI workflow', () => {
   it('checks the web site with pinned actions and read-only permissions', () => {
     expectPinnedActions(CI);
     expect(CI).toContain('permissions:\n  contents: read');
+    expect(CI).not.toMatch(/: write\b/);
     const ci = jobs(CI);
-    expect(ci.checks.body).toContain('npm run check');
-    expect(ci['web-checks'].body).toContain('npm run build:web');
-    expect(ci['web-checks'].body).toContain('npm run test:e2e:web');
+    expect(ci['static-checks'].body).toContain('npm run check:fast');
+    expect(ci['static-checks'].body).toContain('npm run build:web');
+    // Fresh CI checkouts reset file mtimes, so caching ESLint across runs requires content hashing.
+    const webuiPkg = JSON.parse(read('webui/package.json')) as { scripts: Record<string, string> };
+    expect(ci['static-checks'].body).toContain('webui/node_modules/.cache/eslint');
+    expect(webuiPkg.scripts.lint).toContain('--cache-location node_modules/.cache/eslint');
+    expect(webuiPkg.scripts.lint).toContain('--cache-strategy content');
+    expect(ci['unit-tests'].body).toContain('npm run test:coverage');
+    expect(ci['web-checks'].body).toContain('npm run test:e2e:web -- --project=web-chromium');
+    expect(ci['web-drive'].body).toContain('npm run test:e2e:web -- --project=web-drive-chromium');
+    expect(ci['web-timing'].body).toContain('npm run test:e2e:web -- --project=web-timing-chromium');
     expect(ci.audit.body).toContain('node scripts/npm_audit.mjs');
   });
 
@@ -86,8 +96,8 @@ describe('CI workflow', () => {
     expect(gate.condition).toBe('always()');
     const checkJobs = Object.keys(ci).filter(name => name !== 'dependency-gate');
     expect(new Set(gate.needs)).toEqual(new Set(checkJobs));
-    expect(gate.body).toContain("['checks', 'web-checks', 'audit']");
-    expect(new Set(checkJobs)).toEqual(new Set(['change-scope', 'checks', 'web-checks', 'audit']));
+    expect(gate.body).toContain("['static-checks', 'unit-tests', 'web-checks', 'web-drive', 'web-timing', 'audit']");
+    expect(new Set(checkJobs)).toEqual(new Set(['change-scope', 'static-checks', 'unit-tests', 'web-checks', 'web-drive', 'web-timing', 'audit']));
     // A plain if: implies success(), so a skipped ancestor would skip the gate itself.
     for (const [name, job] of Object.entries(ci)) {
       if (job.needs.some(need => ci[need].condition)) expect(job.condition, name).toMatch(/always\(\)|!cancelled\(\)/);
@@ -96,9 +106,9 @@ describe('CI workflow', () => {
 });
 
 describe('CI change scope', () => {
-  it('exempts only documentation', async () => {
+  it('exempts only documentation and agent skills', async () => {
     const { classify } = await importScript('scripts/ci_change_scope.mjs');
-    expect(classify(['README.md', 'docs/web/STATO.md'])).toEqual({ docs_only: true });
+    expect(classify(['README.md', 'docs/web/STATO.md', '.agents/skills/push/SKILL.md'])).toEqual({ docs_only: true });
     expect(classify(['README.md', 'webui/src/App.tsx'])).toEqual({ docs_only: false });
     expect(classify(['docs/diagram.png'])).toEqual({ docs_only: false });
     expect(classify(['.github/workflows/build.yml'])).toEqual({ docs_only: false });
@@ -160,10 +170,13 @@ describe('CI gate before a deploy', () => {
 
   // build.yml's Dependency gate also passes a documentation-only change, whose test jobs were
   // skipped: such a run tested nothing, so a docs commit after an untested code commit would deploy it.
-  it('counts a run only when its unit tests and every browser shard passed', async () => {
-    const { gateVerdict, runChecks, CHECKS_JOB, WEB_CHECKS_JOB } = await importScript('scripts/wait_for_ci_gate.mjs');
+  it('counts a run only when static checks, unit tests and every browser job passed', async () => {
+    const { gateVerdict, runChecks, STATIC_CHECKS_JOB, UNIT_TESTS_JOB, WEB_CHECKS_JOB, WEB_DRIVE_JOB, WEB_TIMING_JOB } = await importScript('scripts/wait_for_ci_gate.mjs');
     const ci = jobs(CI);
-    expect(ci.checks.body).toMatch(new RegExp(`^ {4}name: ${CHECKS_JOB}$`, 'm'));
+    expect(ci['static-checks'].body).toMatch(new RegExp(`^ {4}name: ${STATIC_CHECKS_JOB}$`, 'm'));
+    expect(ci['unit-tests'].body).toMatch(new RegExp(`^ {4}name: ${UNIT_TESTS_JOB}$`, 'm'));
+    expect(ci['web-drive'].body).toMatch(new RegExp(`^ {4}name: ${WEB_DRIVE_JOB}$`, 'm'));
+    expect(ci['web-timing'].body).toMatch(new RegExp(`^ {4}name: ${WEB_TIMING_JOB}$`, 'm'));
     const webName = /^ {4}name: (.+)$/m.exec(ci['web-checks'].body)?.[1] ?? '';
     expect(webName.startsWith(`${WEB_CHECKS_JOB} (`)).toBe(true);
     // The shard count in the job name is the matrix's: the gate reads it from the names.
@@ -172,27 +185,48 @@ describe('CI gate before a deploy', () => {
     expect(shards).toEqual(shards.map((_, index) => index + 1));
 
     const job = (name: string, conclusion: string | null = 'success') => ({ name, conclusion });
-    const shard = (n: number, of = 4, conclusion: string | null = 'success') => job(`${WEB_CHECKS_JOB} (${n}/${of})`, conclusion);
-    const tested = [job('Detect documentation-only changes'), job(CHECKS_JOB), shard(1), shard(2), shard(3), shard(4), job('Security Audit'), job('Dependency gate')];
+    const shard = (n: number, of = 5, conclusion: string | null = 'success') => job(`${WEB_CHECKS_JOB} (${n}/${of})`, conclusion);
+    const tested = [
+      job('Detect change scope'),
+      job(STATIC_CHECKS_JOB),
+      job(UNIT_TESTS_JOB),
+      shard(1), shard(2), shard(3), shard(4), shard(5),
+      job(WEB_DRIVE_JOB),
+      job(WEB_TIMING_JOB),
+      job('Security Audit'),
+      job('Dependency gate'),
+    ];
     expect(runChecks(tested)).toEqual({ gate: 'success', tests: true });
     // A documentation-only run: the gate passed with every check skipped (a skipped matrix job
     // keeps its unexpanded name).
-    const docsOnly = [job('Detect documentation-only changes'), job(CHECKS_JOB, 'skipped'), job(`${WEB_CHECKS_JOB} (\${{ matrix.shard }}/4)`, 'skipped'), job('Security Audit', 'skipped'), job('Dependency gate')];
+    const docsOnly = [
+      job('Detect change scope'),
+      job(STATIC_CHECKS_JOB, 'skipped'),
+      job(UNIT_TESTS_JOB, 'skipped'),
+      job(`${WEB_CHECKS_JOB} (\${{ matrix.shard }}/5)`, 'skipped'),
+      job(WEB_DRIVE_JOB, 'skipped'),
+      job(WEB_TIMING_JOB, 'skipped'),
+      job('Security Audit', 'skipped'),
+      job('Dependency gate'),
+    ];
     expect(runChecks(docsOnly)).toEqual({ gate: 'success', tests: false });
     const withShard = (replacement: { name: string; conclusion: string | null } | null) =>
       runChecks(tested.flatMap(item => item.name === shard(3).name ? (replacement ? [replacement] : []) : [item])).tests;
-    expect(withShard(shard(3, 4, 'skipped'))).toBe(false);
-    expect(withShard(shard(3, 4, 'failure'))).toBe(false);
-    expect(withShard(shard(3, 4, null))).toBe(false);
+    expect(withShard(shard(3, 5, 'skipped'))).toBe(false);
+    expect(withShard(shard(3, 5, 'failure'))).toBe(false);
+    expect(withShard(shard(3, 5, null))).toBe(false);
     expect(withShard(null)).toBe(false);
-    expect(runChecks(tested.filter(item => item.name !== CHECKS_JOB)).tests).toBe(false);
-    expect(runChecks(tested.map(item => item.name === CHECKS_JOB ? job(CHECKS_JOB, 'skipped') : item)).tests).toBe(false);
+    for (const required of [STATIC_CHECKS_JOB, UNIT_TESTS_JOB, WEB_DRIVE_JOB, WEB_TIMING_JOB]) {
+      expect(runChecks(tested.filter(item => item.name !== required)).tests, `missing ${required}`).toBe(false);
+      expect(runChecks(tested.map(item => item.name === required ? job(required, 'skipped') : item)).tests, `skipped ${required}`).toBe(false);
+    }
     // More shards than before: every one of them must pass, whatever their number.
-    expect(runChecks([job(CHECKS_JOB), ...[1, 2, 3, 4, 5, 6].map(n => shard(n, 6))]).tests).toBe(true);
-    expect(runChecks([job(CHECKS_JOB), ...[1, 2, 3, 4, 5].map(n => shard(n, 6))]).tests).toBe(false);
-    expect(runChecks([job(CHECKS_JOB), shard(1), shard(2), shard(3), shard(4), shard(5, 4, 'failure')]).tests).toBe(false);
-    expect(runChecks([job(CHECKS_JOB), shard(1, 2), shard(2, 2), shard(3, 4), shard(4, 4)]).tests).toBe(false);
-    expect(runChecks([job(CHECKS_JOB)]).tests).toBe(false);
+    const baseJobs = [job(STATIC_CHECKS_JOB), job(UNIT_TESTS_JOB), job(WEB_DRIVE_JOB), job(WEB_TIMING_JOB)];
+    expect(runChecks([...baseJobs, ...[1, 2, 3, 4, 5, 6].map(n => shard(n, 6))]).tests).toBe(true);
+    expect(runChecks([...baseJobs, ...[1, 2, 3, 4, 5].map(n => shard(n, 6))]).tests).toBe(false);
+    expect(runChecks([...baseJobs, shard(1), shard(2), shard(3), shard(4), shard(5), shard(6, 5, 'failure')]).tests).toBe(false);
+    expect(runChecks([...baseJobs, shard(1, 2), shard(2, 2), shard(3, 4), shard(4, 4)]).tests).toBe(false);
+    expect(runChecks(baseJobs).tests).toBe(false);
 
     const docsRun = (event: string) => ({ event, status: 'completed', ...runChecks(docsOnly) });
     expect(gateVerdict([docsRun('push')])).toBe('docs-only');
@@ -205,6 +239,189 @@ describe('CI gate before a deploy', () => {
     // A shard that failed or never ran fails the gate job too; even if it did not, the run is no evidence.
     expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'success', tests: false }])).toBe('docs-only');
     expect(gateVerdict([{ event: 'push', status: 'completed', gate: 'failure', tests: false }])).toBe('failed');
+  });
+
+  it('reuses a PR CI run for a clean merge commit only when trees match and the PR contained base', async () => {
+    const { mergedPrHeadCandidate, isVerifiedMergeParentRun } = await importScript('scripts/wait_for_ci_gate.mjs');
+    const repo = 'vimuw/El-Sbobinator';
+    const commit = { sha: 'merge-sha', parents: [{ sha: 'p1' }, { sha: 'p2' }], commit: { tree: { sha: 'tree-abc' } } };
+    const parent2 = { sha: 'p2', commit: { tree: { sha: 'tree-abc' } } };
+    const pr = {
+      number: 243,
+      merged_at: '2026-12-01T22:55:07Z',
+      merge_commit_sha: 'merge-sha',
+      head: { sha: 'p2', ref: 'publish/20261201-p2', repo: { full_name: repo } },
+      base: { ref: 'main' },
+    };
+    const candidate = mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [pr], repo);
+    expect(candidate).toEqual({
+      parentSha: 'p2',
+      treeSha: 'tree-abc',
+      prNumber: 243,
+      headRef: 'publish/20261201-p2',
+      baseRef: 'main',
+      mergedAt: '2026-12-01T22:55:07Z',
+    });
+    // Non-merge, different tree, behind base, fork PR, unmerged PR or missing metadata must fail closed.
+    expect(mergedPrHeadCandidate({ ...commit, parents: [{ sha: 'p1' }] }, parent2, { behind_by: 0 }, [pr], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, { sha: 'p2', commit: { tree: { sha: 'tree-diff' } } }, { behind_by: 0 }, [pr], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, { sha: 'other-sha', commit: { tree: { sha: 'tree-abc' } } }, { behind_by: 0 }, [pr], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 1 }, [pr], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, head: { ...pr.head, repo: { full_name: 'fork/El-Sbobinator' } } }], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [pr], '')).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [pr], undefined)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, merged_at: null }], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, merged_at: 'not-a-date' }], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, merge_commit_sha: 'other' }], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, base: undefined }], repo)).toBeNull();
+    expect(mergedPrHeadCandidate(commit, parent2, { behind_by: 0 }, [{ ...pr, head: { ...pr.head, ref: '' } }], repo)).toBeNull();
+
+    const validPrRun = {
+      event: 'pull_request',
+      status: 'completed',
+      gate: 'success',
+      tests: true,
+      head_sha: 'p2',
+      head_branch: 'publish/20261201-p2',
+      head_commit: { tree_id: 'tree-abc' },
+      created_at: '2026-12-01T22:51:34Z',
+      pull_requests: [{ number: 243, base: { ref: 'main' } }],
+    };
+    expect(isVerifiedMergeParentRun(validPrRun, candidate)).toBe(true);
+    // GitHub may clear pull_requests to [] after merge or branch deletion.
+    expect(isVerifiedMergeParentRun({ ...validPrRun, pull_requests: [] }, candidate)).toBe(true);
+    expect(isVerifiedMergeParentRun({
+      event: 'workflow_dispatch',
+      status: 'completed',
+      gate: 'success',
+      tests: true,
+      head_sha: 'p2',
+      head_commit: { tree_id: 'tree-abc' },
+    }, candidate)).toBe(true);
+    // Docs-only (tests: false), wrong branch/base/PR, wrong or missing SHA/tree, invalid timestamps or failed runs are rejected.
+    expect(isVerifiedMergeParentRun({ ...validPrRun, tests: false }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, gate: 'failure' }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_branch: 'other-branch' }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_sha: 'other-sha' }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_sha: undefined }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({
+      event: 'workflow_dispatch',
+      status: 'completed',
+      gate: 'success',
+      tests: true,
+      head_sha: 'other-sha',
+      head_commit: { tree_id: 'tree-abc' },
+    }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_commit: { tree_id: 'tree-other' } }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_commit: undefined }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, head_commit: {} }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, created_at: '2026-12-01T22:56:00Z' }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, created_at: undefined }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, created_at: 'not-a-date' }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun(validPrRun, { ...candidate, mergedAt: undefined })).toBe(false);
+    expect(isVerifiedMergeParentRun(validPrRun, { ...candidate, mergedAt: 'not-a-date' })).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, pull_requests: [{ number: 243, base: { ref: 'other-base' } }] }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun({ ...validPrRun, pull_requests: [{ number: 999, base: { ref: 'main' } }] }, candidate)).toBe(false);
+    expect(isVerifiedMergeParentRun(validPrRun, { ...candidate, baseRef: undefined })).toBe(false);
+  });
+
+  it('never lets an older merged PR CI run override a failed own-tree run on the merge commit', async () => {
+    const { waitForCiGate } = await importScript('scripts/wait_for_ci_gate.mjs');
+    const env = { GITHUB_SHA: 'merge-sha', GITHUB_REPOSITORY: 'vimuw/El-Sbobinator', CI_GATE_TIMEOUT_MINUTES: '1' };
+    const stalePrPass = { parentSha: 'p2', prNumber: 243, url: 'https://example.test/pr-run' };
+
+    // A skipped push run followed by a failed schedule/manual run must fail without consulting the PR head run.
+    const findMergeOnFailure = vi.fn().mockResolvedValue(stalePrPass);
+    await expect(waitForCiGate(env, {
+      fetchRuns: vi.fn().mockResolvedValue([
+        { event: 'push', status: 'completed', gate: 'success', tests: false, url: 'https://example.test/push-skip' },
+        { event: 'schedule', status: 'completed', gate: 'failure', tests: false, url: 'https://example.test/schedule-fail' },
+      ]),
+      findMergeParentRun: findMergeOnFailure,
+      sleep: vi.fn().mockResolvedValue(undefined),
+      log: vi.fn(),
+    })).rejects.toThrow('CI did not pass the Dependency gate on merge-sha');
+    expect(findMergeOnFailure).not.toHaveBeenCalled();
+
+    // While a rerun is pending after a failed own-tree run, wait for the rerun instead of reusing the PR run.
+    const fetchRerun = vi.fn()
+      .mockResolvedValueOnce([
+        { event: 'schedule', status: 'completed', gate: 'failure', tests: false, url: 'https://example.test/schedule-fail' },
+        { event: 'workflow_dispatch', status: 'in_progress', gate: null, tests: false, url: 'https://example.test/rerun' },
+      ])
+      .mockResolvedValueOnce([
+        { event: 'schedule', status: 'completed', gate: 'failure', tests: false, url: 'https://example.test/schedule-fail' },
+        { event: 'workflow_dispatch', status: 'completed', gate: 'success', tests: true, url: 'https://example.test/rerun' },
+      ]);
+    const findMergeOnPendingRetry = vi.fn().mockResolvedValue(stalePrPass);
+    await expect(waitForCiGate(env, {
+      fetchRuns: fetchRerun,
+      findMergeParentRun: findMergeOnPendingRetry,
+      sleep: vi.fn().mockResolvedValue(undefined),
+      log: vi.fn(),
+    })).resolves.toBeUndefined();
+    expect(fetchRerun).toHaveBeenCalledTimes(2);
+    expect(findMergeOnPendingRetry).not.toHaveBeenCalled();
+
+    // A transient error reading own-tree runs must not fall back to the PR head run blindly.
+    const fetchAfterError = vi.fn()
+      .mockRejectedValueOnce(new Error('502 Bad Gateway'))
+      .mockResolvedValueOnce([
+        { event: 'schedule', status: 'completed', gate: 'failure', tests: false, url: 'https://example.test/schedule-fail' },
+      ]);
+    const findMergeOnError = vi.fn().mockResolvedValue(stalePrPass);
+    await expect(waitForCiGate(env, {
+      fetchRuns: fetchAfterError,
+      findMergeParentRun: findMergeOnError,
+      sleep: vi.fn().mockResolvedValue(undefined),
+      log: vi.fn(),
+    })).rejects.toThrow('CI did not pass the Dependency gate on merge-sha');
+    expect(findMergeOnError).not.toHaveBeenCalled();
+
+    // When only the skipped push run exists (no failed own-tree run), the verified PR head run passes the gate.
+    const findMergeOnSkip = vi.fn().mockResolvedValue(stalePrPass);
+    await expect(waitForCiGate(env, {
+      fetchRuns: vi.fn().mockResolvedValue([
+        { event: 'push', status: 'completed', gate: 'success', tests: false, url: 'https://example.test/push-skip' },
+      ]),
+      findMergeParentRun: findMergeOnSkip,
+      sleep: vi.fn().mockResolvedValue(undefined),
+      log: vi.fn(),
+    })).resolves.toBeUndefined();
+    expect(findMergeOnSkip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Playwright web E2E server selection', () => {
+  it('resolves project filters, wildcards, case-insensitivity and dependencies', () => {
+    expect(playwrightWebConfig.projects?.map(project => ({
+      name: project.name,
+      dependencies: project.dependencies ?? [],
+    }))).toEqual([
+      { name: 'web-chromium', dependencies: [] },
+      { name: 'web-drive-chromium', dependencies: [] },
+      { name: 'web-timing-chromium', dependencies: ['web-chromium', 'web-drive-chromium'] },
+    ]);
+
+    expect(requiredE2eServers([])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project=web-chromium'])).toEqual({ needMain: true, needDrive: false });
+    expect(requiredE2eServers(['--project=web-drive-chromium'])).toEqual({ needMain: false, needDrive: true });
+    // web-timing-chromium depends on web-drive-chromium unless --no-deps is passed.
+    expect(requiredE2eServers(['--project=web-timing-chromium'])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project=web-timing-chromium', '--no-deps'])).toEqual({ needMain: true, needDrive: false });
+    // Case-insensitive and '*' wildcard selectors match Playwright's own filterProjects semantics.
+    expect(requiredE2eServers(['--project=WEB-DRIVE-CHROMIUM'])).toEqual({ needMain: false, needDrive: true });
+    expect(requiredE2eServers(['--project=*drive*'])).toEqual({ needMain: false, needDrive: true });
+    expect(requiredE2eServers(['--project', '*timing*'])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project', '*timing*', '--no-deps'])).toEqual({ needMain: true, needDrive: false });
+    expect(requiredE2eServers(['--project', 'web-chromium', 'web-drive-chromium'])).toEqual({ needMain: true, needDrive: true });
+    // Unmatched or incomplete selectors fail safe by building and starting both servers.
+    expect(requiredE2eServers(['--project=unknown'])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project='])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project'])).toEqual({ needMain: true, needDrive: true });
+    expect(requiredE2eServers(['--project=web-drive-chromium', '--project=unknown'])).toEqual({ needMain: true, needDrive: true });
+    // Flags after '--' are positional, not Playwright options.
+    expect(requiredE2eServers(['--project=web-timing-chromium', '--', '--no-deps'])).toEqual({ needMain: true, needDrive: true });
   });
 });
 
