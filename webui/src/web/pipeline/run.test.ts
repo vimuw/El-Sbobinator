@@ -201,13 +201,15 @@ describe('runPipeline', () => {
     const state = await runPipeline(session(), env);
 
     // Every counter is followed, before the pause between calls, by the percent it implies:
-    // 5-70% for chunks, 70-95% for sections.
+    // 0-70% for chunks, 70-100% for sections (no fake preconversion or export share).
     const after = (event: string) => events[events.indexOf(event) + 1];
-    expect(after('chunks 1/3')).toBe('progress 27');
-    expect(after('chunks 2/3')).toBe('progress 48');
+    expect(after('chunks 0/3')).toBe('progress 0');
+    expect(after('chunks 1/3')).toBe('progress 23');
+    expect(after('chunks 2/3')).toBe('progress 47');
     expect(after('chunks 3/3')).toBe('progress 70');
     const sections = state.macroBlocks!.length;
-    expect(after(`macro ${sections}/${sections}`)).toBe('progress 95');
+    expect(after(`macro ${sections}/${sections}`)).toBe('progress 100');
+    expect(events.at(-1)).toBe('progress 100');
   });
 
   it('reports the lecture length and the minutes each finished chunk covers', async () => {
@@ -516,8 +518,8 @@ describe('retryFailedSections', () => {
 
     await retryFailedSections(finished(), env);
 
-    // 1 of 3 sections was revised: 70 + 25/3, then each retried section, then the export.
-    expect(events).toEqual(['progress 78', 'progress 87', 'progress 87', 'progress 95', 'progress 97']);
+    // 1 of 3 sections was revised: 70 + 30/3, then each retried section up to 100.
+    expect(events).toEqual(['progress 80', 'progress 90', 'progress 90', 'progress 100']);
   });
 
   // The run leaves every section counted as done (the failed ones in raw) and a retry sets no
@@ -534,7 +536,7 @@ describe('retryFailedSections', () => {
 
     await retryFailedSections(finished(), env);
 
-    expect(events.slice(0, 3)).toEqual(['chunks 1/1', 'macro 1/3', 'progress 78']);
+    expect(events.slice(0, 3)).toEqual(['chunks 1/1', 'macro 1/3', 'progress 80']);
     expect(events.filter(event => event.startsWith('macro'))).toEqual(['macro 1/3', 'macro 2/3', 'macro 3/3']);
   });
 

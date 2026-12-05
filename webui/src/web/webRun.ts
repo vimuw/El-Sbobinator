@@ -192,7 +192,6 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
   await wakeLock.start();
   try {
     emit('updatePhase', phaseText.analysis());
-    emit('updateProgress', 0.01);
     const identity = await fileIdentity(file, descriptor.name);
     state = await store.findByFile(identity);
 

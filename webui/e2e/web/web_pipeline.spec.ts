@@ -135,10 +135,25 @@ async function pickFile(page: Page, name: string) {
   await (await chooserPromise).setFiles({ name, mimeType: 'audio/mpeg', buffer: syntheticMp3(400) });
 }
 
+async function expandAudioDock(page: Page) {
+  const dock = page.locator('.editor-player-dock');
+  const player = dock.locator('> .audio-player.is-hover-dock');
+  await expect(player).toBeVisible();
+  if (!(await player.evaluate(el => el.classList.contains('is-expanded')))) {
+    await page.mouse.move(10, 10);
+    await page.mouse.move(20, 20);
+    await expect(player).not.toHaveClass(/is-idle-hidden/);
+    await dock.hover();
+    await expect(player).toHaveClass(/is-expanded/);
+  }
+  await dock.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+}
+
 /** Plays the editor's audio and waits until the position moves. */
 async function expectAudioPlays(page: Page) {
   const audio = page.locator('.editor-player-dock audio');
   await expect(audio).toHaveAttribute('src', /^blob:/);
+  await expandAudioDock(page);
   await page.getByRole('button', { name: 'Avvia riproduzione' }).click();
   await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3);
   await page.getByRole('button', { name: 'Metti in pausa' }).click();
@@ -183,6 +198,7 @@ test('plays the lecture in the editor; after a reload asks for the file and keep
   await page.reload();
   await openFromArchive(page, 'Anatomia');
   await expect(page.getByText('Audio non salvato')).toBeVisible();
+  await expandAudioDock(page);
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Scegli il file audio' }).click();
   await (await chooserPromise).setFiles({ name: 'Anatomia.mp3', mimeType: 'audio/mpeg', buffer: syntheticMp3(400) });
@@ -191,6 +207,7 @@ test('plays the lecture in the editor; after a reload asks for the file and keep
   expect(await storedAudio(page)).toBe(0);
 
   // "Tieni l'audio in questo browser": after the next reload it plays without asking.
+  await expandAudioDock(page);
   await page.getByRole('button', { name: 'Opzioni audio collegato' }).click();
   const keep = page.getByRole('switch', { name: /Tieni l’audio in questo browser · \d+ KB/ });
   await expect(keep).toHaveAttribute('aria-checked', 'false');

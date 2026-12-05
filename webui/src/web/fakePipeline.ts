@@ -61,8 +61,8 @@ export async function runFakePipeline({ file, model, emit, signal, saveDocument,
   emit('appendConsole', '[M0] Elaborazione simulata: nessuna richiesta a Gemini.');
   emit('setCurrentFile', { index: 0, id: file.id, total: 1 });
   emit('updateModel', model);
-  if (!await step(phaseText.analysis(), 0.02)) return cancelled();
-  if (!await step(phaseText.preconversion(), 0.05)) return cancelled();
+  if (!await step(phaseText.analysis(), 0)) return cancelled();
+  if (!await step(phaseText.preconversion(), 0)) return cancelled();
 
   // The lecture length the queue probed, or 15 minutes per simulated chunk.
   const audioSec = file.duration && file.duration > 0 ? file.duration : chunks * CHUNK_SECONDS;
@@ -76,7 +76,7 @@ export async function runFakePipeline({ file, model, emit, signal, saveDocument,
     if (!await step(phaseText.revisionBlock(i, MACRO_BLOCKS), at(PROGRESS_SPAN.revision, i - 1, MACRO_BLOCKS))) return cancelled();
     emit('updateWorkDone', { kind: 'macro', done: i, total: MACRO_BLOCKS });
   }
-  if (!await step(phaseText.export(), 0.97)) return cancelled();
+  if (!await step(phaseText.export(), 1)) return cancelled();
 
   const baseName = file.name.replace(/\.[^.]+$/, '') || file.name;
   const session = await saveDocument({

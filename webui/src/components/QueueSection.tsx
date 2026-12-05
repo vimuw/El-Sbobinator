@@ -138,6 +138,7 @@ export const QueueSection = memo(function QueueSection({
   const needsSettings = isOnline && (!hasApiKey || !isApiKeyValid);
   const showStart = appState === 'idle' && queuedCount > 0;
   const showResumeAll = appState === 'idle' && queuedCount === 0 && failedCount > 0 && Boolean(onResumeAll);
+  const showAutoContinue = pendingFiles.length >= 2;
   const startHint = showStart && !canStart
     ? blockedReason ?? 'Nessun file pronto da avviare.'
     : showResumeAll && !canResumeAll
@@ -172,26 +173,15 @@ export const QueueSection = memo(function QueueSection({
                   Svuota coda
                 </button>
               )}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoContinue}
-                onClick={() => setAutoContinue(v => !v)}
-                title="Avvia automaticamente il file successivo al termine di ogni sbobinatura"
-                className="queue-switch"
-              >
-                <span className="queue-switch-track" aria-hidden="true"><span className="queue-switch-thumb" /></span>
-                Coda automatica
-              </button>
-              {onAddFiles && appState === 'processing' && (
+              {appState === 'processing' && onAddFiles && (
                 <button
                   type="button"
                   onClick={onAddFiles}
-                  className="icon-button compact-icon-button shrink-0"
-                  title="Aggiungi file audio alla coda"
-                  aria-label="Aggiungi audio"
+                  className="queue-text-button is-accent shrink-0"
+                  title="Aggiungi file alla coda"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Aggiungi file
                 </button>
               )}
             </div>
@@ -234,8 +224,21 @@ export const QueueSection = memo(function QueueSection({
             </div>
           </DndContext>
 
-          {(showStart || showResumeAll || startHint) && (
-          <div className="pt-3 space-y-2.5">
+          {(showAutoContinue || showStart || showResumeAll || startHint) && (
+          <div className={`space-y-2.5${showAutoContinue ? ' queue-footer-divider' : ' pt-3'}`}>
+            {showAutoContinue && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoContinue}
+                onClick={() => setAutoContinue(v => !v)}
+                title="Avvia automaticamente il file successivo al termine di ogni sbobinatura"
+                className="queue-switch is-footer"
+              >
+                <span>Passa automaticamente al file successivo</span>
+                <span className="queue-switch-track" aria-hidden="true"><span className="queue-switch-thumb" /></span>
+              </button>
+            )}
             {/* A slim full-width pill: the queue's focal action without the weight of a full-height slab. */}
             <AnimatePresence mode="wait" initial={false}>
               {showStart && (

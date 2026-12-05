@@ -561,22 +561,45 @@ button {
   background: var(--error-subtle);
 }
 
+.queue-text-button.is-accent {
+  color: var(--accent-text);
+}
+
+.queue-text-button.is-accent:hover {
+  color: var(--accent-text);
+  background: var(--accent-subtle);
+}
+
+/* Mirrors .dashboard-section-header's divider when the auto-continue switch sits below the list. */
+.queue-footer-divider {
+  margin-top: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .queue-switch {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.25rem 0.35rem 0.25rem 0.15rem;
+  padding: 0.25rem 0.15rem 0.25rem 0.35rem;
   border-radius: var(--radius-md);
   font-size: var(--text-label);
   font-weight: 500;
   color: var(--text-secondary);
 }
 
+.queue-switch.is-footer {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 0.25rem;
+}
+
 .queue-switch-track {
   position: relative;
   display: inline-flex;
-  width: 28px;
-  height: 16px;
+  width: 32px;
+  height: 18px;
   border-radius: var(--radius-pill);
   background: var(--border-default);
   transition: background var(--duration-state) var(--ease-out);
@@ -586,8 +609,8 @@ button {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--radius-pill);
   background: #ffffff;
   box-shadow: var(--shadow-xs);
@@ -603,7 +626,7 @@ button {
 }
 
 .queue-switch[aria-checked="true"] .queue-switch-thumb {
-  transform: translateX(12px);
+  transform: translateX(14px);
 }
 
 .audio-keep-switch[aria-checked="true"] .queue-switch-track {
@@ -611,7 +634,7 @@ button {
 }
 
 .audio-keep-switch[aria-checked="true"] .queue-switch-thumb {
-  transform: translateX(12px);
+  transform: translateX(14px);
 }
 
 .icon-button {
@@ -1926,8 +1949,8 @@ button {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 112px;
-  height: 112px;
+  width: 132px;
+  height: 132px;
   border-radius: var(--radius-pill);
   opacity: 0.55;
   filter: blur(28px);
@@ -1980,6 +2003,32 @@ button {
   height: 64px;
   border-radius: var(--radius-pill);
   transition: background var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out);
+}
+
+.processing-hero-mascot-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+}
+
+.processing-hero-mascot-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
+  overflow: visible;
+  transition: background var(--duration-base) var(--ease-out);
+}
+
+.processing-hero-mascot {
+  width: 96px;
+  height: 96px;
 }
 
 .processing-hero-title {

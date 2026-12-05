@@ -428,11 +428,11 @@ describe('model sorting and display names', () => {
 });
 
 describe('formatLectureMinutes', () => {
-  it('counts whole minutes, in the queue style past an hour', () => {
+  it('counts whole minutes, dropping trailing zero minutes on full hours', () => {
     expect(formatLectureMinutes(0)).toBe('0 min');
     expect(formatLectureMinutes(20)).toBe('1 min');
     expect(formatLectureMinutes(2580)).toBe('43 min');
-    expect(formatLectureMinutes(3600)).toBe('1h 0m');
+    expect(formatLectureMinutes(3600)).toBe('1h');
     expect(formatLectureMinutes(7800)).toBe('2h 10m');
   });
 });

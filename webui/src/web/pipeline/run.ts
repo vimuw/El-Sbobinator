@@ -596,7 +596,6 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   // ------------------------------------------------------------------ export
   async function exportBody() {
     setPhase(phaseText.export());
-    reporter.progress(0.97);
     const title = safeOutputBasename(state.file.name.replace(/\.[^.]+$/, ''));
     const markdown = buildFinalMarkdown(title, (state.revised ?? []).map(text => text ?? ''), state.chunkTexts.join('\n\n'));
     state.title = title;

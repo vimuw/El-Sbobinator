@@ -19,10 +19,9 @@ describe('ProcessingStatusBanner', () => {
       />,
     );
 
-    expect(screen.getByTestId('progress-headline').textContent).toBe('1 di 11');
-    expect(screen.getByTestId('progress-headline-caption').textContent).toBe('sezione in revisione');
-    // The headline says it: the details line does not repeat the section.
-    expect(screen.queryByText('Sezione 1 di 11')).toBeNull();
+    expect(screen.getByTestId('progress-percent').textContent).toBe('86%');
+    expect(screen.queryByTestId('progress-caption')).toBeNull();
+    expect(screen.getByText('Sezione 1 di 11')).toBeTruthy();
     expect(screen.queryByText(/ETA/i)).toBeNull();
   });
 
@@ -43,8 +42,8 @@ describe('ProcessingStatusBanner', () => {
 
     // Cutting the audio is too short for a step of its own.
     expect(screen.queryByText(/Normalizza l'audio/i)).toBeNull();
-    expect(screen.getByText(/genera la prima sbobinatura dettagliata/i)).toBeTruthy();
-    expect(screen.getByText(/ripulito, organizzato e reso più chiaro/i)).toBeTruthy();
+    expect(screen.getByText(/Invia i blocchi audio a Gemini/i)).toBeTruthy();
+    expect(screen.getByText(/Elimina ripetizioni e sovrapposizioni/i)).toBeTruthy();
   });
 
   it('shows file counter chip when currentBatchTotal > 1', () => {
@@ -104,7 +103,7 @@ describe('ProcessingStatusBanner', () => {
     });
   });
 
-  describe('headline in minutes of lecture', () => {
+  describe('percent hero with concrete progress caption', () => {
     // A 2h 10m lecture in 10 chunks of 15 min that overlap by one minute, revised in 6 sections.
     const props = {
       appState: 'processing' as const,
@@ -114,54 +113,69 @@ describe('ProcessingStatusBanner', () => {
       currentBatchTotal: 1,
       currentFileName: 'Fisiologia L5.mp3',
     };
-    const headline = () => screen.getByTestId('progress-headline').textContent;
-    const caption = () => screen.queryByTestId('progress-headline-caption')?.textContent;
+    const percent = () => screen.getByTestId('progress-percent').textContent;
+    const caption = () => screen.queryByTestId('progress-caption')?.textContent;
     const fill = (key: string) => parseFloat((screen.getByTestId(`phase-segment-${key}`).firstElementChild as HTMLElement).style.width);
 
-    it('says how much of the lecture is transcribed, and fills the bar by it', async () => {
+    it('shows the overall percent and transcribed minutes in the details row, and fills the bar by minutes', async () => {
       render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 4/10)" activeProgress={24} workDone={{ chunks: 3, macro: 0, audioSec: 2580 }} />);
-      await waitFor(() => expect(headline()).toBe('43 min'));
-      expect(caption()).toBe('trascritti su 2h 10m');
-      expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('43 min trascritti su 2h 10m');
-      // The technical counter stays with the details.
-      expect(screen.getByText('Blocco 4 di 10')).toBeTruthy();
+      expect(percent()).toBe('24%');
+      expect(caption()).toBeUndefined();
+      expect(screen.getByText('43 min / 2h 10m')).toBeTruthy();
+      expect(screen.queryByText('Blocco 4 di 10')).toBeNull();
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('24% — 43 min su 2h 10m trascritti');
       await waitFor(() => expect(fill('trascrizione')).toBeCloseTo(2580 / 7800 * 100, 0));
     });
 
-    it('stays true through a server error: the minutes wait, they never move back', () => {
+    it('stays true through a server error: percent and minutes wait, never moving back', () => {
       const { rerender } = render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 4/10)" activeProgress={24} workDone={{ chunks: 3, macro: 0, audioSec: 2580 }} />);
       rerender(<ProcessingStatusBanner {...props} currentPhase="Server Gemini occupato (503). Nuovo tentativo tra 30s" activeProgress={24} workDone={{ chunks: 3, macro: 0, audioSec: 2580 }} />);
-      expect(caption()).toBe('trascritti su 2h 10m');
+      expect(percent()).toBe('24%');
+      expect(screen.getByText('43 min / 2h 10m')).toBeTruthy();
       expect(screen.getByText('Server Gemini sovraccarico')).toBeTruthy();
     });
 
-    it('counts sections during revision, and fills the revision segment by them', async () => {
+    it('lists the active section once in the details row during revision, and fills the revision segment by completed sections', async () => {
       render(<ProcessingStatusBanner {...props} currentPhase="Fase 2/3: revisione (blocco 3/6)" activeProgress={78} workDone={{ chunks: 10, macro: 2, audioSec: 7800 }} />);
-      expect(headline()).toBe('3 di 6');
-      expect(caption()).toBe('sezione in revisione');
+      expect(percent()).toBe('78%');
+      expect(caption()).toBeUndefined();
+      expect(screen.getByText('Sezione 3 di 6')).toBeTruthy();
       expect(screen.getByTestId('phase-segment-trascrizione').getAttribute('data-state')).toBe('done');
       await waitFor(() => expect(fill('revisione')).toBeCloseTo(2 / 6 * 100, 0));
     });
 
-    it('ends with the whole lecture', async () => {
+    it('ends at 100% with the whole lecture length', () => {
       render(<ProcessingStatusBanner {...props} currentPhase="__completed__" activeProgress={100} workDone={{ chunks: 10, macro: 6, audioSec: 7800 }} />);
-      await waitFor(() => expect(headline()).toBe('2h 10m'));
-      expect(caption()).toBe('di lezione sbobinati');
+      expect(percent()).toBe('100%');
+      expect(caption()).toBe('2h 10m di lezione sbobinati');
     });
 
-    it('starts from zero while the file is prepared, before its length is known', () => {
+    it('keeps the caption empty while the file is prepared, without showing 0 min transcribed', () => {
       render(<ProcessingStatusBanner {...props} workTotals={{ chunks: 0, macro: 0 }} workDone={{ chunks: 0, macro: 0 }} currentPhase="Fase 0/3: pre-conversione audio" activeProgress={1} />);
-      expect(screen.getByText('Pre-conversione audio')).toBeTruthy();
-      expect(headline()).toBe('0 min');
-      expect(caption()).toBe('trascritti');
+      expect(screen.getByText('Divisione audio in blocchi')).toBeTruthy();
+      expect(percent()).toBe('1%');
+      expect(caption()).toBeUndefined();
       expect(screen.getByTestId('phase-segment-trascrizione').getAttribute('data-state')).toBe('pending');
     });
 
     it('sizes the two segments by their share of the run', () => {
-      render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 1/10)" activeProgress={5} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />);
+      render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 1/10)" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />);
       expect(screen.queryByTestId('phase-segment-preconversione')).toBeNull();
       expect(screen.getByTestId('phase-segment-trascrizione').style.flexGrow).toBe('70');
       expect(screen.getByTestId('phase-segment-revisione').style.flexGrow).toBe('30');
+    });
+
+    it('keeps the active segment empty at 0% until the first block or section finishes', async () => {
+      const { rerender } = render(
+        <ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 1/10)" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />,
+      );
+      expect(percent()).toBe('0%');
+      await waitFor(() => expect(fill('trascrizione')).toBe(0));
+
+      rerender(
+        <ProcessingStatusBanner {...props} currentPhase="Fase 2/3: revisione (blocco 1/6)" activeProgress={70} workDone={{ chunks: 10, macro: 0, audioSec: 7800 }} />,
+      );
+      await waitFor(() => expect(fill('revisione')).toBe(0));
     });
   });
 
@@ -196,7 +210,7 @@ describe('ProcessingStatusBanner', () => {
         currentFileName="lesson.mp3"
       />,
     );
-    expect(screen.getByTestId('progress-headline').textContent).toBe('3 di 8');
+    expect(screen.getByText('Sezione 3 di 8')).toBeTruthy();
   });
 
   it('shows preconversione as active step during Fase 0/3', () => {
@@ -213,7 +227,7 @@ describe('ProcessingStatusBanner', () => {
         currentFileName="lesson.mp3"
       />,
     );
-    expect(screen.getByText('Pre-conversione audio')).toBeTruthy();
+    expect(screen.getByText('Divisione audio in blocchi')).toBeTruthy();
   });
 
   it('renders without progress label when phase does not match any known pattern', () => {
@@ -285,7 +299,7 @@ describe('ProcessingStatusBanner', () => {
 
     // The next step shows immediately instead of leaving the title empty.
     rerender(<ProcessingStatusBanner {...props} activeProgress={2} currentPhase="Fase 0/3: pre-conversione audio" />);
-    expect(screen.getByText('Pre-conversione audio')).toBeTruthy();
+    expect(screen.getByText('Divisione audio in blocchi')).toBeTruthy();
   });
 
   it('keeps the step as heading when the file name is unknown', () => {
@@ -301,7 +315,7 @@ describe('ProcessingStatusBanner', () => {
         currentBatchTotal={1}
       />,
     );
-    expect(screen.getByRole('heading', { name: 'Trascrizione e sbobinatura' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Trascrizione dei blocchi audio' })).toBeTruthy();
     expect(screen.getByText('Blocco 2 di 6')).toBeTruthy();
   });
 
@@ -319,22 +333,39 @@ describe('ProcessingStatusBanner', () => {
       <ProcessingStatusBanner {...props} currentPhase="Fase 1/3: trascrizione (chunk 2/4)" activeProgress={40} />,
     );
     expect(screen.getByTestId('processing-ping')).toBeTruthy();
+    expect(screen.getByTestId('processing-mascot').getAttribute('data-mood')).toBe('transcribing');
+    expect(screen.getByTestId('mascot-prop-writing')).toBeTruthy();
+    expect(container.querySelector('.processing-hero-phase-badge')).toBeNull();
     expect(screen.getByTestId('step-live-dot')).toBeTruthy();
     expect(screen.getByTestId('phase-segment-trascrizione').querySelector('.phase-segment-fill.is-live')).toBeTruthy();
     expect(screen.getByTestId('phase-segment-revisione').querySelector('.is-live')).toBeNull();
-    // No lecture length known: the headline falls back to the percent.
-    expect(screen.getByTestId('progress-headline').textContent).toBe('40%');
+    // Without a known lecture length, only the percent shows above the bar.
+    expect(screen.getByTestId('progress-percent').textContent).toBe('40%');
+    expect(screen.queryByTestId('progress-caption')).toBeNull();
 
-    // A wait keeps the step on screen but stops the live motion.
+    // A wait puts the mascot into a calm coffee break (steaming mug, no writing prop) and stops live motion.
     rerender(<ProcessingStatusBanner {...props} currentPhase="Server Gemini occupato (503). Nuovo tentativo tra 20s" activeProgress={40} />);
+    expect(screen.getByTestId('processing-mascot').getAttribute('data-mood')).toBe('waiting');
+    expect(screen.getByTestId('mascot-prop-coffee')).toBeTruthy();
+    expect(screen.queryByTestId('mascot-prop-writing')).toBeNull();
     expect(screen.queryByTestId('processing-ping')).toBeNull();
     expect(container.querySelector('.phase-segment-fill.is-live')).toBeNull();
 
+    // Revision switches the mascot to reading the sbobina sheet and clears the coffee mug.
+    rerender(<ProcessingStatusBanner {...props} currentPhase="Fase 2/3: revisione (blocco 1/3)" activeProgress={75} />);
+    expect(screen.getByTestId('processing-mascot').getAttribute('data-mood')).toBe('revising');
+    expect(screen.getByTestId('mascot-prop-reading')).toBeTruthy();
+    expect(screen.queryByTestId('mascot-prop-coffee')).toBeNull();
+
     rerender(<ProcessingStatusBanner {...props} appState="canceling" currentPhase="Fase 1/3: trascrizione (chunk 2/4)" activeProgress={40} />);
+    expect(screen.queryByTestId('processing-mascot')).toBeNull();
     expect(screen.queryByTestId('processing-ping')).toBeNull();
     expect(screen.queryByTestId('step-live-dot')).toBeNull();
 
     rerender(<ProcessingStatusBanner {...props} currentPhase="__completed__" activeProgress={100} />);
+    expect(screen.getByTestId('processing-mascot').getAttribute('data-mood')).toBe('celebrate');
+    expect(screen.getByTestId('mascot-prop-cocktail')).toBeTruthy();
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
     expect(screen.getByTestId('drawn-check')).toBeTruthy();
     expect(screen.queryByTestId('processing-ping')).toBeNull();
     expect(container.querySelector('.is-live')).toBeNull();
@@ -442,7 +473,7 @@ describe('ProcessingStatusBanner', () => {
     it('keeps the step labels focusable with their explanation', () => {
       render(<ProcessingStatusBanner {...base} currentPhase="Fase 0/3: pre-conversione audio" activeProgress={0} />);
       expect(states()).toEqual(['pending', 'pending']);
-      const label = screen.getByLabelText(/^Trascrizione\. Il modello analizza/);
+      const label = screen.getByLabelText(/^Trascrizione\. Invia i blocchi audio/);
       expect(label.getAttribute('tabindex')).toBe('0');
     });
 
@@ -552,7 +583,7 @@ describe('ProcessingStatusBanner', () => {
       rerender(<ProcessingStatusBanner {...base} currentPhase={phase} />);
       expect(screen.getByRole('status').textContent).toBe(label);
       expect(screen.getByTestId('processing-notice').textContent).toBe(`${label} — ${detail}`);
-      expect(screen.getByText('Trascrizione e sbobinatura')).toBeTruthy();
+      expect(screen.getByText('Trascrizione dei blocchi audio')).toBeTruthy();
       expect(screen.getByText('Blocco 7 di 7')).toBeTruthy();
 
       rerender(<ProcessingStatusBanner {...base} currentPhase={step} />);
@@ -561,7 +592,7 @@ describe('ProcessingStatusBanner', () => {
 
     it('still names the interrupted step when it mounts during a problem', () => {
       render(<ProcessingStatusBanner {...base} currentPhase="Server Gemini occupato — riprovo tra 15s (tentativo 2/5)" />);
-      expect(screen.getByText('Trascrizione e sbobinatura')).toBeTruthy();
+      expect(screen.getByText('Trascrizione dei blocchi audio')).toBeTruthy();
       expect(screen.getByText('Blocco 7 di 7')).toBeTruthy();
       expect(screen.getByTestId('phase-segment-trascrizione').getAttribute('data-state')).toBe('active');
     });
