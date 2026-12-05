@@ -7,15 +7,15 @@
   background: transparent;
   box-shadow: none;
   cursor: pointer;
+  overflow: visible;
   touch-action: manipulation;
 }
 
-.brand-logo img {
+.brand-logo img,
+.brand-logo svg {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
-  object-fit: contain;
   pointer-events: none;
   user-select: none;
 }

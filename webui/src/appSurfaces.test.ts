@@ -875,4 +875,43 @@ describe('app surfaces', () => {
   it('keeps every animation with reduced motion turned on, like MotionConfig in App.tsx', () => {
     expect(index).not.toContain('prefers-reduced-motion');
   });
+
+  it('guards mascot hover rules for touchscreens and replays click glints while hovered', () => {
+    const mascot = stylesheet('./components/MascotSvg.css');
+    const brandLogo = stylesheet('./components/BrandLogo.css');
+
+    // Remove every @media (hover: hover) { ... } block (with nested rule blocks) and verify no
+    // unguarded :hover selectors remain in MascotSvg.css or BrandLogo.css.
+    const stripHoverMedia = (css: string) =>
+      css.replace(/@media\s*\(hover:\s*hover\)\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, '');
+    expect(stripHoverMedia(mascot)).not.toMatch(/:hover\b/);
+    expect(stripHoverMedia(brandLogo)).not.toMatch(/:hover\b/);
+
+    // Keyboard focus micro-reactions stay active regardless of pointer hover capability,
+    // and both hover and focus keyframe animations stay suppressed after a click until reset.
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-sombrero\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
+    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
+    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
+
+    // Each click-triggered glint uses its own defined @keyframes name distinct from hover's
+    // mascot-glint-sweep and from each other, so clicking while hovered restarts the glint and
+    // never collides with BrandLogo's mascot-react-glint animationend listener.
+    const glintAnimation = (selector: string) =>
+      mascot.match(new RegExp(`${escapeRegExp(selector)}\\s*\\{[^}]*animation:\\s*([\\w-]+)`))?.[1];
+    const hoverGlint = glintAnimation('.brand-logo:hover:where(:not(.has-clicked)) .mascot-shades-glint');
+    const toastGlint = glintAnimation('.brand-logo.is-toasting .mascot-shades-glint');
+    const fiestaGlint = glintAnimation('.brand-logo.is-fiesta .mascot-shades-glint');
+    const reactGlint = glintAnimation('.mascot-svg.is-reacting .mascot-shades-glint');
+
+    expect(hoverGlint).toBe('mascot-glint-sweep');
+    expect(reactGlint).toBe('mascot-react-glint');
+    expect(toastGlint).toBeTruthy();
+    expect(fiestaGlint).toBeTruthy();
+    expect(new Set([hoverGlint, toastGlint, fiestaGlint, reactGlint]).size).toBe(4);
+    for (const keyframe of [hoverGlint, toastGlint, fiestaGlint, reactGlint]) {
+      expect(mascot, `@keyframes ${keyframe}`).toMatch(new RegExp(`@keyframes\\s+${escapeRegExp(keyframe!)}\\s*\\{`));
+    }
+  });
 });

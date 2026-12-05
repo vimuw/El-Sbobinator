@@ -695,4 +695,10 @@ describe('ArchivePage without .sbobina packages', () => {
     expect(screen.getAllByText('Lezione s1').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Importa Sbobina' })).toBeNull();
   });
+
+  it('shows the mascot in the empty archive state', () => {
+    renderArchive({ sessions: [] });
+    expect(screen.getByTestId('archive-empty-mascot')).toBeTruthy();
+    expect(screen.getByText("Nessuna sbobina nell'archivio.")).toBeTruthy();
+  });
 });

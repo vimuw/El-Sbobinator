@@ -8,6 +8,7 @@ import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { loadAllEditorSessions } from '../editorSessions';
 import { formatRelativeTime, formatSize, normalizeSessionPath, shortModelName } from '../utils';
 import { FolderIndicatorChip } from './FolderChip';
+import { MascotSvg } from './MascotSvg';
 import { MiddleTruncate } from './MiddleTruncate';
 import { ArchivePageTitle, ArchiveSectionHeading } from './archive/ArchiveLayout';
 
@@ -565,8 +566,15 @@ export function ArchivePage({
 
         <div className="flex flex-col gap-3">
           {!fullTextMode && sessionPageData.length === 0 && sessions.length === 0 && (
-            <div className="py-12 text-center" style={{ color: 'var(--text-muted)' }}>
-              <FileText className="w-8 h-8 mx-auto mb-3 opacity-30" />
+            <div className="py-12 flex flex-col items-center gap-3 text-center" style={{ color: 'var(--text-muted)' }}>
+              <span
+                className="inline-flex items-center justify-center w-20 h-20 p-2 rounded-full"
+                style={{ background: 'var(--accent-subtle)' }}
+                data-testid="archive-empty-mascot"
+                aria-hidden="true"
+              >
+                <MascotSvg mood="sidebar-home" ariaHidden />
+              </span>
               <p className="text-sm">Nessuna sbobina nell&apos;archivio.</p>
             </div>
           )}

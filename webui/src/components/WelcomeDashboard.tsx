@@ -68,7 +68,7 @@ export const WelcomeDashboard = memo(function WelcomeDashboard({ archiveSessions
           <h1 className="page-title min-w-0">
             {hasSessions ? 'Bentornato' : 'Benvenuto in El Sbobinator'}
           </h1>
-          <BrandLogo size={36} greetOncePerSession={hasSessions} />
+          <BrandLogo size={48} variant="home" greetOncePerSession={hasSessions} />
         </div>
         {/* With an archive the line under the greeting tells what was done so far;
             the drop target right below already says how to start. */}

@@ -75,12 +75,13 @@ export const NavSidebar = memo(function NavSidebar({
       }}
     >
       {/* Logo */}
-      <div className="flex justify-center pt-3 pb-1">
+      <div className="flex justify-center pt-2.5 pb-1">
         <BrandLogo
-          size={36}
+          size={44}
           ariaLabel="Vai alla Dashboard"
           onClick={() => setActivePage('queue')}
           celebrate={completionFlash}
+          ambient={activePage === 'queue' && appState === 'idle'}
         />
       </div>
 
