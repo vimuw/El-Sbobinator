@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Headphones, Loader2, Plus } from 'lucide-react';
+import { Check, Headphones, Loader2, Pin, Plus } from 'lucide-react';
 import { useDockFold } from '../hooks/useDockFold';
 
 interface AudioDockEmptyProps {
@@ -16,14 +16,23 @@ interface AudioDockEmptyProps {
 }
 
 /**
- * The audio dock without a player: one row in place of the player, folding into the same corner
- * button, so a sbobina without audio keeps the text as clear as one with a folded player.
+ * The audio dock without a player: shares the same centered pill, morphing bar and pin control
+ * as AudioPlayer, so a sbobina without audio keeps the text just as clear.
  */
 export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemoving = false, pending = false }: AudioDockEmptyProps) {
   const [isRelinking, setIsRelinking] = useState(false);
   const [relinkSuccess, setRelinkSuccess] = useState(false);
   const relinkTimerRef = useRef<number | null>(null);
-  const { fold, setCollapsed, collapseBtnRef, pillProps, barTouchProps, foldClassName } = useDockFold();
+  const {
+    fold,
+    isTouchDevice,
+    expanded,
+    togglePinned,
+    primaryFocusRef,
+    dockProps,
+    hoverPillProps,
+    foldClassName,
+  } = useDockFold();
   useEffect(() => () => {
     if (relinkTimerRef.current) window.clearTimeout(relinkTimerRef.current);
   }, []);
@@ -54,76 +63,72 @@ export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemov
     }
   };
 
-  if (fold.collapsed) {
-    return (
-      <div className={`${foldClassName} audio-dock-empty`}>
-        <button
-          {...pillProps}
-          type="button"
-          className="player-pill"
-          aria-label={`Mostra la barra audio (${title.toLowerCase()})`}
-          title="Mostra la barra audio (trascinala per spostarla)"
-        >
-          <Headphones className="h-4 w-4" />
-          <span className="audio-dock-pill-badge" aria-hidden="true"><Plus className="h-2.5 w-2.5" strokeWidth={3} /></span>
-        </button>
-      </div>
-    );
-  }
-
-  const foldTab = (
+  const pinButton = (
     <button
-      ref={collapseBtnRef}
       type="button"
-      className={`player-fold-tab is-${fold.side}`}
-      aria-label="Riduci la barra audio a icona"
-      title="Riduci a icona (anche con uno swipe)"
-      onClick={() => setCollapsed(true)}
+      onClick={togglePinned}
+      className={`player-control player-pin-control shrink-0${fold.pinned ? ' is-active' : ''}`}
+      aria-label={fold.pinned ? 'Sblocca la barra audio (nascondi automaticamente)' : 'Blocca la barra audio aperta'}
+      aria-pressed={fold.pinned}
+      title={fold.pinned ? 'Nascondi automaticamente' : 'Mantieni la barra sempre visibile'}
     >
-      {fold.side === 'left' ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+      <Pin className="h-3.5 w-3.5" />
     </button>
   );
 
   return (
-    <div className={`${foldClassName} audio-dock-empty flex items-center gap-2.5 py-1.5`} {...barTouchProps}>
-      {fold.side === 'left' && foldTab}
-      <span className="audio-dock-empty-icon" aria-hidden="true">
-        <Headphones className="h-4 w-4" />
-      </span>
-      {/* The hint follows the title on the same row and gives way first; phones keep it in the tooltip. */}
-      <p className="min-w-0 truncate text-sm" title={hint}>
-        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{title}</span>
-        <span className="audio-dock-empty-hint" style={{ color: 'var(--text-muted)' }}><span aria-hidden="true"> · </span>{hint}</span>
-      </p>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={onRemove}
-          disabled={isRemoving || pending}
-          className="app-button-secondary is-settings-action audio-dock-empty-action"
-          title="Rimuovi audio dalla sbobina"
-          aria-label="Rimuovi audio dalla sbobina"
-        >
-          {isRemoving ? 'Rimozione...' : 'Rimuovi audio'}
-        </button>
-      )}
+    <div className={`${foldClassName} audio-dock-empty relative flex w-full min-w-0 items-center`} {...dockProps}>
       <button
+        {...hoverPillProps}
         type="button"
-        onClick={() => void handleRelink()}
-        disabled={isRelinking || pending}
-        title={hint}
-        className={`${missing ? 'app-button-secondary is-settings-action' : 'settings-pill-button'} audio-dock-empty-action`}
-        style={relinkSuccess ? { borderColor: 'var(--success-ring)', color: 'var(--success-text)' } : undefined}
+        className="player-hover-pill"
+        aria-label={`Mostra la barra audio (${title.toLowerCase()})`}
+        title={isTouchDevice ? "Tocca per gestire l'audio" : "Passa sopra per gestire l'audio"}
       >
-        {relinkSuccess ? (
-          <><Check className="w-3.5 h-3.5" /> {audioPicked ? 'Audio pronto' : 'Ricollegato'}</>
-        ) : isRelinking ? (
-          <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Selezione...</span></>
-        ) : (
-          <>{!missing && <Plus className="w-3.5 h-3.5" />}<span>{actionLabel}</span></>
-        )}
+        <Headphones className="h-4 w-4" />
+        <Plus className="h-3 w-3 opacity-75" strokeWidth={2.6} aria-hidden="true" />
       </button>
-      {fold.side === 'right' && foldTab}
+
+      <div className="player-bar-content flex min-w-0 items-center gap-2.5 py-1.5" inert={!expanded}>
+        <span className="audio-dock-empty-icon" aria-hidden="true">
+          <Headphones className="h-4 w-4" />
+        </span>
+        {/* The hint follows the title on the same row and gives way first; phones keep it in the tooltip. */}
+        <p className="min-w-0 truncate text-sm" title={hint}>
+          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{title}</span>
+          <span className="audio-dock-empty-hint" style={{ color: 'var(--text-muted)' }}><span aria-hidden="true"> · </span>{hint}</span>
+        </p>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            disabled={isRemoving || pending}
+            className="app-button-secondary is-settings-action audio-dock-empty-action"
+            title="Rimuovi audio dalla sbobina"
+            aria-label="Rimuovi audio dalla sbobina"
+          >
+            {isRemoving ? 'Rimozione...' : 'Rimuovi audio'}
+          </button>
+        )}
+        <button
+          ref={primaryFocusRef}
+          type="button"
+          onClick={() => void handleRelink()}
+          disabled={isRelinking || pending}
+          title={hint}
+          className={`${missing ? 'app-button-secondary is-settings-action' : 'settings-pill-button'} audio-dock-empty-action`}
+          style={relinkSuccess ? { borderColor: 'var(--success-ring)', color: 'var(--success-text)' } : undefined}
+        >
+          {relinkSuccess ? (
+            <><Check className="w-3.5 h-3.5 icon-check-draw" /> {audioPicked ? 'Audio pronto' : 'Ricollegato'}</>
+          ) : isRelinking ? (
+            <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Selezione...</span></>
+          ) : (
+            <>{!missing && <Plus className="w-3.5 h-3.5" />}<span>{actionLabel}</span></>
+          )}
+        </button>
+        {pinButton}
+      </div>
     </div>
   );
 }

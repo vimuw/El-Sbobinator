@@ -89,8 +89,8 @@ export function bridgeReporter(emit: EmitBridgeEvent): PipelineReporter {
     notice: text => emit('updatePhase', text),
     console: line => emit('appendConsole', line),
     progress: value => emit('updateProgress', value),
-    totals: (chunks, macro) => emit('setWorkTotals', { chunks, macro }),
-    workDone: (kind, done, total) => emit('updateWorkDone', { kind, done, total }),
+    totals: (chunks, macro, audioSec) => emit('setWorkTotals', { chunks, macro, audio_sec: audioSec ?? null }),
+    workDone: (kind, done, total, audioSec) => emit('updateWorkDone', { kind, done, total, audio_sec: audioSec ?? null }),
     warning: (code, message) => emit('processingWarning', { code, message }),
   };
 }
@@ -192,7 +192,6 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
   await wakeLock.start();
   try {
     emit('updatePhase', phaseText.analysis());
-    emit('updateProgress', 0.01);
     const identity = await fileIdentity(file, descriptor.name);
     state = await store.findByFile(identity);
 

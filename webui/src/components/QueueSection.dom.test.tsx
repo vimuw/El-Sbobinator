@@ -179,11 +179,22 @@ describe('QueueSection', () => {
     expect(screen.queryByRole('button', { name: /^(Interrompi elaborazione|Annullamento in corso\.\.\.)$/ })).toBeNull();
   });
 
-  it('shows Coda automatica as a visible labelled switch that toggles', () => {
+  it('shows the auto-continue switch above Start when 2+ files are idle and toggles it', () => {
     const setAutoContinue = vi.fn();
-    render(<QueueSection {...makeProps({ pendingFiles: [makeFile()], setAutoContinue, autoContinue: true })} />);
+    render(
+      <QueueSection
+        {...makeProps({
+          pendingFiles: [makeFile({ id: 'f1' }), makeFile({ id: 'f2', name: 'second.mp3' })],
+          queuedCount: 2,
+          setAutoContinue,
+          autoContinue: true,
+        })}
+      />,
+    );
     expect(screen.queryByRole('button', { name: 'Opzioni coda' })).toBeNull();
-    const toggle = screen.getByRole('switch', { name: 'Coda automatica' });
+    // "A seguire" only introduces upcoming files below an active run, not the Start button.
+    expect(screen.queryByText('A seguire')).toBeNull();
+    const toggle = screen.getByRole('switch', { name: 'Passa automaticamente al file successivo' });
     expect(toggle.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(toggle);
     expect(setAutoContinue).toHaveBeenCalledTimes(1);
@@ -191,25 +202,47 @@ describe('QueueSection', () => {
     expect(update(true)).toBe(false);
   });
 
-  it('keeps the Coda automatica switch available while processing', () => {
-    render(
+  it('hides the auto-continue switch when only one file is in the queue', () => {
+    const { rerender } = render(
+      <QueueSection {...makeProps({ pendingFiles: [makeFile()], appState: 'idle' })} />,
+    );
+    expect(screen.queryByRole('switch')).toBeNull();
+
+    rerender(
       <QueueSection
         {...makeProps({ pendingFiles: [makeFile({ status: 'processing' })], appState: 'processing', autoContinue: false })}
       />,
     );
-    expect(screen.getByRole('switch', { name: 'Coda automatica' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('places Coda automatica in the queue header, next to the add action', () => {
+  it('places the auto-continue switch below the list divider and Aggiungi file in the header while processing 2+ files', () => {
     render(
       <QueueSection
-        {...makeProps({ pendingFiles: [makeFile({ status: 'processing' })], appState: 'processing', onAddFiles: vi.fn() })}
+        {...makeProps({
+          pendingFiles: [
+            makeFile({ id: 'f1', name: 'active.mp3', status: 'processing' }),
+            makeFile({ id: 'f2', name: 'next.mp3', status: 'queued' }),
+          ],
+          queuedCount: 1,
+          appState: 'processing',
+          autoContinue: false,
+          onAddFiles: vi.fn(),
+        })}
       />,
     );
-    const toggle = screen.getByRole('switch', { name: 'Coda automatica' });
     const header = screen.getByRole('heading', { name: 'In coda' }).closest('.dashboard-section-header');
-    expect(header?.contains(toggle)).toBe(true);
-    expect(header?.contains(screen.getByRole('button', { name: 'Aggiungi audio' }))).toBe(true);
+    const addBtn = screen.getByRole('button', { name: 'Aggiungi file' });
+    const toggle = screen.getByRole('switch', { name: 'Passa automaticamente al file successivo' });
+    const footer = toggle.closest('.queue-footer-divider') as HTMLElement;
+
+    expect(header?.contains(addBtn)).toBe(true);
+    expect(header?.contains(toggle)).toBe(false);
+    expect(addBtn.classList.contains('queue-text-button')).toBe(true);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(footer).toBeTruthy();
+    const list = document.querySelector('.queue-list-scroll') as HTMLElement;
+    expect(list.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows the total audio duration of the files waiting to start', () => {
@@ -306,19 +339,19 @@ describe('QueueSection', () => {
     expect(screen.queryByRole('button', { name: 'Svuota coda' })).toBeNull();
   });
 
-  it('hides Aggiungi audio button when idle because dropzone is already visible', () => {
+  it('hides the Aggiungi file button when idle because dropzone is already visible', () => {
     const onAddFiles = vi.fn();
     render(<QueueSection {...makeProps({ onAddFiles, appState: 'idle' })} />);
-    expect(screen.queryByRole('button', { name: 'Aggiungi audio' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aggiungi file' })).toBeNull();
   });
 
-  it('hides Aggiungi audio button when canceling', () => {
+  it('hides the Aggiungi file button when canceling', () => {
     const onAddFiles = vi.fn();
     render(<QueueSection {...makeProps({ onAddFiles, appState: 'canceling' })} />);
-    expect(screen.queryByRole('button', { name: 'Aggiungi audio' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Aggiungi file' })).toBeNull();
   });
 
-  it('renders Aggiungi audio button when processing and handles click', () => {
+  it('renders the borderless Aggiungi file button in the header when processing and handles click', () => {
     const onAddFiles = vi.fn();
     render(
       <QueueSection
@@ -329,7 +362,7 @@ describe('QueueSection', () => {
         })}
       />,
     );
-    const addBtn = screen.getByRole('button', { name: 'Aggiungi audio' });
+    const addBtn = screen.getByRole('button', { name: 'Aggiungi file' });
     expect(addBtn).toBeTruthy();
     fireEvent.click(addBtn);
     expect(onAddFiles).toHaveBeenCalledTimes(1);

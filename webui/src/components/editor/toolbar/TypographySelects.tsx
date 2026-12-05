@@ -62,6 +62,8 @@ export const FontFamilySelect = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button font-family-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Carattere"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <span className="text-xs font-medium truncate flex-1 text-left">{currentLabel}</span>
         <ChevronDown size={10} style={{ opacity: 0.6, marginLeft: 2, flexShrink: 0 }} />
@@ -148,6 +150,8 @@ export const FontSizeSelect = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button font-size-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Dimensione carattere"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <span className="text-xs font-medium flex-1 text-center">{currentSize}</span>
         <ChevronDown size={10} style={{ opacity: 0.6, marginLeft: 2, flexShrink: 0 }} />
@@ -232,6 +236,8 @@ export const HeadingSelect = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button heading-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Stile paragrafo"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <span className="text-xs font-medium truncate flex-1 text-left">{current.label}</span>
         <ChevronDown size={10} style={{ opacity: 0.6, marginLeft: 2, flexShrink: 0 }} />
@@ -328,6 +334,8 @@ export const ZoomSelect = ({
         onClick={toggleOpen}
         className={`editor-button zoom-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Livello di zoom"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <span className="text-xs font-medium flex-1 text-center">{zoomLevel}%</span>
         <ChevronDown size={10} style={{ opacity: 0.6, marginLeft: 2, flexShrink: 0 }} />

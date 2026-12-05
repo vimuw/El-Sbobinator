@@ -161,7 +161,7 @@ describe('web host with the real pipeline', () => {
     const [done] = named('fileDone') as Array<{ html_path: string; session_dir: string; completion_status: string }>;
     expect(done.completion_status).toBe('completed');
     expect((await api.read_html_content!(done.html_path)).content).toContain('<h1>Fisiologia</h1>');
-    expect(named('updateWorkDone')).toContainEqual({ kind: 'chunks', done: 2, total: 2 });
+    expect(named('updateWorkDone')).toContainEqual({ kind: 'chunks', done: 2, total: 2, audio_sec: expect.any(Number) });
     expect((await api.is_processing_active!()).active).toBe(false);
   });
 

@@ -39,22 +39,32 @@ async function commitEdit(page: Page) {
   });
 }
 
-test('soft breaks replace selections using the first selected styles and persist through copy', async ({ page, context }, testInfo) => {
-  test.setTimeout(240000);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openImageEditor(page, testInfo.outputPath('parity_soft_selection.mp3'));
-  const editor = page.locator('.tiptap-editor');
-  const styled = (text: string) => `<span style="font-family:Georgia;font-size:18pt;color:#123abc"><mark data-color="#ffee00" style="background-color:#ffee00"><strong><em><u><s>${text}</s></u></em></strong></mark></span>`;
-  const read = () => editor.evaluate(root => {
-    const instance = (root as HTMLElement & { editor: Editor }).editor;
-    return { document: instance.getJSON(), html: instance.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'), offset: instance.state.selection.$from.parentOffset,
-      geometry: Array.from(root.querySelectorAll('p')).map(node => ({ text: node.textContent, left: node.getBoundingClientRect().left, top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })) };
-  });
-  const profiles = ['uniform', 'mixed', 'boundary', 'reverse-uniform', 'reverse-mixed', 'reverse-boundary', 'start', 'whole', 'reverse-start', 'reverse-whole', 'across-break', 'reverse-across-break', 'from-break', 'reverse-from-break'];
-  for (const kind of ['paragraph', 'root', 'nested']) for (const profile of profiles) {
-    const name = `${kind}-${profile}`;
+// Back to the queue, then open the completed card again: the editor loads the saved file from storage.
+async function reopenFromStorage(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
+  await expect(page.locator('.tiptap-editor')).not.toBeVisible();
+  await page.locator('.queue-card.is-completed', { hasText: name }).getByRole('heading').click();
+  await expect(page.locator('.tiptap-editor')).toBeVisible();
+}
+
+const parityStyled = (text: string) => `<span style="font-family:Georgia;font-size:18pt;color:#123abc"><mark data-color="#ffee00" style="background-color:#ffee00"><strong><em><u><s>${text}</s></u></em></strong></mark></span>`;
+const PARITY_LIST_KINDS = ['paragraph', 'root', 'nested'] as const;
+const SOFT_SELECTION_PROFILES = ['uniform', 'mixed', 'boundary', 'reverse-uniform', 'reverse-mixed', 'reverse-boundary', 'start', 'whole', 'reverse-start', 'reverse-whole', 'across-break', 'reverse-across-break', 'from-break', 'reverse-from-break'] as const;
+
+// Each list kind × profile is its own test, so workers and CI shards spread the matrix;
+// every case drives real Shift+Arrow and Shift+Enter, copies, and reopens its saved file.
+for (const kind of PARITY_LIST_KINDS) for (const profile of SOFT_SELECTION_PROFILES) {
+  test(`soft breaks replace ${kind} ${profile} selections using the first selected styles and persist through copy`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openImageEditor(page, testInfo.outputPath('parity_soft_selection.mp3'));
+    const editor = page.locator('.tiptap-editor');
+    const read = () => editor.evaluate(root => {
+      const instance = (root as HTMLElement & { editor: Editor }).editor;
+      return { document: instance.getJSON(), html: instance.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'), offset: instance.state.selection.$from.parentOffset,
+        geometry: Array.from(root.querySelectorAll('p')).map(node => ({ text: node.textContent, left: node.getBoundingClientRect().left, top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })) };
+    });
     const originalText = profile.endsWith('break') ? 'Pr\u000bima' : 'Prima';
-    const text = profile.endsWith('uniform') ? styled('Prima') : styled(profile.endsWith('break') ? 'Pr<br>' : 'Pr') + 'ima';
+    const text = profile.endsWith('uniform') ? parityStyled('Prima') : parityStyled(profile.endsWith('break') ? 'Pr<br>' : 'Pr') + 'ima';
     const branch = `<ol${kind === 'nested' ? ' type="a"' : ''}><li><p>${text}</p></li><li><p>Seconda</p></li></ol>`;
     const source = (kind === 'paragraph' ? `<p>${text}</p><p>Seconda</p>` : kind === 'root' ? branch : `<ol><li><p>Madre</p>${branch}</li><li><p>Ultima</p></li></ol>`) + '<p></p>';
     await page.evaluate(async value => { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([value], { type: 'text/html' }) })]); }, source);
@@ -105,40 +115,30 @@ test('soft breaks replace selections using the first selected styles and persist
     for (const index of [at, at + 1]) expect(styles.slice(0, index + 1).filter(Boolean).at(-1)).toMatchObject(profile.endsWith('boundary')
       ? { ts_bd: false, ts_it: false, ts_un: false, ts_st: false, ts_ff: 'Arial', ts_fs: 11, ts_fgc2: { hclr_color: '#000000' }, ts_bgc2: { hclr_color: null } }
       : { ts_bd: true, ts_it: true, ts_un: true, ts_st: true, ts_ff: 'Georgia', ts_fs: 18, ts_fgc2: { hclr_color: '#123abc' }, ts_bgc2: { hclr_color: '#ffee00' } });
-    // Every profile must re-parse to the same document; the saved-file reopen path
-    // is shared by all profiles, so it runs once per list kind.
+    // The saved file must re-parse to the same document and clipboard.
     await commitEdit(page);
-    if (profile === profiles.at(-1)) {
-      await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
-      await page.locator('.queue-card.is-completed', { hasText: 'parity_soft_selection' }).getByRole('heading').click();
-      await expect(editor).toBeVisible();
-    } else {
-      await editor.evaluate(root => { const instance = (root as HTMLElement & { editor: Editor }).editor; instance.chain().setMeta('addToHistory', false).setContent(instance.getHTML()).run(); });
-    }
+    await reopenFromStorage(page, 'parity_soft_selection');
     await expect.poll(async () => (await read()).html).toBe(typed.html);
     await editor.focus(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
     const reopenedClipboard = await readClipboardFormats(page);
     reopenedClipboard['text/html'] = reopenedClipboard['text/html'].replaceAll('data-color="rgb(255, 238, 0)"', 'data-color="#ffee00"');
     expect(reopenedClipboard).toEqual(clipboard);
-    fs.writeFileSync(testInfo.outputPath(`soft-selection-${name}.json`), JSON.stringify({ before, typed, reopened: await read(), clipboard }));
-  }
-  await page.screenshot({ path: testInfo.outputPath('soft-selection-editor.png') });
-});
-
-test('soft breaks preserve combined styles, list structure, history and saved clipboard', async ({ page, context }, testInfo) => {
-  test.setTimeout(120000);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openImageEditor(page, testInfo.outputPath('parity_soft_break.mp3'));
-  const editor = page.locator('.tiptap-editor');
-  const styled = '<span style="font-family:Georgia;font-size:18pt;color:#123abc"><mark data-color="#ffee00" style="background-color:#ffee00"><strong><em><u><s>Prima</s></u></em></strong></mark></span>';
-  const html = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'));
-  const read = () => editor.evaluate(root => {
-    const instance = (root as HTMLElement & { editor: Editor }).editor;
-    return { document: instance.getJSON(), html: instance.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'), position: instance.state.selection.from, offset: instance.state.selection.$from.parentOffset,
-      geometry: Array.from(root.querySelectorAll('p')).map(node => ({ top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })) };
   });
-  for (const kind of ['paragraph', 'root', 'nested']) for (const offset of [0, 2, 5]) for (const count of [1, 2]) {
-    const name = `${kind}${offset}x${count}`;
+}
+
+// Each list kind × offset × count is its own test; every case reopens its saved file.
+for (const kind of PARITY_LIST_KINDS) for (const offset of [0, 2, 5]) for (const count of [1, 2]) {
+  test(`soft breaks preserve combined styles, list structure, history and saved clipboard (${kind}, offset ${offset}, ${count}×)`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openImageEditor(page, testInfo.outputPath('parity_soft_break.mp3'));
+    const editor = page.locator('.tiptap-editor');
+    const styled = parityStyled('Prima');
+    const html = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'));
+    const read = () => editor.evaluate(root => {
+      const instance = (root as HTMLElement & { editor: Editor }).editor;
+      return { document: instance.getJSON(), html: instance.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'), position: instance.state.selection.from, offset: instance.state.selection.$from.parentOffset,
+        geometry: Array.from(root.querySelectorAll('p')).map(node => ({ top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })) };
+    });
     const branch = `<ol${kind === 'nested' ? ' type="a"' : ''}><li><p>${styled}</p></li><li><p>Seconda</p></li></ol>`;
     const source = (kind === 'paragraph' ? `<p>${styled}</p><p>Seconda</p>` : kind === 'nested' ? `<ol><li><p>Madre</p>${branch}</li><li><p>Ultima</p></li></ol>` : branch) + '<p></p>';
     await page.evaluate(async value => { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([value], { type: 'text/html' }) })]); }, source);
@@ -174,46 +174,36 @@ test('soft breaks preserve combined styles, list structure, history and saved cl
     const native = JSON.parse(JSON.parse(clipboard['application/x-vnd.google-docs-document-slice-clip+wrapped']).data).resolved;
     expect(native.dsl_spacers).toContain('Prima'.slice(0, offset) + '\u000b'.repeat(count) + 'X' + 'Prima'.slice(offset) + '\n');
     expect(clipboard['text/html']).toContain('<br');
-    // Every case must re-parse to the same document; the saved-file reopen path is
-    // shared by all of them, so it runs once per list kind.
+    // The saved file must re-parse to the same document and clipboard.
     await commitEdit(page);
-    if (offset === 5 && count === 2) {
-      await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
-      await page.locator('.queue-card.is-completed', { hasText: 'parity_soft_break' }).getByRole('heading').click();
-      await expect(editor).toBeVisible();
-    } else {
-      await editor.evaluate(root => { const instance = (root as HTMLElement & { editor: Editor }).editor; instance.chain().setMeta('addToHistory', false).setContent(instance.getHTML()).run(); });
-    }
+    await reopenFromStorage(page, 'parity_soft_break');
     await expect.poll(html).toBe(typed.html);
     await editor.focus(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
     const reopenedClipboard = await readClipboardFormats(page);
     reopenedClipboard['text/html'] = reopenedClipboard['text/html'].replaceAll('data-color="rgb(255, 238, 0)"', 'data-color="#ffee00"');
     expect(reopenedClipboard).toEqual(clipboard);
-    fs.writeFileSync(testInfo.outputPath(`soft-break-${name}.json`), JSON.stringify({ before, typed, reopened: await read(), clipboard }));
-  }
-  await page.screenshot({ path: testInfo.outputPath('soft-break-editor.png') });
-});
+  });
+}
 
-test('combined empty-line styles survive keyboard return, second Enter, autosave and reopen', async ({ page, context }, testInfo) => {
-  test.setTimeout(90000);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openImageEditor(page, testInfo.outputPath('parity_empty_styles.mp3'));
-  const editor = page.locator('.tiptap-editor');
-  // CSS parsing canonicalizes the equivalent highlight hex value on reopen.
-  const html = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'));
-  const selectNeighbour = async (index: number, direction: 'ArrowUp' | 'ArrowDown') => editor.evaluate((root, { index, direction }) => {
-    const instance = (root as HTMLElement & { editor: Editor }).editor;
-    let paragraph = 0;
-    instance.state.doc.descendants((node, pos) => {
-      if (node.type.name === 'paragraph' && paragraph++ === index + (direction === 'ArrowUp' ? 1 : -1)) {
-        instance.commands.setTextSelection(pos + 1 + (direction === 'ArrowDown' ? node.content.size : 0));
-      }
-    });
-  }, { index, direction });
-  const styled = '<span style="font-family:Georgia;font-size:18pt;color:#123abc"><mark data-color="#ffee00" style="background-color:#ffee00"><strong><em><u><s>Prima</s></u></em></strong></mark></span>';
-  for (const nested of [false, true]) for (const offset of [0, 5]) {
-    const name = `${nested ? 'nested' : 'root'}${offset}`;
-    const branch = `<ol${nested ? ' type="a"' : ''}><li><p>${styled}</p><ol type="${nested ? 'i' : 'a'}"><li><p>Figlia</p></li><li><p>Sorella</p></li></ol></li><li><p>Seconda</p></li></ol>`;
+// Each list depth × caret offset is its own test; every case waits for the normal autosave and reopens.
+for (const nested of [false, true]) for (const offset of [0, 5]) {
+  test(`combined empty-line styles survive keyboard return, second Enter, autosave and reopen (${nested ? 'nested' : 'root'}, offset ${offset})`, async ({ page, context }, testInfo) => {
+    test.setTimeout(60000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openImageEditor(page, testInfo.outputPath('parity_empty_styles.mp3'));
+    const editor = page.locator('.tiptap-editor');
+    // CSS parsing canonicalizes the equivalent highlight hex value on reopen.
+    const html = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getHTML().replaceAll('data-color="#ffee00"', 'data-color="rgb(255, 238, 0)"'));
+    const selectNeighbour = async (index: number, direction: 'ArrowUp' | 'ArrowDown') => editor.evaluate((root, { index, direction }) => {
+      const instance = (root as HTMLElement & { editor: Editor }).editor;
+      let paragraph = 0;
+      instance.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'paragraph' && paragraph++ === index + (direction === 'ArrowUp' ? 1 : -1)) {
+          instance.commands.setTextSelection(pos + 1 + (direction === 'ArrowDown' ? node.content.size : 0));
+        }
+      });
+    }, { index, direction });
+    const branch = `<ol${nested ? ' type="a"' : ''}><li><p>${parityStyled('Prima')}</p><ol type="${nested ? 'i' : 'a'}"><li><p>Figlia</p></li><li><p>Sorella</p></li></ol></li><li><p>Seconda</p></li></ol>`;
     const source = (nested ? `<ol><li><p>Madre</p>${branch}</li><li><p>Ultima</p></li></ol>` : branch) + '<p></p>';
     await page.evaluate(async value => { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([value], { type: 'text/html' }) })]); }, source);
     await editor.focus(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+v');
@@ -225,26 +215,16 @@ test('combined empty-line styles survive keyboard return, second Enter, autosave
     await page.keyboard.press('Enter');
     await expect(editor.locator('p')).toHaveCount(nested ? 8 : 6);
     if (!offset) { await page.keyboard.press('ArrowUp'); await page.keyboard.press('Home'); }
-    fs.writeFileSync(testInfo.outputPath(`empty-styles-${name}-before-exit.json`), JSON.stringify(await editor.evaluate(root => {
-      const instance = (root as HTMLElement & { editor: Editor }).editor;
-      return { document: instance.getJSON(), position: instance.state.selection.from };
-    })));
     expect(await editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.state.selection.$from.parent.textContent)).toBe('');
     await page.keyboard.press('Enter');
     const blankIndex = (nested ? 1 : 0) + (offset ? 1 : 0);
     const geometry = () => editor.locator('p').evaluateAll(nodes => nodes.map(node => ({ top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })));
     const emptyGeometry = await geometry();
     const emptyHtml = await html();
-    await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
-    fs.writeFileSync(testInfo.outputPath(`empty-styles-${name}-clipboard.json`), JSON.stringify(await readClipboardFormats(page)));
     await expectAutosaved(page);
-    await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
-    await expect(editor).not.toBeVisible();
-    await page.locator('.queue-card.is-completed', { hasText: 'parity_empty_styles' }).getByRole('heading').click();
-    await expect(editor).toBeVisible();
+    await reopenFromStorage(page, 'parity_empty_styles');
     await expect.poll(html).toBe(emptyHtml);
     let typedHtml = '';
-    const navigation = [];
     for (const direction of (blankIndex ? ['ArrowUp', 'ArrowDown'] : ['ArrowUp']) as ('ArrowUp' | 'ArrowDown')[]) {
       // Focus first: focusing afterwards can make ProseMirror adopt the DOM caret.
       // ProseMirror's focus handler re-syncs the DOM caret 20 ms later, which
@@ -270,29 +250,23 @@ test('combined empty-line styles survive keyboard return, second Enter, autosave
       typedHtml = await html();
       await page.keyboard.press('Control+z'); expect(await html()).toBe(emptyHtml);
       await page.keyboard.press('Control+Shift+z'); expect(await html()).toBe(typedHtml);
-      navigation.push({ direction, caret, css, geometry: await geometry() });
       await page.keyboard.press('Control+z'); expect(await html()).toBe(emptyHtml);
     }
-    fs.writeFileSync(testInfo.outputPath(`empty-keyboard-${name}-navigation.json`), JSON.stringify(navigation));
     await page.keyboard.press('Control+Shift+z'); expect(await html()).toBe(typedHtml);
-    await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
-    fs.writeFileSync(testInfo.outputPath(`empty-styles-${name}-typed-clipboard.json`), JSON.stringify(await readClipboardFormats(page)));
     await expectAutosaved(page);
-    await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
-    await page.locator('.queue-card.is-completed', { hasText: 'parity_empty_styles' }).getByRole('heading').click();
-    await expect(editor).toBeVisible(); await expect.poll(html).toBe(typedHtml);
-    await page.screenshot({ path: testInfo.outputPath(`empty-styles-${name}-editor.png`) });
-  }
-});
+    await reopenFromStorage(page, 'parity_empty_styles');
+    await expect.poll(html).toBe(typedHtml);
+  });
+}
 
-test('list second Enter on an empty parent exits one level and retains descendant geometry', async ({ page, context }, testInfo) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openImageEditor(page, testInfo.outputPath('parity_empty_enter.mp3'));
-  const editor = page.locator('.tiptap-editor');
-  const getDocument = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getJSON());
-  const geometry = () => editor.locator('p').evaluateAll(nodes => nodes.map(node => ({ text: node.textContent, left: node.getBoundingClientRect().left, top: node.getBoundingClientRect().top })));
-  for (const nested of [false, true]) for (const offset of [0, 5]) {
-    const name = `${nested ? 'nested' : 'root'}${offset}`;
+// Each list depth × caret offset is its own test; every case waits for the normal autosave and reopens.
+for (const nested of [false, true]) for (const offset of [0, 5]) {
+  test(`list second Enter on an empty parent exits one level and retains descendant geometry (${nested ? 'nested' : 'root'}, offset ${offset})`, async ({ page, context }, testInfo) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openImageEditor(page, testInfo.outputPath('parity_empty_enter.mp3'));
+    const editor = page.locator('.tiptap-editor');
+    const getDocument = () => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getJSON());
+    const geometry = () => editor.locator('p').evaluateAll(nodes => nodes.map(node => ({ text: node.textContent, left: node.getBoundingClientRect().left, top: node.getBoundingClientRect().top })));
     const branch = `<ol${nested ? ' type="a"' : ''}><li><p><strong>Prima</strong></p><ol type="${nested ? 'i' : 'a'}"><li><p>Figlia</p></li><li><p>Sorella</p></li></ol></li><li><p>Seconda</p></li></ol>`;
     const html = (nested ? `<ol><li><p>Madre</p>${branch}</li><li><p>Ultima</p></li></ol>` : branch) + '<p></p>';
     await page.evaluate(async value => { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([value], { type: 'text/html' }) })]); }, html);
@@ -319,19 +293,13 @@ test('list second Enter on an empty parent exits one level and retains descendan
     await page.keyboard.press('Control+z'); expect(await getDocument()).toEqual(exited);
     await page.keyboard.press('Control+z'); expect(await getDocument()).toEqual(split);
     await page.keyboard.press('Control+Shift+z'); expect(await getDocument()).toEqual(exited);
-    await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
-    fs.writeFileSync(testInfo.outputPath(`empty-enter-${name}-clipboard.json`), JSON.stringify(await readClipboardFormats(page)));
     const saved = await editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.getHTML());
     await editor.evaluate((root, content) => { (root as HTMLElement & { editor: Editor }).editor.commands.setContent(content); }, saved);
     expect(await getDocument()).toEqual(exited); expect(await geometry()).toEqual(after);
     await expectAutosaved(page);
-    await page.getByRole('button', { name: 'Torna indietro', exact: true }).click();
-    await expect(editor).not.toBeVisible();
-    await page.locator('.queue-card.is-completed', { hasText: 'parity_empty_enter' }).getByRole('heading').click();
-    await expect(editor).toBeVisible();
+    await reopenFromStorage(page, 'parity_empty_enter');
     await expect.poll(() => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.isInitialized)).toBe(true);
     await expect.poll(getDocument).toEqual(exited); expect(await geometry()).toEqual(after);
-    await page.screenshot({ path: testInfo.outputPath(`empty-enter-${name}-editor.png`) });
     await editor.evaluate((root, index) => {
       const instance = (root as HTMLElement & { editor: Editor }).editor;
       let paragraph = 0;
@@ -339,10 +307,8 @@ test('list second Enter on an empty parent exits one level and retains descendan
     }, blankIndex);
     await editor.focus(); await page.keyboard.type('X');
     await expect(editor.locator('p').nth(blankIndex).locator('strong')).toHaveText('X');
-    await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
-    fs.writeFileSync(testInfo.outputPath(`empty-enter-${name}-typed-clipboard.json`), JSON.stringify(await readClipboardFormats(page)));
-  }
-});
+  });
+}
 
 test('list Enter on a parent keeps its child list with the second item and separates undo', async ({ page, context }, testInfo) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -1136,31 +1102,34 @@ test('representative mixed document preserves edits, merged table widths, image 
   await page.screenshot({ path: testInfo.outputPath('representative-app.png') });
 });
 
-test('mixed wrap images and captions preserve surrounding content through history, save and native clipboard', async ({ page, context }, testInfo) => {
-  test.setTimeout(180000);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openImageEditor(page, testInfo.outputPath('parity_mixed_wrap.mp3'));
-  const editor = page.locator('.tiptap-editor');
-  const imageSource = `data:image/jpeg;base64,${fs.readFileSync(new URL('../fixtures/image-layout.jpg', import.meta.url)).toString('base64')}`;
-  const fixture = fs.readFileSync(new URL('../fixtures/editor-parity-mixed.html', import.meta.url), 'utf8');
-  const nativeMime = 'application/x-vnd.google-docs-document-slice-clip+wrapped';
-  const read = () => editor.evaluate(root => {
-    const instance = (root as HTMLElement & { editor: Editor }).editor;
-    const images: Record<string, unknown>[] = [];
-    instance.state.doc.descendants(node => { if (node.type.name === 'floatingImage') images.push(node.attrs); });
-    return { html: instance.getHTML().replaceAll('noopener noreferrer nofollow', 'noopener noreferrer').replaceAll('rgb(255, 238, 0)', '#ffee00'),
-      images,
-      cells: Array.from(root.querySelectorAll('th,td')).map(cell => ({ text: cell.textContent, colspan: cell.getAttribute('colspan'), colwidth: cell.getAttribute('colwidth') })),
-    };
-  });
-  for (const variant of [
-    { name: 'wrap-right', position: 100, offsetY: 18, caption: '', native: true },
-    { name: 'caption-left', position: 0, offsetY: 18, caption: 'Figura 1: campione sintetico', native: true },
-    { name: 'caption-left-negative', position: 0, offsetY: -20, caption: 'Figura 1: campione sintetico', native: true },
-    { name: 'caption-left-zero', position: 0, offsetY: 0, caption: 'Figura 1: campione sintetico', native: true },
-    // Docs resets floating-table X on paste: the right caption becomes a right-aligned block figure.
-    { name: 'caption-right-block', position: 100, offsetY: 18, caption: 'Figura 1: campione sintetico', native: true },
-  ]) {
+const MIXED_WRAP_VARIANTS = [
+  { name: 'wrap-right', position: 100, offsetY: 18, caption: '', native: true },
+  { name: 'caption-left', position: 0, offsetY: 18, caption: 'Figura 1: campione sintetico', native: true },
+  { name: 'caption-left-negative', position: 0, offsetY: -20, caption: 'Figura 1: campione sintetico', native: true },
+  { name: 'caption-left-zero', position: 0, offsetY: 0, caption: 'Figura 1: campione sintetico', native: true },
+  // Docs resets floating-table X on paste: the right caption becomes a right-aligned block figure.
+  { name: 'caption-right-block', position: 100, offsetY: 18, caption: 'Figura 1: campione sintetico', native: true },
+];
+
+// Each variant is its own test; every one waits for the normal autosave and reopens its saved file.
+for (const variant of MIXED_WRAP_VARIANTS) {
+  test(`mixed wrap images and captions preserve surrounding content through history, save and native clipboard (${variant.name})`, async ({ page, context }, testInfo) => {
+    test.setTimeout(90000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openImageEditor(page, testInfo.outputPath('parity_mixed_wrap.mp3'));
+    const editor = page.locator('.tiptap-editor');
+    const imageSource = `data:image/jpeg;base64,${fs.readFileSync(new URL('../fixtures/image-layout.jpg', import.meta.url)).toString('base64')}`;
+    const fixture = fs.readFileSync(new URL('../fixtures/editor-parity-mixed.html', import.meta.url), 'utf8');
+    const nativeMime = 'application/x-vnd.google-docs-document-slice-clip+wrapped';
+    const read = () => editor.evaluate(root => {
+      const instance = (root as HTMLElement & { editor: Editor }).editor;
+      const images: Record<string, unknown>[] = [];
+      instance.state.doc.descendants(node => { if (node.type.name === 'floatingImage') images.push(node.attrs); });
+      return { html: instance.getHTML().replaceAll('noopener noreferrer nofollow', 'noopener noreferrer').replaceAll('rgb(255, 238, 0)', '#ffee00'),
+        images,
+        cells: Array.from(root.querySelectorAll('th,td')).map(cell => ({ text: cell.textContent, colspan: cell.getAttribute('colspan'), colwidth: cell.getAttribute('colwidth') })),
+      };
+    });
     const source = fixture.replace(/<p>Figura del campione:.*?<\/p>/, `<div data-editor-image="true" data-layout="wrap" data-align="${variant.position ? 'right' : 'left'}" data-position="${variant.position}" data-offset-y="${variant.offsetY}" data-width="35" data-caption="${variant.caption}"><img src="__IMAGE_SOURCE__" alt="Campione sintetico"></div><p>Figura del campione: il testo continua accanto alla figura. Le misure restano confrontabili e la didascalia descrive il campione.</p>`).replace('__IMAGE_SOURCE__', imageSource);
     await page.evaluate(async value => { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([value], { type: 'text/html' }) })]); }, source);
     await editor.focus(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+v');
@@ -1210,13 +1179,9 @@ test('mixed wrap images and captions preserve surrounding content through histor
     await expect(page.getByRole('button', { name: 'Copia documento' })).toHaveAttribute('title', 'Copiato!');
     const button = await readClipboardFormats(page);
     expect(Boolean(button[nativeMime])).toBe(variant.native);
-    fs.writeFileSync(testInfo.outputPath(`${variant.name}-copy-comparison.json`), JSON.stringify({ keyboard: reopenedClipboard, button }));
     expect(comparable(button)).toEqual(comparable(reopenedClipboard));
-    fs.writeFileSync(testInfo.outputPath(`${variant.name}-clipboard.json`), JSON.stringify(reopenedClipboard));
-    fs.writeFileSync(testInfo.outputPath(`${variant.name}-app-readback.json`), JSON.stringify({ original, edited, reopened }));
-    await page.screenshot({ path: testInfo.outputPath(`${variant.name}-app.png`) });
-  }
-});
+  });
+}
 
 test('copy and cut keep the same formats for a mixed document and undo restores it', async ({ page, context }, testInfo) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);

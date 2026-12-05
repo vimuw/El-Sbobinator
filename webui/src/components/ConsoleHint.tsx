@@ -16,10 +16,10 @@ export function ConsoleHint({ visible, onOpen, onDismiss }: { visible: boolean; 
             <button type="button" className="console-hint-open" onClick={onOpen}>
               Apri console
             </button>
-            <button type="button" className="console-hint-close" aria-label="Chiudi e non mostrare più" title="Non mostrare più" onClick={onDismiss}>
-              <X size={14} aria-hidden="true" />
-            </button>
           </div>
+          <button type="button" className="console-hint-close touch-hit" aria-label="Chiudi e non mostrare più" title="Non mostrare più" onClick={onDismiss}>
+            <X size={14} aria-hidden="true" />
+          </button>
         </motion.div>
       )}
     </AnimatePresence>

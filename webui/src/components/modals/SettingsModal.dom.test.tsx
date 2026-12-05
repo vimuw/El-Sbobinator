@@ -880,4 +880,21 @@ describe('SettingsModal on the web host', () => {
     expect(restore).toHaveBeenCalledWith('web-session://cestino');
     expect(getInfo.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('keeps the lucide classes on Settings nav tabs and close button for unified hover animations', () => {
+    setPywebview({ get_drive_status: vi.fn().mockResolvedValue({ ok: true, connected: false }) });
+    render(<SettingsModal {...makeProps()} />);
+
+    const tabs = [
+      ['Generale', 'lucide-sliders-horizontal'],
+      ['Google Drive', 'lucide-cloud'],
+      ['Archiviazione', 'lucide-hard-drive'],
+      ['Assistenza', 'lucide-life-buoy'],
+    ] as const;
+    for (const [label, iconClass] of tabs) {
+      const btn = screen.getByRole('button', { name: label });
+      expect(btn.querySelector(`svg.${iconClass}`), label).not.toBeNull();
+    }
+    expect(screen.getByRole('button', { name: 'Chiudi finestra' }).querySelector('svg.lucide-x')).not.toBeNull();
+  });
 });

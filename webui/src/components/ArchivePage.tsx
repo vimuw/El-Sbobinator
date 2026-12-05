@@ -8,6 +8,7 @@ import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { loadAllEditorSessions } from '../editorSessions';
 import { formatRelativeTime, formatSize, normalizeSessionPath, shortModelName } from '../utils';
 import { FolderIndicatorChip } from './FolderChip';
+import { MascotSvg } from './MascotSvg';
 import { MiddleTruncate } from './MiddleTruncate';
 import { ArchivePageTitle, ArchiveSectionHeading } from './archive/ArchiveLayout';
 
@@ -429,7 +430,7 @@ export function ArchivePage({
               className="archive-action-button is-accent recent-session-action"
             >
               <span className="recent-session-action-label">Riprendi</span>
-              <ArrowRight className="w-3.5 h-3.5 recent-session-arrow" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -493,7 +494,7 @@ export function ArchivePage({
               title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
               aria-label="Testo completo"
             >
-              <FileSearch className="w-4 h-4 transition duration-200 opacity-80 group-hover/ft:opacity-100 group-hover/ft:scale-110" />
+              <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
             </button>
             <SortMenu
               sort={fullTextMode ? ftSort : sort}
@@ -516,7 +517,7 @@ export function ArchivePage({
                   title="Aggiorna archivio"
                   aria-label="Aggiorna archivio"
                 >
-                  <RefreshCw className={`w-4 h-4 transition duration-500 ease-out ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100 group-hover/refresh:rotate-180 group-hover/refresh:scale-105'}`} />
+                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100'}`} />
                 </button>
               )}
             </div>
@@ -565,8 +566,15 @@ export function ArchivePage({
 
         <div className="flex flex-col gap-3">
           {!fullTextMode && sessionPageData.length === 0 && sessions.length === 0 && (
-            <div className="py-12 text-center" style={{ color: 'var(--text-muted)' }}>
-              <FileText className="w-8 h-8 mx-auto mb-3 opacity-30" />
+            <div className="py-12 flex flex-col items-center gap-3 text-center" style={{ color: 'var(--text-muted)' }}>
+              <span
+                className="inline-flex items-center justify-center w-20 h-20 p-2 rounded-full"
+                style={{ background: 'var(--accent-subtle)' }}
+                data-testid="archive-empty-mascot"
+                aria-hidden="true"
+              >
+                <MascotSvg mood="sidebar-home" ariaHidden />
+              </span>
               <p className="text-sm">Nessuna sbobina nell&apos;archivio.</p>
             </div>
           )}

@@ -17,8 +17,9 @@ on:
 
 permissions:
   contents: read
-  # To read the CI runs of the commit.
+  # To read the CI runs and merged PR metadata of the commit.
   actions: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}
@@ -50,7 +51,7 @@ jobs:
 
       - name: Install the locked frontend dependencies
         working-directory: webui
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
       - name: Build the static site as a preview
         working-directory: webui

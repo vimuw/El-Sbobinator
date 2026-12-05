@@ -49,6 +49,8 @@ export const AlignDropdownButton = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button align-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Allineamento testo"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <CurrentIcon className="h-4 w-4" />
         <ChevronDown size={9} style={{ opacity: 0.6, marginLeft: 2 }} />

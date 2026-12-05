@@ -7,7 +7,7 @@ import { ConsoleHint } from './ConsoleHint';
 import { ConsoleToggle } from './ConsoleToggle';
 import { useConsoleHint } from '../hooks/useConsoleHint';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
-import { type AppStatus, type FileItem, type ProcessingWarning, type RunOutcome, getDoneFiles, getPendingFiles } from '../appState';
+import { type AppStatus, type FileItem, type ProcessingWarning, type RunOutcome, type WorkCounts, getDoneFiles, getPendingFiles } from '../appState';
 import { RunOutcomeBanner, type RunOutcomeActions } from './RunOutcomeBanner';
 import { GEMINI_KEY_PATTERN, normalizeSessionPath } from '../utils';
 import { STORAGE_KEYS } from '../storageKeys';
@@ -31,8 +31,8 @@ export interface QueueProgressProps {
   currentPhase: string;
   currentModel: string;
   activeProgress: number;
-  workDone: { chunks: number; macro: number };
-  workTotals: { chunks: number; macro: number };
+  workDone: WorkCounts;
+  workTotals: WorkCounts;
   processingWarnings: ProcessingWarning[];
   batchCompleted: number;
   batchTotal: number;
@@ -220,14 +220,13 @@ export function QueuePage({
     [files, completionFlash, doneFiles],
   );
   const outcomeActions = useMemo<RunOutcomeActions>(() => ({
-    onResume: handleQueueRetry,
     onRemove: requestRemoveFile,
     onOpenSettings: handleOpenSettings,
     onOpenStorage: handleOpenStorageSettings ?? handleOpenSettings,
     onOpenSbobina: (htmlPath, title, sessionDir) => openPreview(htmlPath, title, undefined, undefined, sessionDir),
     onReviseSections: (sessionDir, fileId) => { void settleRevisionRetry(handleRetryFailedRevisionBlocks(sessionDir, fileId)); },
     onDismiss: () => handleDismissRunOutcome?.(),
-  }), [handleQueueRetry, requestRemoveFile, handleOpenSettings, handleOpenStorageSettings, openPreview, handleRetryFailedRevisionBlocks, handleDismissRunOutcome]);
+  }), [requestRemoveFile, handleOpenSettings, handleOpenStorageSettings, openPreview, handleRetryFailedRevisionBlocks, handleDismissRunOutcome]);
   const showRunOutcome = Boolean(runOutcome) && !showProcessingBanner;
   const hasWork = pendingFiles.length > 0 || doneFiles.length > 0 || showProcessingBanner;
   const isConsoleDisabled = !hasApiKey || !isApiKeyValid || !hasWork;
@@ -408,7 +407,7 @@ export function QueuePage({
                     <AnimatePresence initial={false}>
                       {showRunOutcome && runOutcome && (
                         <motion.div key={`${runOutcome.kind}:${runOutcome.fileId}`} {...fade}>
-                          <RunOutcomeBanner outcome={runOutcome} actions={outcomeActions} canResume={hasApiKey && isApiKeyValid && isOnline} />
+                          <RunOutcomeBanner outcome={runOutcome} actions={outcomeActions} canRevise={hasApiKey && isApiKeyValid && isOnline} />
                         </motion.div>
                       )}
                     </AnimatePresence>

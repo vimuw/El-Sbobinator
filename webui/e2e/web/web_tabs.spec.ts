@@ -37,7 +37,7 @@ test('"Usa qui" stops a tab in the middle of a run instead of leaving it working
   await first.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i }).click();
   await (await chooserPromise).setFiles({ name: 'Lezione.mp3', mimeType: 'audio/mpeg', buffer: Buffer.alloc(2048) });
   await first.getByRole('button', { name: /Avvia sbobinatura/i }).click();
-  await expect(first.getByText('Trascrizione e sbobinatura')).toBeVisible();
+  await expect(first.getByText('Trascrizione dei blocchi audio')).toBeVisible();
 
   // A leave prompt answered "stay" would keep the tab working: none may appear.
   const prompts: string[] = [];

@@ -561,22 +561,45 @@ button {
   background: var(--error-subtle);
 }
 
+.queue-text-button.is-accent {
+  color: var(--accent-text);
+}
+
+.queue-text-button.is-accent:hover {
+  color: var(--accent-text);
+  background: var(--accent-subtle);
+}
+
+/* Mirrors .dashboard-section-header's divider when the auto-continue switch sits below the list. */
+.queue-footer-divider {
+  margin-top: 0.5rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .queue-switch {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.25rem 0.35rem 0.25rem 0.15rem;
+  padding: 0.25rem 0.15rem 0.25rem 0.35rem;
   border-radius: var(--radius-md);
   font-size: var(--text-label);
   font-weight: 500;
   color: var(--text-secondary);
 }
 
+.queue-switch.is-footer {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 0.25rem;
+}
+
 .queue-switch-track {
   position: relative;
   display: inline-flex;
-  width: 28px;
-  height: 16px;
+  width: 32px;
+  height: 18px;
   border-radius: var(--radius-pill);
   background: var(--border-default);
   transition: background var(--duration-state) var(--ease-out);
@@ -586,8 +609,8 @@ button {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--radius-pill);
   background: #ffffff;
   box-shadow: var(--shadow-xs);
@@ -603,7 +626,7 @@ button {
 }
 
 .queue-switch[aria-checked="true"] .queue-switch-thumb {
-  transform: translateX(12px);
+  transform: translateX(14px);
 }
 
 .audio-keep-switch[aria-checked="true"] .queue-switch-track {
@@ -611,7 +634,7 @@ button {
 }
 
 .audio-keep-switch[aria-checked="true"] .queue-switch-thumb {
-  transform: translateX(12px);
+  transform: translateX(14px);
 }
 
 .icon-button {
@@ -863,10 +886,6 @@ button {
   border-color: var(--border-strong);
   color: var(--text-primary);
   transform: none;
-}
-
-.app-button-secondary.is-settings-action:hover:not(:disabled) .settings-refresh-icon {
-  transform: rotate(180deg);
 }
 
 .app-button-secondary.is-settings-action.is-icon {
@@ -1228,8 +1247,10 @@ button {
   gap: 8px;
 }
 
-/* A link inside a settings sentence that opens another settings page. */
-.settings-inline-link {
+/* A link inside a sentence: a settings text that opens another settings page, or the run outcome
+   banner's action, which has no buttons of its own. */
+.settings-inline-link,
+.run-outcome-link {
   display: inline;
   padding: 0;
   border: 0;
@@ -1243,11 +1264,13 @@ button {
   cursor: pointer;
 }
 
-.settings-inline-link:hover {
+.settings-inline-link:hover,
+.run-outcome-link:hover {
   text-decoration-color: currentColor;
 }
 
-.settings-inline-link:focus-visible {
+.settings-inline-link:focus-visible,
+.run-outcome-link:focus-visible {
   border-radius: var(--radius-sm);
 }
 
@@ -1304,10 +1327,6 @@ button {
   box-shadow: none;
 }
 
-.modal-icon-button svg {
-  transition: transform var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out);
-}
-
 .icon-button.modal-icon-button {
   background: transparent;
   border: 1px solid transparent;
@@ -1316,10 +1335,6 @@ button {
 
 .modal-icon-button:hover {
   transform: translateY(-0.5px);
-}
-
-.modal-icon-button:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .modal-icon-button:active {
@@ -1669,35 +1684,6 @@ button {
   color: var(--accent-text);
 }
 
-/* Phone fold tab: a slim chevron at the bar's edge, on the side the pill goes to. */
-.player-fold-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 32px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
-}
-
-.player-fold-tab.is-right {
-  margin-left: -4px;
-}
-
-.player-fold-tab.is-left {
-  margin-right: -4px;
-}
-
-.player-fold-tab:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-}
-
 .kebab-item.player-menu-item {
   min-height: 40px;
   gap: 12px;
@@ -1745,44 +1731,70 @@ button {
   from { opacity: 0; transform: translateY(4px) scale(0.98); }
 }
 
-/* Folded player: a round button in a bottom corner, its ring filling as the lecture plays. */
-.player-pill {
-  position: relative;
+/* Centered compact pill that expands smoothly into the full bar (hover on desktop, tap on touch). */
+.player-hover-pill {
+  position: absolute;
+  inset: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
   border: none;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  touch-action: none;
+  overflow: hidden;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--duration-state) var(--ease-out) var(--duration-instant),
+    transform var(--duration-base) var(--ease-out) var(--duration-instant),
+    color var(--duration-state) var(--ease-out);
 }
 
-.player-pill.is-playing {
+/* The dock clips overflow while morphing, so the pill's keyboard ring sits inside its rounded edge. */
+.player-hover-pill:focus-visible {
+  outline-offset: var(--focus-ring-inset);
+}
+
+.player-hover-pill.is-playing {
   color: var(--accent-text);
 }
 
-.player-pill-ring {
+.player-hover-pill-progress {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  left: 16px;
+  right: 16px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.player-hover-pill-progress::after {
+  content: '';
+  display: block;
+  width: var(--progress, 0%);
   height: 100%;
-  transform: rotate(-90deg);
-  fill: none;
-  stroke-width: 3;
+  border-radius: inherit;
+  background: var(--accent-text);
+  opacity: 0.72;
+  transition: width var(--duration-base) linear;
 }
 
-.player-pill-track {
-  stroke: var(--border-subtle);
+.player-pin-control svg {
+  transform: rotate(35deg);
+  transition: transform var(--duration-state) var(--ease-out);
 }
 
-.player-pill-progress {
-  stroke: var(--accent-text);
-  stroke-linecap: round;
-  transition: stroke-dashoffset var(--duration-base) linear;
+.player-pin-control.is-active svg {
+  transform: rotate(0deg);
+  fill: currentColor;
 }
 
 /* ═══ DROPZONE ═══ */
@@ -1922,8 +1934,8 @@ button {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 112px;
-  height: 112px;
+  width: 132px;
+  height: 132px;
   border-radius: var(--radius-pill);
   opacity: 0.55;
   filter: blur(28px);
@@ -1976,6 +1988,32 @@ button {
   height: 64px;
   border-radius: var(--radius-pill);
   transition: background var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out);
+}
+
+.processing-hero-mascot-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+}
+
+.processing-hero-mascot-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
+  overflow: visible;
+  transition: background var(--duration-base) var(--ease-out);
+}
+
+.processing-hero-mascot {
+  width: 96px;
+  height: 96px;
 }
 
 .processing-hero-title {
@@ -2041,6 +2079,21 @@ button {
 }
 
 .processing-notice-detail {
+  color: var(--text-secondary);
+}
+
+/* The slow-block notice explains and suggests, so it wraps instead of truncating. */
+.processing-notice[data-notice-kind='slow'] {
+  align-items: flex-start;
+}
+
+.processing-notice[data-notice-kind='slow'] > span:first-child {
+  margin-top: 0.15rem;
+}
+
+.processing-notice-body {
+  display: block;
+  margin-top: 0.2rem;
   color: var(--text-secondary);
 }
 
@@ -2133,35 +2186,6 @@ button {
 
 .run-outcome-warnings li + li {
   margin-top: 0.2rem;
-}
-
-/* Actions sit to the right of the text, stacked and of equal width when there are two. */
-.run-outcome-actions {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  align-items: stretch;
-  gap: 0.5rem;
-}
-
-/* A phone has no room beside the text: the actions move under it, aligned with the text. */
-@media (max-width: 639px) {
-  .run-outcome {
-    flex-wrap: wrap;
-  }
-
-  .run-outcome-actions {
-    flex-basis: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding-left: calc(1.25rem + 0.85rem);
-  }
-}
-
-.run-outcome .app-button-secondary.is-settings-action {
-  background: transparent;
-  border-color: var(--border-strong);
-  color: var(--text-primary);
 }
 
 .run-outcome-close {
@@ -2428,11 +2452,11 @@ button {
   margin-left: 0.3rem;
 }
 
-.editor-more-button svg {
+.editor-button svg.lucide-chevron-down {
   transition: transform var(--duration-state) var(--ease-out);
 }
 
-.editor-more-button[aria-expanded="true"] svg {
+.editor-button[aria-expanded="true"] svg.lucide-chevron-down {
   transform: rotate(180deg);
 }
 
@@ -2744,7 +2768,7 @@ button {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.find-bar-btn svg {
+.find-bar-btn svg:not(.lucide-x) {
   transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
 }
 
@@ -2753,8 +2777,10 @@ button {
   color: var(--text-primary);
 }
 
-.find-bar-btn:hover:not(:disabled) svg {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .find-bar-btn:hover:not(:disabled) svg:not(.lucide-x) {
+    transform: scale(1.08);
+  }
 }
 
 .find-bar-btn:active:not(:disabled) {
@@ -3053,17 +3079,9 @@ button {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.toc-left-close svg {
-  transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
-}
-
 .toc-left-close:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
-}
-
-.toc-left-close:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .toc-left-close:active {
@@ -4070,38 +4088,163 @@ input::-webkit-contacts-auto-fill-button {
   70% { transform: translateX(-0.5px); }
 }
 
-/* ── Icon micro-animations outside the sidebar ─────────── */
-/* Same rules as the sidebar's: a part of the icon moves on hover, only straight shifts or a
-   short turn, never on touch screens. Selectors follow lucide's classes; the DOM tests of the
-   editor, the player, the queue, the sort menu and the trash buttons check they are still there. */
-.editor-fullpage-back svg,
-.editor-fullpage-docx svg > *,
+/* ── Unified icon micro-animations across the app ─────────── */
+/* Same grammar as the sidebar's: each icon moves a semantic part (or takes a clean whole-step
+   turn / straight shift) on hover, never on touch screens, never when disabled. Centralizing
+   by lucide class guarantees the same icon animates identically in Settings, Archive, Queue,
+   Editor and menus; DOM tests check the lucide classes are still there. */
+svg.lucide-arrow-left,
+svg.lucide-arrow-right,
 .completed-open-button svg,
-.queue-text-button svg,
+svg.lucide-play,
+svg.lucide-plus,
+svg.lucide-x,
+svg.lucide-life-buoy,
+svg.lucide-mail,
+svg.lucide-bug,
+svg.lucide-cloud,
+svg.lucide-eye,
 .player-control svg.lucide-rotate-ccw,
 .player-control svg.lucide-rotate-cw,
-svg.lucide-trash-2 > * {
+svg.lucide-trash-2 > *,
+svg.lucide-download > *,
+svg.lucide-upload > *,
+svg.lucide-folder-up > *,
+svg.lucide-folder-plus > :not(:last-child),
+svg.lucide-folder-minus > :first-child,
+svg.lucide-log-out > *,
+svg.lucide-external-link > *,
+svg.lucide-copy > *,
+svg.lucide-settings > path,
+svg.lucide-sliders-horizontal > *,
+svg.lucide-hard-drive > *,
+svg.lucide-file-search > :nth-child(n + 3),
+svg.lucide-eye-off > :last-child {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+  transition:
+    transform var(--duration-slow) var(--ease-spring-soft),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Centered on the inner "+" of FolderPlus (12, 13) and the sync arrows of CloudSync (12, 16). */
+svg.lucide-folder-plus > :not(:last-child) {
+  transform-origin: 12px 13px;
+}
+
+svg.lucide-cloud-sync > :not(:nth-child(3)) {
+  transform-box: view-box;
+  transform-origin: 12px 16px;
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Full half-turns wind smoothly without a spring overshoot. */
+svg.lucide-rotate-ccw,
+svg.lucide-refresh-cw {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Parts that step past the 24x24 view box must not be clipped at its edge. */
+svg.lucide-trash-2,
+svg.lucide-upload,
+svg.lucide-log-out,
+svg.lucide-external-link,
+svg.lucide-copy,
+svg.lucide-cloud {
+  overflow: visible;
 }
 
 @media (hover: hover) {
-  /* Directions: back slides left, download drops into the tray, open goes where it points. */
-  .editor-fullpage-back:hover svg {
+  /* Directions: back slides left, forward slides right, open steps up-right. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-arrow-left {
     transform: translateX(-2px);
   }
 
-  .editor-fullpage-docx:hover:not(:disabled) .lucide-download > :not(:nth-child(2)) {
-    transform: translateY(2px);
+  :is(button, a, [role="menuitem"], .archive-session-card):hover:not(:disabled) svg.lucide-arrow-right {
+    transform: translateX(2px);
   }
 
-  .completed-open-button:hover svg {
+  .completed-open-button:hover:not(:disabled) svg {
     transform: translate(1.5px, -1.5px);
   }
 
-  .queue-text-button:hover .lucide-arrow-right {
+  /* External link: the arrow steps out top-right while the box stays anchored. */
+  :is(a, button, [role="menuitem"]):hover:not(:disabled) svg.lucide-external-link > :not(:last-child) {
+    transform: translate(1.5px, -1.5px);
+  }
+
+  /* Download drops its arrow into the tray; upload and folder-up lift theirs out. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-download > :not(:nth-child(2)) {
+    transform: translateY(2px);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-upload > :not(:nth-child(3)) {
+    transform: translateY(-2px);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-up > :not(:first-child) {
+    transform: translateY(-2px);
+  }
+
+  /* Folder actions: the inner "+" turns a quarter step, the minus nudges left. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-plus > :not(:last-child) {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-minus > :first-child {
+    transform: translateX(-1.5px);
+  }
+
+  /* Log out: the arrow steps out of the door frame. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-log-out > :not(:last-child) {
     transform: translateX(2px);
+  }
+
+  /* Copy: the two sheets part subtly. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-copy > rect {
+    transform: translate(1px, 1px);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-copy > path {
+    transform: translate(-1px, -1px);
+  }
+
+  /* Every delete: the bin lifts its lid (the rim and the handle), wherever it is. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-trash-2 > :nth-child(n + 4) {
+    transform: translateY(-2px);
+  }
+
+  /* Every close/dismiss X and every add/create Plus turns a crisp quarter step.
+     Stepper "+" buttons (.player-round-btn, .editor-button) stay still. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-x {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled):not(.player-round-btn, .editor-button) svg.lucide-plus {
+    transform: rotate(90deg);
+  }
+
+  /* Play steps forward on action buttons (the audio player uses icon-swap-in on state change). */
+  :is(button, [role="menuitem"]):hover:not(:disabled):not(.player-control, .player-hover-pill) svg.lucide-play {
+    transform: translateX(1.5px);
+  }
+
+  /* Retry / restore winds back half a turn; refresh / reconnect turns forward half a turn. */
+  :is(button, [role="menuitem"]):hover:not(:disabled):not(.player-control) svg.lucide-rotate-ccw:not(.animate-spin) {
+    transform: rotate(-180deg);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-refresh-cw:not(.animate-spin) {
+    transform: rotate(180deg);
   }
 
   /* The player's 10-second jumps turn the way they jump; the "10" inside stays still. */
@@ -4113,9 +4256,62 @@ svg.lucide-trash-2 > * {
     transform: rotate(25deg);
   }
 
-  /* Every delete: the bin lifts its lid (the rim and the handle), wherever it is. */
-  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-trash-2 > :nth-child(n + 4) {
-    transform: translateY(-2px);
+  /* Settings gear turns one tooth (6 lobes, 60deg) wherever it opens settings. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-settings > path {
+    transform: rotate(60deg);
+  }
+
+  /* Settings navigation & Drive / Support action icons: same crisp grammar as the sidebar. */
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(3),
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(4) {
+    transform: translateX(-2px);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(8) {
+    transform: translateX(2px);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-cloud {
+    animation: sidebar-drive-bob 680ms var(--ease-out);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-cloud-sync > :not(:nth-child(3)) {
+    transform: rotate(-180deg);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(1) {
+    animation: hard-drive-led 560ms var(--ease-out);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(4) {
+    animation: hard-drive-led 560ms var(--ease-out) 110ms;
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-life-buoy {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-bug {
+    animation: sidebar-warning-tilt 560ms var(--ease-out);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-mail {
+    transform: translateY(-1.5px);
+  }
+
+  /* Full-text search: the magnifying glass scans across the page. */
+  :is(button, .archive-session-card):hover:not(:disabled) svg.lucide-file-search > :nth-child(n + 3) {
+    transform: translate(1px, -1px);
+  }
+
+  /* Key visibility toggle: eye blinks, crossed eye replays its slash like CloudOff. */
+  button:hover:not(:disabled) svg.lucide-eye {
+    animation: eye-blink 280ms var(--ease-out);
+  }
+
+  button:hover:not(:disabled) svg.lucide-eye-off > :last-child {
+    stroke-dasharray: 29 29;
+    animation: sidebar-drive-slash 460ms var(--ease-out) backwards;
   }
 }
 
@@ -4127,16 +4323,15 @@ svg.lucide-trash-2 > * {
   transform: rotate(70deg);
 }
 
-/* The queue's start pill: Play steps forward, "Riprendi" winds back half a turn like the cards'
-   own Riprova (QueueFileCard, -rotate-180), on the shared slow beat without a spring. */
-.queue-start-button svg {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+@keyframes hard-drive-led {
+  0%, 100% { opacity: 1; }
+  35% { opacity: 0.25; }
+  65% { opacity: 1; }
 }
 
-.queue-start-button svg.lucide-rotate-ccw {
-  transition: transform var(--duration-slow) var(--ease-out);
+@keyframes eye-blink {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(0.18); }
 }
 
 /* The archive's sort button: the two arrows part, the up one up and the down one down, on hover
@@ -4164,14 +4359,6 @@ svg.lucide-trash-2 > * {
 }
 
 @media (hover: hover) {
-  .queue-start-button:hover:not(:disabled) .lucide-play {
-    transform: translateX(1.5px);
-  }
-
-  .queue-start-button:hover:not(:disabled) .lucide-rotate-ccw {
-    transform: rotate(-180deg);
-  }
-
   .sort-menu-button:hover svg {
     opacity: 1;
   }
@@ -4185,9 +4372,9 @@ svg.lucide-trash-2 > * {
   }
 }
 
-/* An icon that swaps on a state (play/pause, the player pill) pops in; the component adds the
-   class only after the state first changes (useChangedSinceMount). `backwards` only, so the
-   hover transforms above keep working once it has played. */
+/* An icon that swaps on a state (play/pause, the player pill, key visibility) pops in; the
+   component adds the class only after the state first changes (useChangedSinceMount). `backwards`
+   only, so the hover transforms above keep working once it has played. */
 .icon-swap-in {
   animation: icon-swap-in 240ms var(--ease-spring-soft) backwards;
 }
@@ -4196,8 +4383,9 @@ svg.lucide-trash-2 > * {
   from { transform: scale(0.5); opacity: 0; }
 }
 
-/* A tick that appears as a confirmation (copied, saved) draws itself from its short stroke.
-   The path is about 22.6 units long; a negative offset reveals it from its end, the left. */
+/* A tick that appears as a confirmation (copied, saved, relinked) draws itself from its short
+   stroke. The path is about 22.6 units long; a negative offset reveals it from its end, the left. */
+.icon-check-draw path,
 .editor-fullpage-copy.is-copied .lucide-check path,
 .editor-copied-toast .lucide-check path,
 .editor-autosave-badge .lucide-check path {
@@ -4427,12 +4615,14 @@ svg.lucide-trash-2 > * {
   transform: scale(0.98);
 }
 
-.kebab-item svg {
+.kebab-item svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
   transition: transform var(--duration-state) var(--ease-spring);
 }
 
-.kebab-item:hover svg {
-  transform: scale(1.1);
+@media (hover: hover) {
+  .kebab-item:hover:not(:disabled) svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
+    transform: scale(1.1);
+  }
 }
 
 .kebab-item.is-active {
@@ -4490,14 +4680,6 @@ svg.lucide-trash-2 > * {
 
 .folder-card-new:active {
   transform: scale(0.98);
-}
-
-.folder-card-new svg {
-  transition: transform var(--duration-base) var(--ease-spring-soft);
-}
-
-.folder-card-new:hover svg {
-  transform: scale(1.05);
 }
 
 .folder-color-dot {
@@ -4773,17 +4955,9 @@ svg.lucide-trash-2 > * {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.search-pill-clear svg {
-  transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
-}
-
 .search-pill-clear:hover {
   background: var(--accent-subtle);
   color: var(--text-muted);
-}
-
-.search-pill-clear:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .search-pill-clear:active {
@@ -4917,10 +5091,10 @@ svg.lucide-trash-2 > * {
     transform var(--duration-state) var(--ease-out);
 }
 
-/* While the editor scrolls, the dock, open or folded, steps out of the way and the scroll pill
-   runs down the scrollbar to the bottom, as floating bars do on phones; it comes back as the pill
-   fades. The audio keeps playing. A dock with a menu open is in use: it stays, and the pill waits. */
-.editor-fullpage:has(.editor-scroll-percent[data-visible='true']) .editor-player-dock:not(:has([aria-expanded='true'])) {
+/* While the editor scrolls, an unpinned dock steps out of the way and the scroll pill runs down
+   the scrollbar to the bottom; it comes back as the pill fades. The audio keeps playing. A pinned
+   dock or one with a menu open stays visible throughout scrolling. */
+.editor-fullpage:has(.editor-scroll-percent[data-visible='true']) .editor-player-dock:not(:has([aria-expanded='true'])):not(:has(> .audio-player.is-pinned)) {
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
@@ -4955,6 +5129,7 @@ svg.lucide-trash-2 > * {
 }
 
 .audio-dock-empty .audio-dock-empty-action {
+  flex-shrink: 0;
   min-height: 2rem;
   padding-block: 0;
 }
@@ -4962,7 +5137,6 @@ svg.lucide-trash-2 > * {
 /* While the audio gets ready the open dock keeps the player's one-row height. The notice fades
    in only if the wait lasts: a quick load swaps in the player before anything flashes. */
 .audio-dock-loading {
-  min-height: calc(2rem + 0.75rem);
   color: var(--text-muted);
 }
 
@@ -4978,133 +5152,115 @@ svg.lucide-trash-2 > * {
   from { opacity: 0; }
 }
 
-/* The folded empty dock marks the missing audio with a small plus on its headphones. */
-.audio-dock-pill-badge {
-  position: absolute;
-  top: 9px;
-  right: 8px;
-  display: inline-flex;
-  width: 13px;
-  height: 13px;
+/* Unified centered dock (Google Docs style): keeps a constant footer height so the editor's bottom
+   inset never jumps while the centered pill morphs into the full bar and back. */
+.editor-fullpage-footer:has(.audio-player.is-hover-dock) {
+  align-items: flex-end;
+  min-height: 62px;
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock) {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-pill);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
+  height: 46px;
+  transition:
+    width var(--duration-base) var(--ease-move),
+    max-width var(--duration-base) var(--ease-move),
+    height var(--duration-base) var(--ease-move),
+    padding var(--duration-base) var(--ease-move),
+    border-radius var(--duration-base) var(--ease-move),
+    opacity var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out);
 }
 
-/* Folded, the dock shrinks to the pill's glass circle and moves to the chosen bottom corner. */
-.editor-fullpage-footer:has(.audio-player.is-collapsed) {
-  justify-content: flex-end;
+.editor-player-dock:has(> .audio-player.is-hover-dock):not(:has(.player-more-panel)) {
+  overflow: hidden;
 }
 
-.editor-fullpage-footer:has(.audio-player.is-collapsed.is-left) {
-  justify-content: flex-start;
+.editor-player-dock:has(> .audio-player.is-hover-dock.is-expanded):not(:has(> .audio-dock-empty)):not(:has(> .audio-dock-loading)) {
+  width: min(100%, 960px);
 }
 
-/* The glass circle belongs to the pill itself, not to the dock around it: dragging the pill
-   toward the other corner then carries the whole circle instead of leaving it behind. */
-.editor-player-dock:has(> .audio-player.is-collapsed) {
+.editor-player-dock:has(> .audio-dock-empty.is-hover-dock) {
   width: auto;
+  min-width: 76px;
+  max-width: min(100%, 780px);
+}
+
+.editor-player-dock:has(> .audio-dock-loading.is-hover-dock) {
+  width: 300px;
+  max-width: 100%;
+  padding: 0 14px;
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock:not(.is-expanded)) {
+  width: 76px;
+  max-width: 76px;
+  height: 32px;
   padding: 0;
-  border: none;
   border-radius: var(--radius-pill);
-  background: none;
-  box-shadow: none;
 }
 
-.editor-player-dock > .audio-player.is-collapsed > .player-pill {
-  width: 50px;
-  height: 50px;
-  border: 1px solid var(--border-floating);
-  background: var(--bg-floating);
-  box-shadow: var(--shadow-md);
+.editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded)) {
+  width: auto;
+  max-width: 76px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-pill);
 }
 
-/* The ring keeps the 2px inset the dock's padding gave it. */
-.editor-player-dock > .audio-player.is-collapsed > .player-pill > .player-pill-ring {
-  inset: 2px;
-  width: calc(100% - 4px);
-  height: calc(100% - 4px);
-}
-
-/* Folding wipes the bar into the pill's corner; unfolding wipes it back out of that corner.
-   Both ways share one duration and a symmetric curve, so closing reads as the same slide.
-   Only after the user folds or unfolds (.did-fold), never when the editor opens. */
-.editor-player-dock:has(> .audio-player.is-folding) {
-  animation: player-dock-close-right 280ms var(--ease-move) forwards;
-}
-
-.editor-player-dock:has(> .audio-player.is-folding.is-left) {
-  animation-name: player-dock-close-left;
-}
-
-.editor-player-dock:has(> .audio-player.did-fold:not(.is-collapsed):not(.is-folding)) {
-  animation: player-dock-open-right 280ms var(--ease-move);
-}
-
-.editor-player-dock:has(> .audio-player.did-fold.is-left:not(.is-collapsed):not(.is-folding)) {
-  animation-name: player-dock-open-left;
-}
-
-.editor-player-dock:has(> .audio-player.is-collapsed.did-fold) {
-  animation: player-pill-in 160ms var(--ease-out);
-}
-
-@keyframes player-dock-close-right {
-  from { clip-path: inset(0 0 0 0 round 24px); }
-  to { clip-path: inset(0 0 0 calc(100% - 48px) round 24px); opacity: 0.6; }
-}
-
-@keyframes player-dock-close-left {
-  from { clip-path: inset(0 0 0 0 round 24px); }
-  to { clip-path: inset(0 calc(100% - 48px) 0 0 round 24px); opacity: 0.6; }
-}
-
-@keyframes player-dock-open-right {
-  from { clip-path: inset(0 0 0 calc(100% - 48px) round 24px); opacity: 0.6; }
-  to { clip-path: inset(0 0 0 0 round 24px); opacity: 1; }
-}
-
-@keyframes player-dock-open-left {
-  from { clip-path: inset(0 calc(100% - 48px) 0 0 round 24px); opacity: 0.6; }
-  to { clip-path: inset(0 0 0 0 round 24px); opacity: 1; }
-}
-
-@keyframes player-pill-in {
-  from { opacity: 0; transform: scale(0.85); }
-}
-
-/* The centered empty dock is far from the pill's corner, so a wipe toward it would end mid-page
-   and jump: it shrinks away in place instead, and grows back the same way. */
-.editor-player-dock:has(> .audio-player.audio-dock-empty.is-folding) {
-  animation: audio-dock-empty-out 280ms var(--ease-move) forwards;
-}
-
-.editor-player-dock:has(> .audio-player.audio-dock-empty.did-fold:not(.is-collapsed):not(.is-folding)) {
-  animation: audio-dock-empty-in 220ms var(--ease-out);
-}
-
-@keyframes audio-dock-empty-out {
-  to { opacity: 0; transform: translateY(6px) scale(0.96); }
-}
-
-@keyframes audio-dock-empty-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.96); }
-}
-
-/* Past 992px (960px + the footer's 16px gutters) the capped player no longer reaches the window
-   edge where its pill sits, so a wipe toward the corner would stop mid-page: it folds in place too. */
-@media (min-width: 993px) {
-  .editor-player-dock:has(> .audio-player.is-folding),
-  .editor-player-dock:has(> .audio-player.is-folding.is-left) {
-    animation: audio-dock-empty-out 280ms var(--ease-move) forwards;
+/* On touchscreens the compact pill stays finger-sized (44px tall, Apple HIG touch target). */
+@media (pointer: coarse) {
+  .editor-player-dock:has(> .audio-dock-empty.is-hover-dock) {
+    min-width: 84px;
   }
 
-  .editor-player-dock:has(> .audio-player.did-fold:not(.is-collapsed):not(.is-folding)),
-  .editor-player-dock:has(> .audio-player.did-fold.is-left:not(.is-collapsed):not(.is-folding)) {
-    animation: audio-dock-empty-in 220ms var(--ease-out);
+  .editor-player-dock:has(> .audio-player.is-hover-dock:not(.is-expanded)) {
+    width: 84px;
+    max-width: 84px;
+    height: 44px;
   }
+
+  .editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded)) {
+    max-width: 84px;
+    height: 44px;
+  }
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock.is-idle-hidden) {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.audio-player.is-hover-dock {
+  height: 100%;
+  min-height: 0;
+}
+
+.audio-player.is-hover-dock.is-expanded > .player-hover-pill {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+  transition:
+    opacity var(--duration-instant) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.audio-player.is-hover-dock > .player-bar-content {
+  width: 100%;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-instant) var(--ease-out);
+}
+
+.audio-player.is-hover-dock.is-expanded > .player-bar-content {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--duration-state) var(--ease-out) var(--duration-instant);
 }
 
 
@@ -5429,23 +5585,6 @@ svg.lucide-trash-2 > * {
 
 .archive-action-button:active {
   transform: scale(0.96);
-}
-
-.recent-session-arrow {
-  transition: transform var(--duration-state) var(--ease-spring);
-}
-
-.archive-session-card:hover .recent-session-arrow,
-.recent-session-action:hover .recent-session-arrow {
-  transform: translateX(3px);
-}
-
-.folder-add-lessons-plus {
-  transition: transform var(--duration-state) var(--ease-spring);
-}
-
-.folder-add-lessons-btn:hover .folder-add-lessons-plus {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .folder-add-lessons-badge {
@@ -6281,13 +6420,16 @@ svg.lucide-trash-2 > * {
 }
 
 /* The "open the console" hint under the progress (ConsoleHint): a quiet line, not an alert. */
+/* The X sits in the top-right corner, like the run banner's: in the row it wrapped under the text
+   on a phone, alone on the last line. The right padding keeps the text and "Apri console" off it. */
 .console-hint {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
   margin-top: 12px;
-  padding: 8px 8px 8px 14px;
+  padding: 8px 40px 8px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   color: var(--text-secondary);
@@ -6299,8 +6441,9 @@ svg.lucide-trash-2 > * {
   color: var(--text-muted);
 }
 
+/* 10rem keeps the text beside its icon on a 320px phone, next to the room the X takes. */
 .console-hint-text {
-  flex: 1 1 16rem;
+  flex: 1 1 10rem;
   min-width: 0;
   margin: 0;
 }
@@ -6331,6 +6474,9 @@ svg.lucide-trash-2 > * {
 }
 
 .console-hint-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
   width: 28px;
   height: 28px;
   color: var(--text-muted);
@@ -6613,6 +6759,7 @@ svg.lucide-trash-2 > * {
     .filter-chip,
     .completed-open-button,
     .queue-text-button,
+    .run-outcome-link,
     button.compact-icon-button:not(.touch-hit)
   ) {
     position: relative;
@@ -6630,6 +6777,7 @@ svg.lucide-trash-2 > * {
     .filter-chip,
     .completed-open-button,
     .queue-text-button,
+    .run-outcome-link,
     button.compact-icon-button,
     .touch-hit
   )::after {
@@ -6760,6 +6908,10 @@ svg.lucide-trash-2 > * {
 
   .editor-fullpage-footer {
     padding: 0 8px 8px;
+  }
+
+  .editor-fullpage-footer:has(.audio-player.is-hover-dock) {
+    min-height: 54px;
   }
 
   .editor-player-dock:has(> div > audio) {

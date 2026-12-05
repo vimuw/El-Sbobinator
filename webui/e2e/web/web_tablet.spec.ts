@@ -53,6 +53,13 @@ test('the whole path works with taps on an iPad-sized screen @web-smoke', async 
   await page.locator('.archive-session-card', { hasText: 'Lezione tablet' }).last().tap();
   await expect(page.locator('.tiptap-editor h1')).toHaveText('Lezione tablet');
   await noSideScroll(page);
+  const pill = page.getByRole('button', { name: /Mostra il player audio/ });
+  await expect(pill).toBeVisible();
+  expect(await tapReach(page, pill)).toBeGreaterThanOrEqual(20);
+  await pill.tap();
+  const dockEl = page.locator('.editor-player-dock');
+  await expect(page.locator('.audio-player.is-hover-dock.is-expanded')).toBeVisible();
+  await dockEl.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   const play = page.getByRole('button', { name: 'Avvia riproduzione' });
   await expect(play).toBeVisible();
   expect(await tapReach(page, play)).toBeGreaterThanOrEqual(20);
@@ -61,7 +68,7 @@ test('the whole path works with taps on an iPad-sized screen @web-smoke', async 
   // Landscape: the toolbar and the dock still fit across.
   await page.setViewportSize({ width: 1180, height: 820 });
   await noSideScroll(page);
-  const dock = (await page.locator('.editor-player-dock').boundingBox())!;
+  const dock = (await dockEl.boundingBox())!;
   expect(dock.x + dock.width).toBeLessThanOrEqual(1180);
   expect(dock.y + dock.height).toBeLessThanOrEqual(820);
 });

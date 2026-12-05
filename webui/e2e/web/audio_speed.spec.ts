@@ -26,17 +26,23 @@ test('changing playback speed keeps the scrubber and controls in place', async (
     return { x, y, width, height };
   }), selectors);
 
-  // Desktop: the value in the bar opens the panel above it; the bar keeps its geometry at every speed.
+  // Desktop: hover the centered pill to expand the bar; the speed value opens the panel above it,
+  // and the bar keeps its geometry at every speed.
+  const dockEl = page.locator('.editor-player-dock');
   for (const width of [1680, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       const selectors = ['.custom-scrubber', '.player-speed-wrap', '.player-speed-btn', '.custom-volume'];
+      await page.mouse.move(width / 2, 450);
+      await dockEl.hover();
+      await expect(page.locator('.audio-player.is-hover-dock.is-expanded')).toBeVisible();
+      await dockEl.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
       await chip.click();
       await expect(panel).toBeVisible();
       await preset('1x').click();
       const baseline = await geometry(selectors);
-      const dock = (await page.locator('.editor-player-dock').boundingBox())!;
+      const dock = (await dockEl.boundingBox())!;
       const box = (await panel.boundingBox())!;
       expect(dock.y - (box.y + box.height)).toBeGreaterThanOrEqual(12);
 
@@ -61,9 +67,13 @@ test('changing playback speed keeps the scrubber and controls in place', async (
     }
   }
 
-  // Phone: one line (play, the skips, scrubber, time, ⋮); the speed is a row of ⋮, which rises
+  // Phone: one line (play, the skips, scrubber, time, ⋮, pin); the speed is a row of ⋮, which rises
   // above the bar and swaps its list for the speed panel.
   await page.setViewportSize({ width: 480, height: 900 });
+  await page.mouse.move(240, 450);
+  await dockEl.hover();
+  await expect(page.locator('.audio-player.is-hover-dock.is-expanded')).toBeVisible();
+  await dockEl.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const bar = page.locator('.audio-player');
   const [scrubberBox, playBox] = await geometry(['.custom-scrubber', '.player-play-control']);
   expect(Math.abs((scrubberBox.y + scrubberBox.height / 2) - (playBox.y + playBox.height / 2))).toBeLessThanOrEqual(1);

@@ -163,7 +163,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
           )}
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-200 ${
+          className={`w-4 h-4 text-[var(--text-secondary)] shrink-0 transition-transform duration-[var(--duration-state)] ease-[var(--ease-out)] ${
             isOpen ? 'rotate-180 text-[var(--accent-text)]' : ''
           }`}
         />

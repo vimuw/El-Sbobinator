@@ -25,6 +25,7 @@ import { DEFAULT_MODEL, GEMINI_KEY_PATTERN, getModelDisplayName } from '../../..
 import type { ApiUsageResult, CredentialProfile } from '../../../bridge';
 
 import { DEFAULT_QUOTA_RESET_INFO, isCredentialUsableForModel } from './credentialAvailability';
+import { useChangedSinceMount } from '../../../hooks/useChangedSinceMount';
 
 export interface ApiKeySectionProps {
   apiKey: string;
@@ -61,6 +62,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
   const [newKeyInput, setNewKeyInput] = useState('');
   const [notice, setNotice] = useState<{ type: 'error' | 'warning'; message: string } | null>(null);
   const [showNewKeyInput, setShowNewKeyInput] = useState(false);
+  const visibilitySwap = useChangedSinceMount(showNewKeyInput) ? ' icon-swap-in' : '';
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteKeyTarget | null>(null);
 
@@ -455,7 +457,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
       ? [
           {
             label: copiedKeyId === 'primary' ? 'Chiave copiata!' : 'Copia chiave',
-            icon: copiedKeyId === 'primary' ? <Check className="w-3.5 h-3.5 text-[var(--success-text)]" /> : <Copy className="w-3.5 h-3.5" />,
+            icon: copiedKeyId === 'primary' ? <Check className="w-3.5 h-3.5 text-[var(--success-text)] icon-check-draw" /> : <Copy className="w-3.5 h-3.5" />,
             onClick: () => handleCopyKey(apiKey, 'primary'),
           },
           { separator: true as const },
@@ -554,7 +556,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
             { separator: true as const },
             {
               label: copiedKeyId === rowId ? 'Chiave copiata!' : 'Copia chiave',
-              icon: copiedKeyId === rowId ? <Check className="w-3.5 h-3.5 text-[var(--success-text)]" /> : <Copy className="w-3.5 h-3.5" />,
+              icon: copiedKeyId === rowId ? <Check className="w-3.5 h-3.5 text-[var(--success-text)] icon-check-draw" /> : <Copy className="w-3.5 h-3.5" />,
               onClick: () => handleCopyKey(key, rowId),
             },
             { separator: true as const },
@@ -651,7 +653,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
             aria-label={showNewKeyInput ? 'Nascondi nuova chiave' : 'Mostra nuova chiave'}
             title={showNewKeyInput ? 'Nascondi nuova chiave' : 'Mostra nuova chiave'}
           >
-            {showNewKeyInput ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showNewKeyInput ? <EyeOff className={`w-3.5 h-3.5${visibilitySwap}`} /> : <Eye className={`w-3.5 h-3.5${visibilitySwap}`} />}
           </button>
         </div>
         <button

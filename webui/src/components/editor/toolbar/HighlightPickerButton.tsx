@@ -48,6 +48,8 @@ export const HighlightPickerButton = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button color-picker-btn${isOpen || editor.isActive('highlight') ? ' is-active' : ''}`}
         title="Evidenziatore"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <HighlightIcon color={activeColor} className="h-4 w-4" />
         <ChevronDown size={9} style={{ opacity: 0.55, flexShrink: 0 }} />

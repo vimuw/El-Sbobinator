@@ -2,7 +2,7 @@ import { type Dispatch, useEffect, useLayoutEffect, useRef } from 'react';
 import type React from 'react';
 import { createBridge, type ElSbobinatorBridge } from '../bridge';
 import type { AppStatus, FileDescriptor, FileDonePayload, FileItem, ProcessDonePayload, ProcessingAction } from '../appState';
-import { BREAKER_PAUSE_REASON, breakerPauseCause, errorLabel, isPausedError, shortModelName } from '../utils';
+import { BREAKER_PAUSE_REASON, BREAKER_RETRY_WHEN, breakerPauseCause, errorLabel, isPausedError, shortModelName } from '../utils';
 
 // The dialog itself takes the new key, for this run only.
 function newKeyNotice(): string {
@@ -174,8 +174,9 @@ export function useBridgeCallbacks(options: {
         const isPaused = data.retry_reason === 'circuit_breaker_paused' || Boolean(data.retryable) || isPausedError(data.error, data.error_detail);
         const isGoogleServerOverload = !isPaused && (data.error?.includes('indisponibile') || data.error?.includes('unavailable'));
         // Worded by the cause, like the outcome banner: a per-minute limit or a timeout is no overload.
+        const pauseCause = breakerPauseCause(data.error_detail);
         const friendlyError = data.retry_reason === 'circuit_breaker_paused'
-          ? `${BREAKER_PAUSE_REASON[breakerPauseCause(data.error_detail)]} L'elaborazione è in pausa: clicca Riprendi tra qualche minuto per riprovare.`
+          ? `${BREAKER_PAUSE_REASON[pauseCause]} L'elaborazione è in pausa: clicca Riprendi ${BREAKER_RETRY_WHEN[pauseCause]} per riprovare.`
           : errorLabel(data.error, data.error_detail);
 
         if (addNotificationRef.current && currentFile) {

@@ -58,6 +58,13 @@ function renderSidebar(overrides: Partial<Parameters<typeof NavSidebar>[0]> = {}
 
 const flush = () => act(async () => {});
 
+// jsdom lacks window.AnimationEvent, so react-dom binds onAnimationEnd to webkitAnimationEnd
+// and new Event() ignores animationName unless assigned explicitly.
+function dispatchAnimationEnd(target: Element, animationName: string) {
+  const type = 'AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd';
+  fireEvent(target, Object.assign(new Event(type, { bubbles: true }), { animationName }));
+}
+
 describe('BrandLogo', () => {
   beforeEach(() => {
     resetBrandLogoSessionGreeting();
@@ -134,5 +141,189 @@ describe('BrandLogo', () => {
     }));
     render(<BrandLogo size={52} welcome />);
     expect(controls.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('activates subtle sidebar-home ambient mood only on idle Dashboard', () => {
+    const { props, rerender } = renderSidebar({ activePage: 'queue', appState: 'idle' });
+    const getSvg = () => screen.getByRole('img', { name: 'El Sbobinator' });
+    expect(getSvg().classList.contains('mascot-mood-sidebar-home')).toBe(true);
+
+    rerender(<NavSidebar {...props} activePage="archive" appState="idle" />);
+    expect(getSvg().classList.contains('mascot-mood-sidebar-home')).toBe(false);
+
+    rerender(<NavSidebar {...props} activePage="queue" appState="processing" />);
+    expect(getSvg().classList.contains('mascot-mood-sidebar-home')).toBe(false);
+  });
+
+  it('uses distinct wave on dashboard arrival and alternates easter eggs on click', () => {
+    render(<WelcomeDashboard archiveSessions={[session]} />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    expect(button.classList.contains('is-home')).toBe(true);
+    expect(button.classList.contains('is-waving')).toBe(true);
+
+    // First click: hat-toss + cocktail cin-cin with sparkles
+    fireEvent.click(button);
+    expect(button.classList.contains('is-toasting')).toBe(true);
+    expect(button.classList.contains('is-waving')).toBe(false);
+    expect(screen.queryByTestId('mascot-confetti')).toBeNull();
+
+    // Second click: fiesta dance + confetti burst
+    fireEvent.click(button);
+    expect(button.classList.contains('is-fiesta')).toBe(true);
+    expect(button.classList.contains('is-toasting')).toBe(false);
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+  });
+
+  it('keeps default click reaction active until its lens glint ends, ignoring hover and earlier parts', () => {
+    render(<BrandLogo size={52} />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    fireEvent.click(button);
+    expect(svg.classList.contains('is-reacting')).toBe(true);
+
+    // Hover and shorter reaction animations finishing must not abort the reaction early.
+    dispatchAnimationEnd(svg.querySelector('.mascot-arm-left')!, 'mascot-hover-wave');
+    dispatchAnimationEnd(svg.querySelector('.mascot-shades-glint')!, 'mascot-glint-sweep');
+    dispatchAnimationEnd(svg.querySelector('.mascot-sombrero')!, 'mascot-hat-pop');
+    dispatchAnimationEnd(svg.querySelector('.mascot-arm-right')!, 'mascot-cheers-pop');
+    expect(svg.classList.contains('is-reacting')).toBe(true);
+
+    // Only the reaction's own glint completion clears is-reacting.
+    dispatchAnimationEnd(svg.querySelector('.mascot-shades-glint')!, 'mascot-react-glint');
+    expect(svg.classList.contains('is-reacting')).toBe(false);
+  });
+
+  it('restarts the default click reaction across a reflow on rapid repeat clicks', () => {
+    render(<BrandLogo size={52} />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    fireEvent.click(button);
+    expect(svg.classList.contains('is-reacting')).toBe(true);
+    expect(controls.start).toHaveBeenCalledTimes(1);
+
+    // Observe whether is-reacting is removed before a forced reflow and re-applied.
+    let reactingDuringReflow: boolean | null = null;
+    const originalOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(button, 'offsetWidth', {
+      configurable: true,
+      get() {
+        reactingDuringReflow = svg.classList.contains('is-reacting');
+        return originalOffsetWidth?.get?.call(this) ?? 52;
+      },
+    });
+    const originalGetBCR = svg.getBoundingClientRect.bind(svg);
+    vi.spyOn(svg, 'getBoundingClientRect').mockImplementation(() => {
+      reactingDuringReflow = svg.classList.contains('is-reacting');
+      return originalGetBCR();
+    });
+
+    // Second click before mascot-react-glint finishes must restart both the hop and SVG reaction.
+    fireEvent.click(button);
+    expect(controls.stop).toHaveBeenCalledTimes(2);
+    expect(controls.start).toHaveBeenCalledTimes(2);
+    expect(reactingDuringReflow).toBe(false);
+    expect(svg.classList.contains('is-reacting')).toBe(true);
+    expect(button.classList.contains('has-clicked')).toBe(true);
+
+    // Finishing the restarted glint still clears is-reacting without clearing has-clicked.
+    dispatchAnimationEnd(svg.querySelector('.mascot-shades-glint')!, 'mascot-react-glint');
+    expect(svg.classList.contains('is-reacting')).toBe(false);
+    expect(button.classList.contains('has-clicked')).toBe(true);
+  });
+
+  it('keeps home toast and fiesta confetti active until their final staggered parts finish', () => {
+    render(<BrandLogo size={48} variant="home" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    // Odd click: toast — glint (760ms), arm raise (920ms), earlier bubble (920ms) and sparkle (950ms) finish before sparkle-4 (1000ms).
+    fireEvent.click(button);
+    expect(button.classList.contains('is-toasting')).toBe(true);
+    dispatchAnimationEnd(svg.querySelector('.mascot-shades-glint')!, 'mascot-toast-glint');
+    dispatchAnimationEnd(svg.querySelector('.mascot-arm-right')!, 'mascot-toast-raise');
+    dispatchAnimationEnd(svg.querySelector('.mascot-toast-sparkle-3')!, 'mascot-toast-bubble');
+    dispatchAnimationEnd(svg.querySelector('.mascot-toast-sparkle-2')!, 'mascot-toast-pop');
+    expect(button.classList.contains('is-toasting')).toBe(true);
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-toast-sparkle-4')!, 'mascot-toast-bubble');
+    expect(button.classList.contains('is-toasting')).toBe(false);
+
+    // Even click: fiesta — glint (800ms) ends before body dance (980ms), and confetti stays mounted until every piece finishes.
+    fireEvent.click(button);
+    expect(button.classList.contains('is-fiesta')).toBe(true);
+    const pieces = Array.from(svg.querySelectorAll('.mascot-confetti-piece'));
+    expect(pieces.length).toBeGreaterThan(1);
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-shades-glint')!, 'mascot-fiesta-glint');
+    expect(button.classList.contains('is-fiesta')).toBe(true);
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-body-stage')!, 'mascot-fiesta-dance');
+    expect(button.classList.contains('is-fiesta')).toBe(false);
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+
+    dispatchAnimationEnd(pieces[0], 'mascot-confetti-burst');
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+
+    for (const piece of pieces.slice(1, -1)) {
+      dispatchAnimationEnd(piece, 'mascot-confetti-burst');
+    }
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+
+    dispatchAnimationEnd(pieces[pieces.length - 1], 'mascot-confetti-burst');
+    expect(screen.queryByTestId('mascot-confetti')).toBeNull();
+  });
+
+  it('suppresses hover and focus keyframe replays after a click until pointer leaves, re-enters, or refocuses', () => {
+    const { unmount } = render(<BrandLogo size={48} variant="home" />);
+    const homeButton = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const homeSvg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    expect(homeButton.classList.contains('has-clicked')).toBe(false);
+
+    // Hover and click: has-clicked stays set even after the toast animation finishes.
+    fireEvent.pointerEnter(homeButton);
+    fireEvent.click(homeButton);
+    expect(homeButton.classList.contains('is-toasting')).toBe(true);
+    expect(homeButton.classList.contains('has-clicked')).toBe(true);
+
+    dispatchAnimationEnd(homeSvg.querySelector('.mascot-toast-sparkle-4')!, 'mascot-toast-bubble');
+    expect(homeButton.classList.contains('is-toasting')).toBe(false);
+    expect(homeButton.classList.contains('has-clicked')).toBe(true);
+
+    // Leaving the mascot re-arms hover animations for the next visit.
+    fireEvent.pointerLeave(homeButton);
+    expect(homeButton.classList.contains('has-clicked')).toBe(false);
+
+    // Keyboard click while pointer is outside: re-entering with the pointer or refocusing clears has-clicked.
+    fireEvent.click(homeButton);
+    expect(homeButton.classList.contains('has-clicked')).toBe(true);
+    fireEvent.pointerEnter(homeButton);
+    expect(homeButton.classList.contains('has-clicked')).toBe(false);
+
+    fireEvent.click(homeButton);
+    expect(homeButton.classList.contains('has-clicked')).toBe(true);
+    fireEvent.focus(homeButton);
+    expect(homeButton.classList.contains('has-clicked')).toBe(false);
+
+    unmount();
+
+    // Default variant keeps has-clicked active when is-reacting ends while still hovered.
+    render(<BrandLogo size={52} />);
+    const defaultButton = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const defaultSvg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    fireEvent.pointerEnter(defaultButton);
+    fireEvent.click(defaultButton);
+    expect(defaultSvg.classList.contains('is-reacting')).toBe(true);
+    expect(defaultButton.classList.contains('has-clicked')).toBe(true);
+
+    dispatchAnimationEnd(defaultSvg.querySelector('.mascot-shades-glint')!, 'mascot-react-glint');
+    expect(defaultSvg.classList.contains('is-reacting')).toBe(false);
+    expect(defaultButton.classList.contains('has-clicked')).toBe(true);
+
+    fireEvent.pointerLeave(defaultButton);
+    expect(defaultButton.classList.contains('has-clicked')).toBe(false);
   });
 });

@@ -16,6 +16,9 @@ on:
 
 permissions:
   contents: read
+  # To check whether a clean merge commit on main has the exact same tree as an already-verified PR.
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -26,10 +29,11 @@ env:
 
 jobs:
   change-scope:
-    name: Detect documentation-only changes
+    name: Detect change scope
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      already_verified: ${{ steps.scope.outputs.already_verified }}
     steps:
       - name: Checkout history for the complete change range
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -57,12 +61,14 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/ci_change_scope.mjs
 
-  checks:
-    name: Lint and Test
+  static-checks:
+    name: Static Checks
     needs: [change-scope]
-    if: needs.change-scope.outputs.docs_only != 'true'
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -79,33 +85,27 @@ jobs:
         working-directory: webui
         run: npm ci --no-audit --no-fund
 
-      - name: Check dependencies, lint, types and unit tests with coverage
-        working-directory: webui
-        run: npm run check
-
-      - name: Upload Coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - name: Cache ESLint and TypeScript incremental state
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: webui/coverage/lcov.info
-          flags: frontend
-          fail_ci_if_error: false
+          path: |
+            webui/node_modules/.cache/eslint
+            webui/node_modules/.tmp
+          key: static-checks-${{ runner.os }}-${{ hashFiles('webui/package-lock.json', 'webui/eslint.config.mjs', 'webui/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            static-checks-${{ runner.os }}-${{ hashFiles('webui/package-lock.json', 'webui/eslint.config.mjs', 'webui/tsconfig.json') }}-
 
-  web-checks:
-    name: Web site build and browser tests (${{ matrix.shard }}/4)
+      - name: Check dependencies, imports, lint, types and production web build
+        working-directory: webui
+        run: |
+          npm run check:fast
+          npm run build:web
+
+  unit-tests:
+    name: Unit Tests
     needs: [change-scope]
-    if: needs.change-scope.outputs.docs_only != 'true'
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # The browser suite takes about 20 minutes of test time; the runner's 4 vCPUs give Playwright
-    # 2 workers, so one job took 11 minutes. Four runners split the web and Drive projects in
-    # contiguous blocks of tests; shard 4 then runs the two frame-timing tests on their own.
-    # The timing project depends on the other two, and Playwright pulls a dependent test's
-    # dependencies into its shard, so sharding the whole suite gave shards 1-2 everything and 3-4 nothing.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,13 +119,46 @@ jobs:
 
       - name: Install the locked frontend dependencies
         working-directory: webui
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      # The only run of the build and browser tests: web-staging.yml and web-release.yml deploy
-      # a commit only after this workflow ran these jobs and its Dependency gate passed on it.
-      - name: Build the static web site
+      - name: Run unit and DOM tests with coverage
         working-directory: webui
-        run: npm run build:web
+        run: npm run test:coverage
+
+      - name: Upload Coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: webui/coverage/lcov.info
+          flags: frontend
+          fail_ci_if_error: false
+
+  web-checks:
+    name: Web browser tests (${{ matrix.shard }}/5)
+    needs: [change-scope]
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Five runners split the main web-chromium project with 3 workers each; Drive and frame-timing
+    # specs run in their own parallel jobs so these shards never compile or launch the Drive preview.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Install the locked frontend dependencies
+        working-directory: webui
+        run: npm ci --no-audit --no-fund
 
       - name: Install Chromium for the web browser tests
         working-directory: webui
@@ -134,16 +167,8 @@ jobs:
         run: npx playwright install chromium
 
       - name: Run the web browser tests (fake Gemini, Chromium)
-        id: browser-tests
         working-directory: webui
-        run: npm run test:e2e:web -- --project=web-chromium --project=web-drive-chromium --shard=${{ matrix.shard }}/4
-
-      # Also after a failed block (not after a failed build), so one run reports both; its own output
-      # folder keeps that block's failure evidence, which a second run in the same folder would delete.
-      - name: Run the frame-timing browser tests alone
-        if: ${{ !cancelled() && matrix.shard == 4 && steps.browser-tests.outcome != 'skipped' }}
-        working-directory: webui
-        run: npm run test:e2e:web -- --project=web-timing-chromium --no-deps --output=test-results-web-timing
+        run: npm run test:e2e:web -- --project=web-chromium --shard=${{ matrix.shard }}/5
 
       - name: Upload web browser failure evidence
         if: failure()
@@ -154,10 +179,86 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  web-drive:
+    name: Web Drive browser tests
+    needs: [change-scope]
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Install the locked frontend dependencies
+        working-directory: webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for the Drive browser tests
+        working-directory: webui
+        run: npx playwright install chromium
+
+      - name: Run the Drive browser tests (fake Drive, Chromium)
+        working-directory: webui
+        run: npm run test:e2e:web -- --project=web-drive-chromium
+
+      - name: Upload Drive browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-drive-failures
+          path: webui/test-results-web-*/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  web-timing:
+    name: Web timing browser tests
+    needs: [change-scope]
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Install the locked frontend dependencies
+        working-directory: webui
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium for the frame-timing browser tests
+        working-directory: webui
+        run: npx playwright install chromium
+
+      - name: Run the frame-timing browser tests alone
+        working-directory: webui
+        run: npm run test:e2e:web -- --project=web-timing-chromium --no-deps --output=test-results-web-timing
+
+      - name: Upload frame-timing failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-timing-failures
+          path: webui/test-results-web-*/
+          if-no-files-found: ignore
+          retention-days: 7
+
   audit:
     name: Security Audit
     needs: [change-scope]
-    if: needs.change-scope.outputs.docs_only != 'true'
+    if: needs.change-scope.outputs.docs_only != 'true' && needs.change-scope.outputs.already_verified != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -181,14 +282,14 @@ jobs:
           retention-days: 14
 
   # The check that main's branch protection requires: every job passed, or every one was
-  # skipped for a documentation-only change.
+  # skipped for a documentation-only change or an already-verified identical-tree merge.
   dependency-gate:
     name: Dependency gate
     if: always()
-    needs: [change-scope, checks, web-checks, audit]
+    needs: [change-scope, static-checks, unit-tests, web-checks, web-drive, web-timing, audit]
     runs-on: ubuntu-latest
     steps:
-      - name: Require successful checks or the documentation-only exemption
+      - name: Require successful checks or an explicit exemption
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
@@ -197,11 +298,18 @@ jobs:
           const scope = results['change-scope'];
           if (scope.result !== 'success') throw new Error('Change detection did not succeed.');
           const docsOnly = scope.outputs.docs_only;
-          if (!['true', 'false'].includes(docsOnly)) throw new Error('Change detection did not return a valid scope.');
-          const expected = docsOnly === 'true' ? 'skipped' : 'success';
-          const unexpected = ['checks', 'web-checks', 'audit'].filter(name => results[name].result !== expected);
+          const alreadyVerified = scope.outputs.already_verified;
+          if (!['true', 'false'].includes(docsOnly) || !['true', 'false'].includes(alreadyVerified)) {
+            throw new Error('Change detection did not return a valid scope.');
+          }
+          const skipChecks = docsOnly === 'true' || alreadyVerified === 'true';
+          const expected = skipChecks ? 'skipped' : 'success';
+          const required = ['static-checks', 'unit-tests', 'web-checks', 'web-drive', 'web-timing', 'audit'];
+          const unexpected = required.filter(name => results[name].result !== expected);
           if (unexpected.length) {
             throw new Error(`Expected ${expected} checks; got ${JSON.stringify(Object.fromEntries(unexpected.map(name => [name, results[name].result])))}`);
           }
-          console.log(docsOnly === 'true' ? 'Documentation-only exemption verified.' : 'Every required check and audit passed.');
+          if (docsOnly === 'true') console.log('Documentation-only exemption verified.');
+          else if (alreadyVerified === 'true') console.log('Identical tree already verified by PR CI.');
+          else console.log('Every required check and audit passed.');
           JS

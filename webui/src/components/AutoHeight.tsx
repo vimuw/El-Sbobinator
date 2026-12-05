@@ -35,28 +35,42 @@ export function AutoHeight({ children, className, testId, onSettled, followInner
     if (!slot || !content) return;
     let shown = content.offsetHeight;
     let running: Animation | null = null;
-    // A swap lands as a child added or removed; the resize it causes is reported before the
-    // next paint, so the mark is dropped two frames later.
+    let target: number | null = null;
+    // A swap lands as a child added or removed. Handling it in a MutationObserver clamps the slot
+    // in a microtask right after React commits, before the next frame's requestAnimationFrame
+    // callbacks run (ResizeObserver runs after rAF). For followInnerResizes, the swap mark is held
+    // for two frames so a ResizeObserver delivery for the same swap still eases.
     let swapped = false;
-    const swaps = followInnerResizes
-      ? new MutationObserver(() => {
-        swapped = true;
-        requestAnimationFrame(() => requestAnimationFrame(() => { swapped = false; }));
-      })
-      : null;
-    swaps?.observe(content, { childList: true });
+    let swapFrame1 = 0;
+    let swapFrame2 = 0;
+    const cancelSwapClear = () => {
+      cancelAnimationFrame(swapFrame1);
+      cancelAnimationFrame(swapFrame2);
+      swapFrame1 = 0;
+      swapFrame2 = 0;
+    };
 
     const settle = () => {
       slot.style.height = '';
       slot.style.overflow = '';
       onSettledRef.current?.();
     };
-    const resizes = new ResizeObserver(() => {
+    const measure = () => {
       const next = content.offsetHeight;
+      if (running && next === target) return;
       // Mid-ease the slot starts from where it is; at rest it is `auto` and already at `next`.
       const from = running ? slot.offsetHeight : shown;
       shown = next;
-      if (from === next) return;
+      if (from === next) {
+        if (running) {
+          const last = running;
+          running = null;
+          target = null;
+          last.stop();
+          settle();
+        }
+        return;
+      }
       if (followInnerResizes && !swapped && !running) {
         onSettledRef.current?.();
         return;
@@ -64,20 +78,38 @@ export function AutoHeight({ children, className, testId, onSettled, followInner
       running?.stop();
       slot.style.overflow = 'hidden';
       slot.style.height = `${from}px`;
+      target = next;
       const animation = animate(slot, { height: [`${from}px`, `${next}px`] }, enterTransition(DURATION.slow));
       running = animation;
       void animation.finished.then(() => {
         if (running !== animation) return;
         running = null;
+        target = null;
         settle();
       });
+    };
+
+    const swaps = new MutationObserver(() => {
+      if (followInnerResizes) {
+        swapped = true;
+        cancelSwapClear();
+        swapFrame1 = requestAnimationFrame(() => {
+          swapFrame2 = requestAnimationFrame(() => { swapped = false; });
+        });
+      }
+      measure();
     });
+    swaps.observe(content, { childList: true });
+
+    const resizes = new ResizeObserver(measure);
     resizes.observe(content);
     return () => {
+      cancelSwapClear();
       resizes.disconnect();
-      swaps?.disconnect();
+      swaps.disconnect();
       const last = running;
       running = null;
+      target = null;
       last?.stop();
     };
   }, [followInnerResizes]);

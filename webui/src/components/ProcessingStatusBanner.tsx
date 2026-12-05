@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import { AnimatePresence, motion, useSpring, useTransform } from 'motion/react';
 import { DURATION, EASE_IN, EASE_OUT, enterTransition, staggerContainer, staggerItem } from '../motion';
@@ -6,29 +6,28 @@ import {
   AudioLines,
   Bot,
   CircleCheck,
-  FileDown,
-  FileSearch,
   Files,
+  Hourglass,
   Layers,
   Loader,
   MessageSquareOff,
-  Mic,
   Pause,
   RefreshCw,
   ServerCrash,
-  Sparkles,
   Square,
   Timer,
   TriangleAlert,
   WifiOff,
   XCircle,
 } from 'lucide-react';
-import { shortModelName } from '../utils';
-import type { AppStatus, ProcessingWarning } from '../appState';
+import { formatLectureMinutes, shortModelName } from '../utils';
+import type { AppStatus, ProcessingWarning, WorkCounts } from '../appState';
+import { MascotSvg, type MascotMood, type MascotProp } from './MascotSvg';
 import {
   COMPLETED_PHASE,
   NOTICE_PREFIX,
   PHASE_PREFIX,
+  PROGRESS_SPAN,
   getPhaseStage,
   isRevisionRetryPhase,
   parseAttempt,
@@ -43,8 +42,8 @@ interface ProcessingStatusBannerProps {
   currentPhase: string;
   currentModel: string;
   activeProgress: number;
-  workDone: { chunks: number; macro: number };
-  workTotals: { chunks: number; macro: number };
+  workDone: WorkCounts;
+  workTotals: WorkCounts;
   currentFileIndex: number;
   currentBatchTotal: number;
   currentFileName?: string;
@@ -56,11 +55,10 @@ interface ProcessingStatusBannerProps {
 }
 
 type PhaseInfo = {
-  icon: React.ReactElement;
-  // Only the indeterminate loader moves; during real phases the progress bar is the one live signal.
-  iconAnimation: 'spin' | 'none';
   title: string;
   kind: 'normal' | 'cancel' | 'success';
+  // Initial prep and unrecognised phases have no concrete step yet, so they skip the pulsing ring.
+  indeterminate?: boolean;
 };
 
 // A problem the pipeline is recovering from. "wait" pauses the run; "retrying" redoes work right away.
@@ -76,53 +74,53 @@ type ProcessingNotice = {
 };
 
 type StepState = 'done' | 'active' | 'pending';
-type StepKey = 'preconversione' | 'trascrizione' | 'revisione';
+// Cutting the audio lasts under a second on the web, so it has no step of its own: until the first
+// block it counts as preparation, with every step still pending.
+type StepKey = 'trascrizione' | 'revisione';
 type StepperState = Record<StepKey, StepState> | null;
 type WorkKind = 'chunks' | 'macro';
 
 const STEP_TOOLTIPS: Record<StepKey, string> = {
-  preconversione: "Normalizza l'audio per renderlo più stabile e leggibile nelle fasi successive.",
-  trascrizione: 'Il modello analizza i blocchi audio e genera la prima sbobinatura dettagliata.',
-  revisione: "Il testo viene ripulito, organizzato e reso più chiaro sezione per sezione.",
+  trascrizione: 'Invia i blocchi audio a Gemini uno alla volta e trascrive la lezione.',
+  revisione: 'Elimina ripetizioni e sovrapposizioni tra blocchi e rifinisce la sbobina sezione per sezione.',
 };
 
 const ICON_CLASS = 'h-7 w-7';
+const TITLE_CHECK_CLASS = 'h-5 w-5 shrink-0';
 const NOTICE_ICON_CLASS = 'h-4 w-4';
 
 function getPhaseInfo(appState: AppStatus, currentPhase: string): PhaseInfo {
   if (appState === 'canceling') {
-    return { icon: <XCircle className={ICON_CLASS} />, iconAnimation: 'none', title: 'Interruzione in corso...', kind: 'cancel' };
+    return { title: 'Interruzione in corso...', kind: 'cancel' };
   }
 
   const phase = currentPhase.trim();
 
   if (!phase) {
-    return { icon: <Loader className={ICON_CLASS} />, iconAnimation: 'spin', title: 'Preparazione...', kind: 'normal' };
+    return { title: 'Preparazione...', kind: 'normal', indeterminate: true };
   }
   if (phase === COMPLETED_PHASE) {
-    return { icon: <DrawnCheck />, iconAnimation: 'none', title: 'Sbobinatura completata!', kind: 'success' };
+    return { title: 'Sbobinatura completata!', kind: 'success' };
   }
   switch (getPhaseStage(phase)) {
     case 'analysis':
-      return { icon: <FileSearch className={ICON_CLASS} />, iconAnimation: 'none', title: 'Analisi del file audio', kind: 'normal' };
+      return { title: 'Controllo file e sessione', kind: 'normal' };
     case 'preconversion':
-      return { icon: <AudioLines className={ICON_CLASS} />, iconAnimation: 'none', title: 'Pre-conversione audio', kind: 'normal' };
+      return { title: 'Divisione audio in blocchi', kind: 'normal' };
     case 'transcription':
-      return { icon: <Mic className={ICON_CLASS} />, iconAnimation: 'none', title: 'Trascrizione e sbobinatura', kind: 'normal' };
+      return { title: 'Trascrizione dei blocchi audio', kind: 'normal' };
     case 'revision':
       return {
-        icon: <Sparkles className={ICON_CLASS} />,
-        iconAnimation: 'none',
-        title: isRevisionRetryPhase(phase) ? 'Revisione blocchi mancanti' : 'Revisione e pulizia',
+        title: isRevisionRetryPhase(phase) ? 'Revisione delle sezioni mancanti' : 'Revisione della sbobina',
         kind: 'normal',
       };
     case 'export':
-      return { icon: <FileDown className={ICON_CLASS} />, iconAnimation: 'none', title: 'Generazione output', kind: 'normal' };
+      return { title: 'Esportazione della sbobina', kind: 'normal' };
     default:
       break;
   }
 
-  return { icon: <Loader className={ICON_CLASS} />, iconAnimation: 'spin', title: 'Elaborazione in corso', kind: 'normal' };
+  return { title: 'Elaborazione in corso', kind: 'normal', indeterminate: true };
 }
 
 // The pipeline reports recoverable problems as phase messages (see web/pipeline/retry.ts and phaseLabels.ts).
@@ -200,19 +198,28 @@ function getProcessingNotice(currentPhase: string): ProcessingNotice | null {
 // The success check draws itself once instead of popping in.
 function DrawnCheck() {
   return (
-    <svg className={ICON_CLASS} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="drawn-check">
+    <svg className={TITLE_CHECK_CLASS} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-testid="drawn-check">
       <motion.circle cx="12" cy="12" r="10" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow * 1.5)} />
       <motion.path d="m9 12 2 2 4-4" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow, DURATION.slow)} />
     </svg>
   );
 }
 
+const formatPercent = (latest: number) => `${Math.round(Math.min(100, Math.max(0, latest)))}%`;
+
 // Percent counts up smoothly instead of jumping; overdamped so it never passes the target.
 function ProgressNumber({ value }: { value: number }) {
   const spring = useSpring(value, { stiffness: 90, damping: 30 });
-  const rounded = useTransform(spring, latest => `${Math.round(Math.min(100, Math.max(0, latest)))}%`);
+  const text = useTransform(spring, formatPercent);
   useEffect(() => { spring.set(value); }, [spring, value]);
-  return <motion.span>{rounded}</motion.span>;
+  return <motion.span>{text}</motion.span>;
+}
+
+// Shown quietly under 100% once the file is done; active steps keep the hero clean and put
+// their live unit (minutes transcribed or section number) in the details row instead.
+function getCompletionCaption(kind: PhaseInfo['kind'], workTotals: WorkCounts): string | null {
+  if (kind !== 'success' || !workTotals.audioSec) return null;
+  return `${formatLectureMinutes(workTotals.audioSec)} di lezione sbobinati`;
 }
 
 // Counts down from the moment the notice arrived; the row is keyed by message, so each retry restarts it.
@@ -249,24 +256,61 @@ function NoticeRow({ notice }: { notice: ProcessingNotice }) {
   );
 }
 
+// A block or section normally takes about a minute; past this one Google's servers are almost
+// certainly overloaded, and the student deserves to know why nothing moves.
+export const SLOW_BLOCK_SECS = 180;
+
+// The block under way and when it started. It lives outside the banner, so leaving the page and
+// coming back does not restart the count; the run's start in the key keeps a new run from inheriting it.
+let blockClock: { key: string; since: number } | null = null;
+
+// Seconds since the block named by key started. Retries keep the same step text, so they keep the count.
+function useBlockElapsedSecs(key: string | null): number {
+  const [reading, setReading] = useState<{ key: string; elapsedSecs: number } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    if (blockClock?.key !== key) blockClock = { key, since: Date.now() };
+    const { since } = blockClock;
+    const id = setInterval(() => setReading({ key, elapsedSecs: Math.floor((Date.now() - since) / 1000) }), 1000);
+    return () => clearInterval(id);
+  }, [key]);
+  return key && reading?.key === key ? reading.elapsedSecs : 0;
+}
+
+function SlowBlockNotice({ unit, elapsedSecs }: { unit: 'blocco' | 'sezione'; elapsedSecs: number }) {
+  return (
+    <div className="processing-notice" data-testid="processing-notice" data-notice-kind="slow">
+      <span className="flex shrink-0" aria-hidden="true"><Hourglass className={NOTICE_ICON_CLASS} /></span>
+      <span className="min-w-0">
+        <span role="status" className="font-medium">
+          {unit === 'blocco' ? 'Questo blocco' : 'Questa sezione'} sta richiedendo più del solito
+        </span>
+        <span className="processing-notice-detail tabular-nums"> — in corso da {Math.floor(elapsedSecs / 60)} min</span>
+        <span className="processing-notice-body">
+          Molto probabilmente i server di Google sono molto carichi in questo momento. Puoi aspettare:
+          l'elaborazione continua da sola, ma potrebbe volerci parecchio. Oppure interrompi e riprova più tardi:
+          il lavoro già fatto resta salvato.
+        </span>
+      </span>
+    </div>
+  );
+}
+
 function getStepperState(currentPhase: string): StepperState {
   const phase = currentPhase.trim();
   const stage = getPhaseStage(phase);
-  // Show the steps while preparing too, so the banner keeps its height when phase 0 starts.
-  if (!phase || stage === 'analysis') {
-    return { preconversione: 'pending', trascrizione: 'pending', revisione: 'pending' };
+  // Show the steps while preparing too, so the banner keeps its height when the first block starts.
+  if (!phase || stage === 'analysis' || stage === 'preconversion') {
+    return { trascrizione: 'pending', revisione: 'pending' };
   }
   if (phase === COMPLETED_PHASE || stage === 'export') {
-    return { preconversione: 'done', trascrizione: 'done', revisione: 'done' };
-  }
-  if (stage === 'preconversion') {
-    return { preconversione: 'active', trascrizione: 'pending', revisione: 'pending' };
+    return { trascrizione: 'done', revisione: 'done' };
   }
   if (stage === 'transcription') {
-    return { preconversione: 'done', trascrizione: 'active', revisione: 'pending' };
+    return { trascrizione: 'active', revisione: 'pending' };
   }
   if (stage === 'revision') {
-    return { preconversione: 'done', trascrizione: 'done', revisione: 'active' };
+    return { trascrizione: 'done', revisione: 'active' };
   }
   return null;
 }
@@ -284,15 +328,23 @@ function getActiveStepIndex(done: number, total: number): number {
 
 function getProgressLabel(
   currentPhase: string,
-  workDone: { chunks: number; macro: number },
-  workTotals: { chunks: number; macro: number },
-): string | null {
+  workDone: WorkCounts,
+  workTotals: WorkCounts,
+): { label: string; isMinutes: boolean } | null {
   const phase = currentPhase.trim();
+  const stage = getPhaseStage(phase);
+
+  if (stage === 'transcription' && workTotals.audioSec) {
+    return {
+      label: `${formatLectureMinutes(workDone.audioSec ?? 0)} / ${formatLectureMinutes(workTotals.audioSec)}`,
+      isMinutes: true,
+    };
+  }
 
   const chunkInfo = parseCurrentIndex(phase, 'chunks');
-  if (chunkInfo) return `Blocco ${chunkInfo.current} di ${chunkInfo.total}`;
-  if (getPhaseStage(phase) === 'transcription' && workTotals.chunks > 0) {
-    return `Blocco ${getActiveStepIndex(workDone.chunks, workTotals.chunks)} di ${workTotals.chunks}`;
+  if (chunkInfo) return { label: `Blocco ${chunkInfo.current} di ${chunkInfo.total}`, isMinutes: false };
+  if (stage === 'transcription' && workTotals.chunks > 0) {
+    return { label: `Blocco ${getActiveStepIndex(workDone.chunks, workTotals.chunks)} di ${workTotals.chunks}`, isMinutes: false };
   }
 
   const macroInfo = parseCurrentIndex(phase, 'macro');
@@ -301,8 +353,8 @@ function getProgressLabel(
     : getActiveStepIndex(workDone.macro, workTotals.macro);
   const macroTotalNum = macroInfo ? macroInfo.total : workTotals.macro;
 
-  if (getPhaseStage(phase) === 'revision' && macroTotalNum > 0) {
-    return `Sezione ${macroCurrentNum} di ${macroTotalNum}`;
+  if (stage === 'revision' && macroTotalNum > 0) {
+    return { label: `Sezione ${macroCurrentNum} di ${macroTotalNum}`, isMinutes: false };
   }
 
   return null;
@@ -327,33 +379,24 @@ function formatElapsed(secs: number): string {
   return `${hours}h ${remainingMinutes}m trascorsi`;
 }
 
-const STEPS: Array<{ key: StepKey; label: string }> = [
-  { key: 'preconversione', label: 'Pre-conversione' },
-  { key: 'trascrizione', label: 'Trascrizione' },
-  { key: 'revisione', label: 'Revisione' },
+// Each segment is as wide as its share of the run: transcription covers 0-70% (preparation
+// included), revision 70-100% (export included).
+const REVISION_FROM = PROGRESS_SPAN.revision[0] * 100;
+const STEPS: Array<{ key: StepKey; label: string; span: [number, number] }> = [
+  { key: 'trascrizione', label: 'Trascrizione', span: [0, REVISION_FROM] },
+  { key: 'revisione', label: 'Revisione', span: [REVISION_FROM, 100] },
 ];
 
-// Overall progress is 0-70% for transcription and 70-90% for revision (see the pipeline services).
-function getActiveFraction(
-  step: StepKey,
-  activeProgress: number,
-  workDone: { chunks: number; macro: number },
-  workTotals: { chunks: number; macro: number },
-): number {
-  if (step === 'trascrizione') {
-    return workTotals.chunks > 0 ? workDone.chunks / workTotals.chunks : activeProgress / 70;
-  }
-  if (step === 'revisione') {
-    return workTotals.macro > 0 ? workDone.macro / workTotals.macro : (activeProgress - 70) / 20;
-  }
-  return 0;
+// A segment fills with the concrete unit of its step: minutes of lecture transcribed, then
+// sections revised. Without those counts it follows the percent over its span.
+function getActiveFraction(step: StepKey, [from, to]: [number, number], activeProgress: number, workDone: WorkCounts, workTotals: WorkCounts): number {
+  if (step === 'trascrizione' && workTotals.audioSec) return (workDone.audioSec ?? 0) / workTotals.audioSec;
+  if (step === 'revisione' && workTotals.macro > 0) return workDone.macro / workTotals.macro;
+  return (activeProgress - from) / (to - from);
 }
 
 // The running segment uses the brand gradient and carries the sheen; finished ones are solid.
 const ACTIVE_FILL = 'linear-gradient(90deg, var(--accent-gradient-start), var(--accent-gradient-end))';
-
-// An active segment always shows a sliver so it reads as started.
-const ACTIVE_MIN_FILL = 0.04;
 
 // The bar fill and the percent share one overdamped spring, so they arrive together and never overshoot.
 const FILL_SPRING = { type: 'spring', stiffness: 90, damping: 30 } as const;
@@ -443,7 +486,8 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
     ? lastStepPhaseRef.current || inferStepPhase(workDone, workTotals)
     : currentPhase;
 
-  const { icon, iconAnimation, title, kind } = getPhaseInfo(appState, stepPhase);
+  const { title, kind, indeterminate = false } = getPhaseInfo(appState, stepPhase);
+  const stepStage = getPhaseStage(stepPhase.trim());
   const notice = kind === 'cancel' ? null : phaseNotice;
   const isWaiting = notice?.kind === 'wait';
   const isDimmed = kind === 'cancel' || isWaiting;
@@ -475,7 +519,22 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
   const settledIndex = STEPS.findIndex(({ key }) => key === settledStep);
   const waitingStep = handingOff && settledIndex >= 0 ? STEPS[settledIndex + 1]?.key ?? null : null;
 
-  const progressLabel = kind === 'normal' ? getProgressLabel(stepPhase, workDone, workTotals) : null;
+  // The block or section under way, named by its step text; without a run start the count is this banner's own.
+  const mountId = useId();
+  const blockUnit = parseChunkIndex(stepPhase) ? 'blocco' : parseRevisionIndex(stepPhase) ? 'sezione' : null;
+  const blockKey = appState === 'processing' && blockUnit ? `${startedAt ?? mountId}|${stepPhase.trim()}` : null;
+  const blockElapsedSecs = useBlockElapsedSecs(blockKey);
+  // A retry, a wait or a missing network already says what is going on: the slow notice waits for the silence.
+  const isSlowBlock = kind === 'normal' && !notice && blockUnit !== null && blockElapsedSecs >= SLOW_BLOCK_SECS;
+
+  const completionCaption = getCompletionCaption(kind, workTotals);
+  const progressUnit = kind === 'normal' ? getProgressLabel(stepPhase, workDone, workTotals) : null;
+  const progressValueDetail = completionCaption
+    ?? (stepStage === 'transcription' && workTotals.audioSec
+      ? `${formatLectureMinutes(workDone.audioSec ?? 0)} su ${formatLectureMinutes(workTotals.audioSec)} trascritti`
+      : stepStage === 'revision' && progressUnit
+        ? `${progressUnit.label} in revisione`
+        : null);
 
   const [elapsedSecs, setElapsedSecs] = useState(0);
 
@@ -508,8 +567,11 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
   if (currentBatchTotal > 1) {
     metaItems.push({ icon: <Files className="h-3.5 w-3.5" />, label: `File ${currentFileIndex + 1} di ${currentBatchTotal}` });
   }
-  if (progressLabel) {
-    metaItems.push({ icon: <Layers className="h-3.5 w-3.5" />, label: progressLabel });
+  if (progressUnit) {
+    metaItems.push({
+      icon: progressUnit.isMinutes ? <AudioLines className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />,
+      label: progressUnit.label,
+    });
   }
   if (currentModel && kind !== 'success') {
     metaItems.push({ icon: <Bot className="h-3.5 w-3.5" />, label: shortModelName(currentModel) });
@@ -519,8 +581,26 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
   }
 
   const isStoppable = appState === 'processing' && kind !== 'success' && Boolean(onStop);
-  // Live motion (ring, breathing halo, sheen) only while a step is really running; waits, cancel and success stay still.
+  // Live motion (ring, breathing halo, mascot animation, sheen) only while a step is really running; waits, cancel and success stay calm.
   const isLive = kind === 'normal' && !isWaiting;
+  const mascotProp: MascotProp = kind === 'success'
+    ? 'cocktail'
+    : isWaiting
+      ? 'coffee'
+      : stepStage === 'transcription'
+        ? 'writing'
+        : stepStage === 'revision'
+          ? 'reading'
+          : 'cocktail';
+  const mascotMood: MascotMood = kind === 'success'
+    ? 'celebrate'
+    : isWaiting
+      ? 'waiting'
+      : stepStage === 'transcription'
+        ? 'transcribing'
+        : stepStage === 'revision'
+          ? 'revising'
+          : 'processing';
 
   return (
     <motion.section
@@ -534,23 +614,26 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
         <motion.div {...staggerItem} className="flex w-full flex-col items-center gap-4">
           <span className="processing-hero-icon-wrap">
             <span className={`processing-hero-glow${isLive ? ' is-live' : ''}`} style={{ background: accentSubtle }} aria-hidden="true" />
-            {/* Each step brings its icon in with a small zoom, as in the first banner. */}
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span
-                key={title}
-                className="relative flex"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1, transition: enterTransition() }}
-                exit={{ opacity: 0, scale: 0.9, transition: { duration: DURATION.fast, ease: EASE_IN } }}
-              >
-                {isLive && iconAnimation !== 'spin' && (
+            {kind === 'cancel' ? (
+              <span className="processing-hero-icon" style={{ background: accentSubtle, color: accentColor }}>
+                <span className="flex"><XCircle className={ICON_CLASS} /></span>
+              </span>
+            ) : (
+              <span className="processing-hero-mascot-stage" data-testid="processing-mascot" data-mood={mascotMood}>
+                {isLive && !indeterminate && (
                   <span className="processing-hero-ring" style={{ color: accentColor }} aria-hidden="true" data-testid="processing-ping" />
                 )}
-                <span className="processing-hero-icon" style={{ background: accentSubtle, color: accentColor }}>
-                  <span className={iconAnimation === 'spin' ? 'flex animate-spin' : 'flex'}>{icon}</span>
+                <span className="processing-hero-mascot-disc" style={{ background: accentSubtle }}>
+                  <MascotSvg
+                    mood={mascotMood}
+                    prop={mascotProp}
+                    confetti={kind === 'success'}
+                    ariaHidden
+                    className="processing-hero-mascot"
+                  />
                 </span>
-              </motion.span>
-            </AnimatePresence>
+              </span>
+            )}
           </span>
           <div className="flex w-full max-w-xl flex-col items-center gap-1.5">
             {/* popLayout crossfades step titles; "wait" left the header empty between quick phases. */}
@@ -560,9 +643,14 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
                 initial={{ opacity: 0, y: 4, filter: 'blur(4px)' }}
                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition() }}
                 exit={{ opacity: 0, filter: 'blur(4px)', transition: { duration: DURATION.fast, ease: EASE_IN } }}
-                className="processing-hero-title"
+                className="processing-hero-title inline-flex items-center justify-center gap-2"
                 data-testid="processing-step-title"
               >
+                {kind === 'success' && (
+                  <span className="inline-flex" style={{ color: accentColor }}>
+                    <DrawnCheck />
+                  </span>
+                )}
                 {title}
               </motion.h2>
             </AnimatePresence>
@@ -574,9 +662,20 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
           </div>
         </motion.div>
 
-        <motion.span {...staggerItem} className="processing-hero-percent" style={{ color: accentColor }} data-testid="progress-percent">
-          <ProgressNumber value={activeProgress} />
-        </motion.span>
+        <motion.div {...staggerItem} className="flex flex-col items-center gap-2">
+          <span className="processing-hero-percent" style={{ color: accentColor }} data-testid="progress-percent">
+            <ProgressNumber value={activeProgress} />
+          </span>
+          {completionCaption && (
+            <span
+              className="text-sm tabular-nums"
+              style={{ color: 'var(--text-secondary)' }}
+              data-testid="progress-caption"
+            >
+              {completionCaption}
+            </span>
+          )}
+        </motion.div>
 
         <motion.div {...staggerItem} className="flex w-full max-w-2xl flex-col gap-2.5">
           <div
@@ -586,20 +685,21 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={activeProgress}
+            aria-valuetext={progressValueDetail ? `${formatPercent(activeProgress)} — ${progressValueDetail}` : formatPercent(activeProgress)}
             style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity 0.3s' }}
           >
-            {STEPS.map(({ key }) => {
+            {STEPS.map(({ key, span }) => {
               const state = stepperState?.[key] ?? 'pending';
               const fraction = state === 'done'
                 ? 1
                 : state === 'active'
-                  ? Math.max(ACTIVE_MIN_FILL, Math.min(1, getActiveFraction(key, activeProgress, workDone, workTotals)))
+                  ? Math.max(0, Math.min(1, getActiveFraction(key, span, activeProgress, workDone, workTotals)))
                   : 0;
               return (
                 <div
                   key={key}
                   className={`phase-segment${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
-                  style={{ '--segment-accent': accentColor } as React.CSSProperties}
+                  style={{ '--segment-accent': accentColor, flexGrow: span[1] - span[0] } as React.CSSProperties}
                   data-testid={`phase-segment-${key}`}
                   data-state={state}
                   data-waiting={waitingStep === key || undefined}
@@ -622,24 +722,26 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             })}
           </div>
           {stepperState && (
-            <div className="grid grid-cols-3 justify-items-center gap-1.5">
-              {STEPS.map(({ key, label }) => (
-                <StepLabel
-                  key={key}
-                  state={stepperState[key]}
-                  label={label}
-                  accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
-                  tooltip={STEP_TOOLTIPS[key]}
-                  live={isLive}
-                  settled={settledStep === key}
-                />
+            <div className="flex gap-1.5">
+              {/* Each label sits centred under its segment, with the same width. */}
+              {STEPS.map(({ key, label, span }) => (
+                <div key={key} className="flex min-w-0 basis-0 justify-center" style={{ flexGrow: span[1] - span[0] }}>
+                  <StepLabel
+                    state={stepperState[key]}
+                    label={label}
+                    accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
+                    tooltip={STEP_TOOLTIPS[key]}
+                    live={isLive}
+                    settled={settledStep === key}
+                  />
+                </div>
               ))}
             </div>
           )}
         </motion.div>
 
         <AnimatePresence initial={false}>
-          {notice && (
+          {(notice || isSlowBlock) && (
             <motion.div
               key="notice"
               initial={{ opacity: 0, height: 0 }}
@@ -647,7 +749,9 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               exit={{ opacity: 0, height: 0, transition: { duration: DURATION.fast, ease: EASE_IN } }}
               className="-my-1 w-full max-w-2xl overflow-hidden py-1 text-left"
             >
-              <NoticeRow key={currentPhase} notice={notice} />
+              {notice
+                ? <NoticeRow key={currentPhase} notice={notice} />
+                : blockUnit && <SlowBlockNotice unit={blockUnit} elapsedSecs={blockElapsedSecs} />}
             </motion.div>
           )}
         </AnimatePresence>

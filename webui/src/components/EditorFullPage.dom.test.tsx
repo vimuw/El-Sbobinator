@@ -82,18 +82,46 @@ it('shows preparation instead of offering to add or relink audio during conversi
   expect(screen.queryByRole('button', { name: /Aggiungi audio|Ricollega audio/ })).toBeNull();
 });
 
-it('keeps a folded player folded while its audio gets ready: the pill, not the open bar', async () => {
-  localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: true, side: 'right' }));
-  const { container } = render(<EditorFullPage {...baseProps} audio={{
-    src: null, relinkNeeded: false, loading: true,
-    onRelink: vi.fn(), init: { time: 30, duration: 60 }, onStateChange: vi.fn(),
-  }} />);
-  expect(await screen.findByRole('button', { name: /Mostra il player audio/ })).toBeTruthy();
-  expect(screen.queryByText('Preparazione audio della sbobina...')).toBeNull();
-  expect(container.querySelector('.editor-player-dock > .audio-player.is-collapsed')).not.toBeNull();
-  const ring = container.querySelector('.player-pill-progress')!;
-  expect(Number(ring.getAttribute('stroke-dashoffset'))).toBeCloseTo(Number(ring.getAttribute('stroke-dasharray')) / 2);
-  localStorage.removeItem('el-sbobinator.audio-player.v1');
+it('shows the centered loading pill with saved progress while audio gets ready, and stays expanded when pinned', async () => {
+  try {
+    const { container, unmount } = render(<EditorFullPage {...baseProps} audio={{
+      src: null, relinkNeeded: false, loading: true,
+      onRelink: vi.fn(), init: { time: 30, duration: 60 }, onStateChange: vi.fn(),
+    }} />);
+    expect(await screen.findByRole('button', { name: /Mostra il player audio/ })).toBeTruthy();
+    const loadingDock = container.querySelector('.editor-player-dock > .audio-dock-loading.is-hover-dock:not(.is-expanded)')!;
+    expect(loadingDock).not.toBeNull();
+    expect(loadingDock.classList.contains('w-full')).toBe(true);
+    expect(loadingDock.classList.contains('min-w-0')).toBe(true);
+    expect(loadingDock.querySelector('.player-bar-content')!.classList.contains('min-w-0')).toBe(true);
+    const progress = container.querySelector<HTMLElement>('.player-hover-pill-progress')!;
+    expect(progress.style.getPropertyValue('--progress')).toBe('50%');
+
+    // Keyboard focus on the loading pill does not hide it while focused; Enter expands and moves focus to the visible status label, and blur collapses it.
+    const pill = loadingDock.querySelector<HTMLButtonElement>('.player-hover-pill')!;
+    fireEvent.keyDown(window, { key: 'Tab' });
+    act(() => { pill.focus(); });
+    expect(loadingDock.classList.contains('is-expanded')).toBe(false);
+    expect(pill.getAttribute('aria-hidden')).not.toBe('true');
+    fireEvent.keyDown(pill, { key: 'Enter' });
+    fireEvent.click(pill);
+    expect(loadingDock.classList.contains('is-expanded')).toBe(true);
+    expect(document.activeElement).toBe(loadingDock.querySelector('.audio-dock-loading-label'));
+    expect(pill.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.blur(document.activeElement!, { relatedTarget: document.body });
+    expect(loadingDock.classList.contains('is-expanded')).toBe(false);
+    unmount();
+
+    localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ pinned: true }));
+    const pinned = render(<EditorFullPage {...baseProps} audio={{
+      src: null, relinkNeeded: false, loading: true,
+      onRelink: vi.fn(), init: { time: 30, duration: 60 }, onStateChange: vi.fn(),
+    }} />);
+    expect(await pinned.findByText('Preparazione audio della sbobina...')).toBeTruthy();
+    expect(pinned.container.querySelector('.editor-player-dock > .audio-player.is-hover-dock.is-expanded.is-pinned')).not.toBeNull();
+  } finally {
+    localStorage.removeItem('el-sbobinator.audio-player.v1');
+  }
 });
 
 it('draws the empty dock while checking a sbobina that had no audio last time, its buttons on hold', async () => {
@@ -107,16 +135,14 @@ it('draws the empty dock while checking a sbobina that had no audio last time, i
   expect(container.querySelector('.editor-player-dock > .audio-dock-empty')).not.toBeNull();
 });
 
-it('keeps the folded empty dock as its headphones pill while checking, not the player pill', async () => {
-  localStorage.setItem('el-sbobinator.audio-player.v1', JSON.stringify({ collapsed: true, side: 'right' }));
+it('shows the empty dock headphones pill while checking a sbobina without saved audio, with no progress track', async () => {
   const { container } = render(<EditorFullPage {...baseProps} audio={{
     src: null, relinkNeeded: false, loading: true, expected: 'missing',
     onRelink: vi.fn(), init: {}, onStateChange: vi.fn(),
   }} />);
   expect(await screen.findByRole('button', { name: 'Mostra la barra audio (audio non salvato)' })).toBeTruthy();
-  expect(container.querySelector('.audio-dock-pill-badge')).not.toBeNull();
-  expect(container.querySelector('.player-pill-ring')).toBeNull();
-  localStorage.removeItem('el-sbobinator.audio-player.v1');
+  expect(container.querySelector('.editor-player-dock > .audio-dock-empty.is-hover-dock')).not.toBeNull();
+  expect(container.querySelector('.player-hover-pill-progress')).toBeNull();
 });
 
 it('shows an original-file dependency warning under the header, outside the player, until closed', async () => {

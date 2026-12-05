@@ -244,12 +244,12 @@ export function DraggableSessionCard({
             type="button"
             onClick={handleRetryBlocks}
             disabled={isRetryingBlocks}
-            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)] group/retry"
+            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
             style={{ opacity: isRetryingBlocks ? 0.65 : 1 }}
             title="Riprova solo i blocchi inclusi senza revisione"
             aria-label="Riprova revisione"
           >
-            <RotateCcw className={`w-4 h-4 transition-transform duration-500 ease-out ${isRetryingBlocks ? 'animate-spin' : 'group-hover/retry:-rotate-180 group-hover/retry:scale-105'}`} />
+            <RotateCcw className={`w-4 h-4${isRetryingBlocks ? ' animate-spin' : ''}`} />
             <span className="sr-only">{isRetryingBlocks ? 'Riprovo…' : 'Riprova revisione'}</span>
           </button>
         )}
@@ -472,12 +472,12 @@ export function SortableSessionCard({
             type="button"
             onClick={handleRetryBlocks}
             disabled={isRetryingBlocks}
-            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)] group/retry"
+            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
             style={{ opacity: isRetryingBlocks ? 0.65 : 1 }}
             title="Riprova solo i blocchi inclusi senza revisione"
             aria-label="Riprova revisione"
           >
-            <RotateCcw className={`w-4 h-4 transition-transform duration-500 ease-out ${isRetryingBlocks ? 'animate-spin' : 'group-hover/retry:-rotate-180 group-hover/retry:scale-105'}`} />
+            <RotateCcw className={`w-4 h-4${isRetryingBlocks ? ' animate-spin' : ''}`} />
             <span className="sr-only">{isRetryingBlocks ? 'Riprovo…' : 'Riprova revisione'}</span>
           </button>
         )}

@@ -69,9 +69,9 @@ Il report confronta solo coppie lezione × ripetizione complete per tutti i limi
 
 `run --base http://127.0.0.1:<porta>` manda le richieste a un finto Gemini locale, per provare il banco senza quota.
 
-# Banco della fase 1 (durata dei blocchi)
+# Banco della fase 1 (durata dei blocchi e modello)
 
-Serve a capire quanto si possono allungare i blocchi audio (oggi 15 minuti) per fare meno richieste senza perdere dettaglio. Rifà la fase 1 su una lezione vera con blocchi di durate diverse e confronta ogni durata con quella da 15 minuti.
+Serve a capire quanto si possono allungare i blocchi audio (oggi 15 minuti) per fare meno richieste senza perdere dettaglio, e se un altro modello con blocchi più corti mandati in parallelo (Flash-Lite a 5 minuti, come fa Sbobby) tiene lo stesso dettaglio. Rifà la fase 1 su una lezione vera e confronta ogni trascrizione con quella dell'app (3.6 Flash, blocchi da 15 minuti).
 
 La richiesta è quella dell'app: taglio con `chunkAudio` (60 s di sovrapposizione), `PROMPT_SISTEMA`, `buildChunkPrompt` con gli ultimi 2000 caratteri del blocco precedente, temperatura e modello dal profilo, una rigenerazione se l'uscita non è valida. Unica differenza: l'Opus 24 kbps mono lo fa ffmpeg invece di WebCodecs (stesse impostazioni). Serve quindi ffmpeg nel PATH, oppure `--ffmpeg <percorso>`.
 
@@ -87,7 +87,22 @@ npm run bench:revision -- fase1-run --yes            # trascrive i blocchi manca
 npm run bench:revision -- fase1-report               # scrive .bench/phase1/report.md
 ```
 
-Opzioni: `--minutes 15,20,30` (la più corta fa da riferimento, oppure `--ref 15`), `--runs 2`, `--model <id>`, `--only slug`, `--gap 13`, `--base <url>` per un finto Gemini.
+Opzioni: `--minutes 15,20,30` e `--only slug` per tutti i comandi; per `fase1-plan` e `fase1-run` anche `--runs 2`, `--model <id>`, e per `fase1-run` `--gap <secondi>` (di default 60 diviso le richieste al minuto del modello, più 1: 13 s per Flash, 5 s per Flash-Lite) e `--base <url>` per un finto Gemini. Il report confronta tutte le trascrizioni salvate per le durate di `--minutes` (ogni modello e ripetizione) con il riferimento: `--ref 15` (15 se c'è tra le durate, se no la più corta) e `--ref-model` (di default il modello dell'app), sempre fatto come l'app, con la coda. `fase1-report` rifiuta `--model` e `--runs`: il riferimento si sceglie con `--ref-model`.
+
+## Flash-Lite a 5 minuti e blocchi in parallelo
+
+`--model gemini-3.5-flash-lite` usa un modello che l'app non offre, con le stesse impostazioni del modello di default (temperatura, prompt): cambia solo il modello. Quota gratuita: 15 richieste al minuto, 500 al giorno, separata da quella di 3.6 Flash. Un id che il banco non conosce viene rifiutato, invece di mandare in silenzio il modello di default, e così un `--model` (o `--ref-model`) scritto senza id.
+
+`--no-tail` trascrive ogni blocco senza la coda del precedente, come se i blocchi partissero tutti insieme: ogni blocco riceve il prompt del primo. Queste risposte vanno in una cartella a parte (`<modello>--senza-coda`), quindi non toccano quelle con la coda. Solo senza coda i blocchi sono indipendenti: `--parallel N` ne manda fino a N in contemporanea, sempre con un invio ogni `--gap` secondi, e un blocco fallito non ferma gli altri. Una chiave non valida (Gemini risponde 400 "API key not valid") fa passare alla chiave seguente di `GEMINI_API_KEYS`, come la quota finita, e il blocco viene rimandato con quella; se non ce ne sono altre, il giro si ferma. Una chiave o un modello rifiutati (401, 403, 404) fermano invece subito tutto il giro: nessun altro blocco viene inviato. Gli altri 400 fanno fallire solo il loro blocco.
+
+```powershell
+npm run bench:revision -- fase1-prepare --audio "C:\percorso\lezione.m4a" --title "Patologia generale L16" --minutes 5
+npm run bench:revision -- fase1-run --yes --minutes 5 --model gemini-3.5-flash-lite               # con la coda, in ordine
+npm run bench:revision -- fase1-run --yes --minutes 5 --model gemini-3.5-flash-lite --no-tail --parallel 5
+npm run bench:revision -- fase1-report --minutes 5,15                                              # riferimento: 15 min 3.6 Flash
+```
+
+Quando una trascrizione viene fatta tutta in un solo `fase1-run`, il banco salva quanto ci ha messo (`tempo.json`) e il report lo mostra nella colonna **Tempo**, con tra parentesi come è stata inviata: `×N` con `--parallel N`, `in ordine` un blocco alla volta, poi il `--gap` (per esempio "3.8 min (×5, 5 s)"). Comprende le attese tra un invio e l'altro: in ordine ogni blocco costa il più lungo tra la sua risposta e il `--gap`, e anche in parallelo parte un invio ogni `--gap` secondi per tutti i blocchi insieme. Quando la risposta di un blocco è più corta del `--gap` (Flash-Lite a 5 minuti), in ordine e in parallelo ci mettono quindi entrambi circa (blocchi − 1) × gap più una risposta e questa colonna non mostra cosa guadagna il parallelo (L16 a 5 minuti con Flash-Lite, 43 blocchi: 242 s in ordine, 227 s in parallelo; minimo 42 × 5 s = 210 s più una risposta). Quei due tempi sono stati misurati quando L16 era la seconda trascrizione del suo giro e il tempo partiva prima del primo invio, quindi comprendono anche fino a 5 s dell'attesa lasciata dalla trascrizione precedente; ora il tempo parte dal primo invio della trascrizione, ovunque cada nel giro. Quando la risposta è più lunga del `--gap` (3.6 Flash a 15 minuti: mediane da 38 a 105 s contro 13 s), in ordine ci vuole circa la somma delle risposte, in parallelo circa (blocchi − 1) × gap più una risposta con abbastanza blocchi in contemporanea, e la colonna mostra il guadagno. La colonna **Risposta per blocco (mediana)** dà il tempo di una richiesta senza le attese (un blocco rigenerato somma le sue due richieste, non l'attesa tra l'una e l'altra): con N blocchi in contemporanea e senza limite al minuto, una trascrizione durerebbe circa (blocchi / N) × quel tempo. I blocchi salvati prima di questa misura (senza `queuedMs` nel loro `.json`) contavano anche le attese del `--gap`, della coda e dei limiti al minuto: la colonna li salta, e mostra – finché non vengono rifatti.
 
 `fase1-prepare` non fa richieste: taglia l'audio e codifica i blocchi una volta per ogni durata. Se il blocco più lungo supera 6 MB, l'app lo caricherebbe con la Files API invece di mandarlo direttamente, e il banco fa lo stesso.
 
@@ -97,6 +112,7 @@ Una lezione di 3 ore (step = durata − 1 minuto):
 
 | Blocchi | Richieste |
 |---|---|
+| 5 min | 45 |
 | 15 min | 13 |
 | 20 min | 10 |
 | 30 min | 7 |
@@ -105,16 +121,20 @@ Un giro con 15, 20 e 30 su una lezione di 3 ore costa circa 30 richieste, più d
 
 Per sapere quanto cambia una trascrizione da sola, rifai il riferimento: `fase1-run --yes --minutes 15 --runs 2` aggiunge solo la ripetizione 2 da 15 minuti (circa 13 richieste per 3 ore). Senza questa riga non si può dire se una differenza è dovuta alla durata o al caso.
 
-I blocchi di una trascrizione vanno in ordine, perché ognuno riceve la coda del precedente. Se un blocco fallisce, i successivi della stessa durata aspettano il prossimo `fase1-run`. Se cambia il prompt o il modello nel profilo, le risposte salvate non valgono più e vengono rifatte.
+Con Flash-Lite a 5 minuti una trascrizione costa circa 45 richieste, sulla quota di Flash-Lite (500 al giorno).
+
+I blocchi di una trascrizione con la coda vanno in ordine, perché ognuno riceve la coda del precedente. Se un blocco fallisce, i successivi della stessa durata aspettano il prossimo `fase1-run`. Se cambia il prompt o il modello nel profilo, le risposte salvate non valgono più e vengono rifatte.
 
 ## Cosa misura
 
-Il riferimento è la trascrizione con i blocchi da 15 minuti. Ogni altra trascrizione viene misurata su quanti dettagli distinti del riferimento contiene ancora, in qualunque punto della lezione. I dettagli sono numeri e codici, grassetti e parole di almeno 10 lettere, gli stessi della fase 2.
+Il riferimento è la trascrizione dell'app: 3.6 Flash, blocchi da 15 minuti, con la coda. Ogni altra trascrizione viene misurata su quanti dettagli distinti del riferimento contiene ancora, in qualunque punto della lezione. I dettagli sono numeri e codici, grassetti e parole di almeno 10 lettere, gli stessi della fase 2.
 
 - **Dettagli a inizio / metà / fine blocco**: gli stessi dettagli divisi per dove cadono nei blocchi della trascrizione misurata. Se un blocco è troppo lungo, il modello tende ad accorciare verso la fine: il calo si vede nell'ultimo terzo.
 - **Per finestra**: dettagli tenuti in ogni finestra di 15 minuti della lezione.
 - **Caratteri al minuto** di audio, blocchi **troncati** (MAX_TOKENS), **rigenerati**, **frasi ripetute** (doppioni nelle sovrapposizioni).
 - **Solo qui**: dettagli presenti in questa trascrizione e non nel riferimento. Se sono molti, è il riferimento ad averli persi.
-- Un elenco dei numeri e grassetti persi, con il minuto stimato, per controllarli sull'audio. Esclude quelli persi anche dalla ripetizione da 15 minuti.
+- Un elenco dei numeri e grassetti persi, con il minuto stimato, per controllarli sull'audio. Esclude quelli persi anche dalla ripetizione del riferimento.
+
+Il **riepilogo** somma tutte le lezioni con il riferimento completo. Una trascrizione non completa in tutte queste lezioni ne resta fuori (il report dice quali) e compare solo nelle tabelle per lezione.
 
 Il minuto di un dettaglio è stimato dalla sua posizione nel testo del blocco di riferimento. È approssimativo, ma basta a distinguere l'inizio dalla fine di un blocco.

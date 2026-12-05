@@ -231,7 +231,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <p>Codice segnalazione: <strong className="font-mono text-[var(--text-primary)] select-all">{code}</strong></p>
                 <button type="button" className="app-button-secondary is-settings-action shrink-0" onClick={copyCode}>
-                  {copyState === 'copied' ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                  {copyState === 'copied' ? <Check className="w-4 h-4 text-[var(--success-text)] icon-check-draw" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
                   <span>{copyState === 'copied' ? 'Copiato' : 'Copia codice'}</span>
                 </button>
               </div>

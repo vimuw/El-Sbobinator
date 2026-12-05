@@ -649,4 +649,23 @@ describe('ApiKeySection component', () => {
     const primaryLabel = screen.getByText('Principale');
     expect(primaryLabel.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('keeps the lucide classes used by unified icon animations and swaps the eye icon only after a click', () => {
+    const onRefreshUsage = vi.fn();
+    render(<ApiKeySection {...defaultProps} onRefreshUsage={onRefreshUsage} />);
+
+    expect(screen.getByRole('button', { name: 'Verifica connessione' }).querySelector('svg.lucide-refresh-cw')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Aggiungi chiave di riserva' }).querySelector('svg.lucide-plus')).not.toBeNull();
+    expect(screen.getByRole('link', { name: /aistudio\.google\.com/i }).querySelector('svg.lucide-external-link')).not.toBeNull();
+
+    const toggle = screen.getByRole('button', { name: 'Mostra nuova chiave' });
+    const initialEye = toggle.querySelector('svg.lucide-eye')!;
+    expect(initialEye).not.toBeNull();
+    expect(initialEye.classList.contains('icon-swap-in')).toBe(false);
+
+    fireEvent.click(toggle);
+    const toggledEyeOff = screen.getByRole('button', { name: 'Nascondi nuova chiave' }).querySelector('svg.lucide-eye-off')!;
+    expect(toggledEyeOff).not.toBeNull();
+    expect(toggledEyeOff.classList.contains('icon-swap-in')).toBe(true);
+  });
 });

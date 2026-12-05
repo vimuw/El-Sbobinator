@@ -1,13 +1,12 @@
 import { reportClientError } from '../diagnostics';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AudioLines, ChevronLeft, ChevronRight, Gauge, HardDrive, Minus, MoreVertical, Pause, Play, Plus, RefreshCw, RotateCcw, RotateCw, Unlink, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { AudioLines, ChevronLeft, ChevronRight, Gauge, HardDrive, Minus, MoreVertical, Pause, Pin, Play, Plus, RefreshCw, RotateCcw, RotateCw, Unlink, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { ConfirmActionModal } from './modals/ConfirmActionModal';
 import { useDockFold } from '../hooks/useDockFold';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { usePopoverPresence } from '../hooks/usePopoverPresence';
 import { formatSize } from '../utils';
-import { PlayerPillRing } from './PlayerPillRing';
 import { useChangedSinceMount } from '../hooks/useChangedSinceMount';
 
 /** Web: whether this browser keeps a copy of the lecture for the sbobina (otherwise it is picked each time). */
@@ -140,10 +139,22 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
   const audioMenuRef = useRef<HTMLDivElement>(null);
   // The menu is anchored to the whole bar, so it lives outside the kebab's wrapper.
   const audioMenuPanelRef = useRef<HTMLDivElement>(null);
-  // Folding closes whatever menu the bar has open.
-  const { fold, setCollapsed, collapseBtnRef, pillProps, barTouchProps, foldClassName } = useDockFold(() => {
-    setShowAudioMenu(false);
-    setIsSpeedOpen(false);
+  // Open menus/dialogs lock the bar expanded so interacting with popovers never collapses the dock.
+  const {
+    fold,
+    isTouchDevice,
+    expanded,
+    togglePinned,
+    primaryFocusRef,
+    dockProps,
+    hoverPillProps,
+    foldClassName,
+  } = useDockFold({
+    onFold: () => {
+      setShowAudioMenu(false);
+      setIsSpeedOpen(false);
+    },
+    lockedOpen: isSpeedOpen || showAudioMenu || showConfirmRemove || speedPresence.shown || audioMenuPresence.shown,
   });
   const pendingInitialTimeRef = useRef<number | null>(initialTime ?? null);
   const playbackRateRef = useRef(initialPlaybackRate ?? 1);
@@ -531,25 +542,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     document.body,
   );
 
-  if (fold.collapsed) {
-    return (
-      <div className={foldClassName}>
-        {audioElement}
-        <button
-          {...pillProps}
-          type="button"
-          className={`player-pill${isPlaying ? ' is-playing' : ''}`}
-          aria-label={`Mostra il player audio (${isPlaying ? 'in riproduzione' : 'in pausa'}, ${formatAccessibleTime(currentTime)} di ${formatAccessibleTime(duration)})`}
-          title="Mostra il player (trascinalo per spostarlo)"
-        >
-          <PlayerPillRing progress={progress} />
-          <PlayStateIcon isPlaying={isPlaying} variant="pill" />
-        </button>
-        {confirmRemoveModal}
-      </div>
-    );
-  }
-
   // Menus read like a settings list: icon, label, and any control (stepper, switch) on the right.
   const audioActions = (
     <>
@@ -603,20 +595,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
         </button>
       )}
     </>
-  );
-
-  // A slim chevron on the pill's side of the bar, pointing where the bar goes (phone and desktop).
-  const foldTab = (
-    <button
-      ref={collapseBtnRef}
-      type="button"
-      className={`player-fold-tab is-${fold.side}`}
-      aria-label="Riduci il player a icona"
-      title="Riduci a icona (anche con uno swipe)"
-      onClick={() => setCollapsed(true)}
-    >
-      {fold.side === 'left' ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-    </button>
   );
 
   const speedPanel = (
@@ -696,8 +674,22 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     </div>
   );
 
+  const pinButton = (
+    <button
+      type="button"
+      onClick={togglePinned}
+      className={`player-control player-pin-control${fold.pinned ? ' is-active' : ''}`}
+      aria-label={fold.pinned ? 'Sblocca la barra audio (nascondi automaticamente)' : 'Blocca la barra audio aperta'}
+      aria-pressed={fold.pinned}
+      title={fold.pinned ? 'Nascondi automaticamente' : 'Mantieni la barra sempre visibile'}
+    >
+      <Pin className="h-3.5 w-3.5" />
+    </button>
+  );
+
   const playButton = (
     <button
+      ref={primaryFocusRef}
       type="button"
       onClick={togglePlay}
       className={`player-control player-play-control ${isPlaying ? 'is-active' : ''}`}
@@ -852,32 +844,55 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     </div>
   );
 
+  const compactPill = (
+    <button
+      {...hoverPillProps}
+      type="button"
+      className={`player-hover-pill${isPlaying ? ' is-playing' : ''}`}
+      aria-label={`Mostra il player audio (${isPlaying ? 'in riproduzione' : 'in pausa'}, ${formatAccessibleTime(currentTime)} di ${formatAccessibleTime(duration)})`}
+      title={isTouchDevice ? 'Tocca per aprire il player audio' : 'Passa sopra per aprire il player audio'}
+    >
+      <PlayStateIcon isPlaying={isPlaying} variant="pill" />
+      <span
+        className="player-hover-pill-progress"
+        aria-hidden="true"
+        style={{ '--progress': `${progress * 100}%` } as React.CSSProperties}
+      />
+    </button>
+  );
+
   if (isPhone) {
     // One line, as low as the player gets: play and the 10-second skips, then the scrubber with
-    // the time, between the fold chevron and ⋮. The speed, set once a lecture, is one row of ⋮
-    // that opens its panel.
+    // the time, ⋮ (which holds speed) and the pin toggle.
     return (
       <div
-        className={`${foldClassName} player-phone relative flex w-full items-center gap-1.5 px-0.5 py-1.5`}
+        className={`${foldClassName} player-phone relative flex w-full min-w-0 items-center`}
         style={{ background: 'transparent' }}
-        {...barTouchProps}
+        {...dockProps}
       >
         {audioElement}
-        {fold.side === 'left' && foldTab}
-        {playButton}
-        {/* The skips touch, button to button: one pair, closer than the bar's other controls. */}
-        <div className="flex items-center">
-          {backButton}
-          {forwardButton}
+        {compactPill}
+        <div
+          className="player-bar-content flex w-full min-w-0 items-center gap-1.5 px-0.5 py-1.5"
+          inert={!expanded}
+        >
+          {playButton}
+          {/* The skips touch, button to button: one pair, closer than the bar's other controls. */}
+          <div className="flex items-center">
+            {backButton}
+            {forwardButton}
+          </div>
+          <div className="player-phone-seek flex min-w-0 flex-1 items-center gap-2">
+            {scrubber}
+            {/* Only the time heard: the scrubber shows how much is left, and a lecture's
+                "1:23:45 / 3:00:00" would take the scrubber's room (its aria text has both). */}
+            {timeText(formatTime(currentTime), 'text-caption')}
+          </div>
+          <div className="flex items-center shrink-0">
+            {audioMenuButton}
+            {pinButton}
+          </div>
         </div>
-        <div className="player-phone-seek flex min-w-0 flex-1 items-center gap-2">
-          {scrubber}
-          {/* Only the time heard: the scrubber shows how much is left, and a lecture's
-              "1:23:45 / 3:00:00" would take the scrubber's room (its aria text has both). */}
-          {timeText(formatTime(currentTime), 'text-caption')}
-        </div>
-        {audioMenuButton}
-        {fold.side === 'right' && foldTab}
         {audioMenuPanel}
         {confirmRemoveModal}
       </div>
@@ -886,34 +901,38 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
 
   return (
     <div
-      className={`${foldClassName} relative flex w-full flex-wrap items-center gap-2 px-0.5 py-1.5`}
+      className={`${foldClassName} relative flex w-full min-w-0 items-center`}
       style={{ background: 'transparent' }}
-      {...barTouchProps}
+      {...dockProps}
     >
       {audioElement}
 
-      {fold.side === 'left' && foldTab}
+      {compactPill}
 
-      <div className="flex items-center gap-1 shrink-0">
-        {playButton}
-        {backButton}
-        {forwardButton}
-      </div>
+      <div
+        className="player-bar-content flex w-full min-w-0 items-center gap-2 px-0.5 py-1.5"
+        inert={!expanded}
+      >
+        <div className="flex items-center gap-1 shrink-0">
+          {playButton}
+          {backButton}
+          {forwardButton}
+        </div>
 
-      <div className="flex min-w-48 flex-1 items-center gap-3">
-        {scrubber}
-        {timeText(timeLabel, 'pr-0.5 text-xs')}
-      </div>
+        <div className="flex min-w-28 flex-1 items-center gap-3">
+          {scrubber}
+          {timeText(timeLabel, 'pr-0.5 text-xs')}
+        </div>
 
-      <div className="flex items-center gap-2">
-        {speedControl}
-        {volumeSlider}
-        <div className="flex items-center">
-          {audioMenuButton}
+        <div className="flex items-center gap-2 shrink-0">
+          {speedControl}
+          {volumeSlider}
+          <div className="flex items-center gap-0.5">
+            {audioMenuButton}
+            {pinButton}
+          </div>
         </div>
       </div>
-
-      {fold.side === 'right' && foldTab}
 
       {audioMenuPanel}
 

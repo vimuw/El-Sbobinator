@@ -859,7 +859,81 @@ describe('app surfaces', () => {
     for (const { file, classes } of positioned) expect(classes, file).toContain('touch-hit');
   });
 
+  it('keeps the X of the console hint in its corner instead of wrapping it under the text on a phone', () => {
+    // In the actions row the X followed "Apri console" onto its own last line on a phone.
+    expect(rule('.console-hint')).toMatch(/position: relative;/);
+    expect(rule('.console-hint')).toMatch(/padding: 8px 40px 8px 14px;/);
+    // With that padding a 16rem text no longer fitted beside its icon on a phone.
+    expect(rule('.console-hint-text')).toMatch(/flex: 1 1 10rem;/);
+    expect(index).toMatch(/\n\.console-hint-close \{[^}]*position: absolute;[^}]*top: 8px;[^}]*right: 8px;/);
+    const hint = componentSources.find(({ file }) => file === 'ConsoleHint.tsx')!.source;
+    const actions = hint.slice(hint.indexOf('console-hint-actions'), hint.indexOf('</div>', hint.indexOf('console-hint-actions')));
+    expect(actions).not.toContain('console-hint-close');
+    expect(hint).toContain('className="console-hint-close touch-hit"');
+  });
+
   it('keeps every animation with reduced motion turned on, like MotionConfig in App.tsx', () => {
     expect(index).not.toContain('prefers-reduced-motion');
+  });
+
+  it('animates shared Lucide icons centrally without orphaned or conflicting hover overrides', () => {
+    // Orphaned settings-refresh-icon rule stays removed; RefreshCw and its peers use the shared
+    // lucide-class hover block inside @media (hover: hover).
+    expect(index).not.toContain('settings-refresh-icon');
+    expect(index).not.toContain('folder-add-lessons-plus');
+    expect(index).not.toContain('recent-session-arrow');
+
+    // Kebab menus do not stack generic scale(1.1) on top of icons with semantic animations.
+    expect(index).toMatch(/\.kebab-item:hover:not\(:disabled\) svg:not\([^)]*\.lucide-trash-2[^)]*\.lucide-download[^)]*\.lucide-x/);
+
+    // Components do not re-introduce inline Tailwind group-hover transform overrides on centrally
+    // animated Lucide icons (which caused double animations and missed @media (hover: hover)).
+    const centralIcons = ['Trash2', 'RotateCcw', 'RefreshCw', 'X', 'Plus', 'FolderPlus', 'FolderMinus', 'ArrowLeft', 'FileSearch'];
+    const inlineHoverTransform = new RegExp(
+      `<(?:${centralIcons.join('|')})\\b[^>]*group-hover\\/[\\w-]+:(?:-?(?:rotate|translate)|scale)-`,
+    );
+    const offenders = componentSources
+      .filter(({ source }) => inlineHoverTransform.test(source))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
+  });
+
+  it('guards mascot hover rules for touchscreens and replays click glints while hovered', () => {
+    const mascot = stylesheet('./components/MascotSvg.css');
+    const brandLogo = stylesheet('./components/BrandLogo.css');
+
+    // Remove every @media (hover: hover) { ... } block (with nested rule blocks) and verify no
+    // unguarded :hover selectors remain in MascotSvg.css or BrandLogo.css.
+    const stripHoverMedia = (css: string) =>
+      css.replace(/@media\s*\(hover:\s*hover\)\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+    expect(stripHoverMedia(mascot)).not.toMatch(/:hover\b/);
+    expect(stripHoverMedia(brandLogo)).not.toMatch(/:hover\b/);
+
+    // Keyboard focus micro-reactions stay active regardless of pointer hover capability,
+    // and both hover and focus keyframe animations stay suppressed after a click until reset.
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-sombrero\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
+    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
+    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
+
+    // Each click-triggered glint uses its own defined @keyframes name distinct from hover's
+    // mascot-glint-sweep and from each other, so clicking while hovered restarts the glint and
+    // never collides with BrandLogo's mascot-react-glint animationend listener.
+    const glintAnimation = (selector: string) =>
+      mascot.match(new RegExp(`${escapeRegExp(selector)}\\s*\\{[^}]*animation:\\s*([\\w-]+)`))?.[1];
+    const hoverGlint = glintAnimation('.brand-logo:hover:where(:not(.has-clicked)) .mascot-shades-glint');
+    const toastGlint = glintAnimation('.brand-logo.is-toasting .mascot-shades-glint');
+    const fiestaGlint = glintAnimation('.brand-logo.is-fiesta .mascot-shades-glint');
+    const reactGlint = glintAnimation('.mascot-svg.is-reacting .mascot-shades-glint');
+
+    expect(hoverGlint).toBe('mascot-glint-sweep');
+    expect(reactGlint).toBe('mascot-react-glint');
+    expect(toastGlint).toBeTruthy();
+    expect(fiestaGlint).toBeTruthy();
+    expect(new Set([hoverGlint, toastGlint, fiestaGlint, reactGlint]).size).toBe(4);
+    for (const keyframe of [hoverGlint, toastGlint, fiestaGlint, reactGlint]) {
+      expect(mascot, `@keyframes ${keyframe}`).toMatch(new RegExp(`@keyframes\\s+${escapeRegExp(keyframe!)}\\s*\\{`));
+    }
   });
 });

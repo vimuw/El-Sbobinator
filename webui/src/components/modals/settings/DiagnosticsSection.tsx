@@ -127,7 +127,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = React.memo(
                           onClick={() => void copyText(report.code)}
                         >
                           {copiedText === report.code
-                            ? <Check className="w-4 h-4 text-[var(--success-text)]" aria-hidden="true" />
+                            ? <Check className="w-4 h-4 text-[var(--success-text)] icon-check-draw" aria-hidden="true" />
                             : <Copy className="w-4 h-4" aria-hidden="true" />}
                           <span aria-hidden="true">{copiedText === report.code ? 'Copiato' : 'Copia'}</span>
                         </button>
@@ -156,7 +156,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = React.memo(
               aria-label="Copia report diagnostico"
             >
               {copiedToast ? (
-                <Check className="w-4 h-4 text-[var(--success-text)]" />
+                <Check className="w-4 h-4 text-[var(--success-text)] icon-check-draw" />
               ) : isCopying ? (
                 <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
               ) : (
@@ -181,7 +181,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = React.memo(
                 onClick={() => void copyText(SUPPORT_EMAIL)}
               >
                 {copiedText === SUPPORT_EMAIL
-                  ? <Check className="w-4 h-4 text-[var(--success-text)]" aria-hidden="true" />
+                  ? <Check className="w-4 h-4 text-[var(--success-text)] icon-check-draw" aria-hidden="true" />
                   : <Copy className="w-4 h-4" aria-hidden="true" />}
                 <span aria-hidden="true">{copiedText === SUPPORT_EMAIL ? 'Copiato' : 'Copia indirizzo'}</span>
               </button>

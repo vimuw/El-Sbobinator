@@ -478,6 +478,26 @@ describe('processingReducer', () => {
     expect(state.workDone.chunks).toBe(5);
   });
 
+  it('keeps the lecture length and the minutes covered, for the banner headline', () => {
+    let state = processingReducer(initialProcessingState, { type: 'bridge/set_work_totals', data: { chunks: 10, macro: null, audio_sec: 7800 } });
+    // The revision totals come without the length: it stays.
+    state = processingReducer(state, { type: 'bridge/set_work_totals', data: { chunks: 10, macro: 6, audio_sec: null } });
+    expect(state.workTotals).toEqual({ chunks: 10, macro: 6, audioSec: 7800 });
+
+    state = processingReducer(state, { type: 'bridge/update_work_done', data: { kind: 'chunks', done: 3, audio_sec: 2580 } });
+    expect(state.workDone).toEqual({ chunks: 3, macro: 0, audioSec: 2580 });
+    // Sections do not move the minutes.
+    state = processingReducer(state, { type: 'bridge/update_work_done', data: { kind: 'macro', done: 1, audio_sec: 99 } });
+    expect(state.workDone).toEqual({ chunks: 3, macro: 1, audioSec: 2580 });
+  });
+
+  it('starts each file with no counters, so the last file length does not show', () => {
+    const base = { ...initialProcessingState, workTotals: { chunks: 10, macro: 6, audioSec: 7800 }, workDone: { chunks: 10, macro: 6, audioSec: 7800 } };
+    const state = processingReducer(base, { type: 'bridge/set_current_file', data: { id: 'next', index: 1, total: 2 } });
+    expect(state.workTotals).toEqual({ chunks: 0, macro: 0 });
+    expect(state.workDone).toEqual({ chunks: 0, macro: 0 });
+  });
+
   it('bridge/update_work_done returns same state when value is unchanged', () => {
     const base = { ...initialProcessingState, workDone: { chunks: 5, macro: 0 } };
     const next = processingReducer(base, { type: 'bridge/update_work_done', data: { kind: 'chunks', done: 5 } });
