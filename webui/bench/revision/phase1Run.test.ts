@@ -67,7 +67,7 @@ async function fakeGemini(reply: Reply = answer, delayMs: number | ((index: numb
       const parts: { inlineData?: { data: string } }[] = JSON.parse(body).contents[0].parts;
       const call: Call = {
         key: String(req.headers['x-goog-api-key']),
-        model: decodeURIComponent(/models\/([^:]+):/.exec(req.url ?? '')?.[1] ?? ''),
+        model: decodeURIComponent(/\/models\/([^/:]+):/.exec(req.url ?? '')?.[1] ?? ''),
         chunk: Buffer.from(parts.find(p => p.inlineData)!.inlineData!.data, 'base64').toString(),
       };
       calls.push(call);

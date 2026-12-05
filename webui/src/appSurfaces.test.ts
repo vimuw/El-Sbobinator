@@ -905,7 +905,7 @@ describe('app surfaces', () => {
     // Remove every @media (hover: hover) { ... } block (with nested rule blocks) and verify no
     // unguarded :hover selectors remain in MascotSvg.css or BrandLogo.css.
     const stripHoverMedia = (css: string) =>
-      css.replace(/@media\s*\(hover:\s*hover\)\s*\{(?:[^{}]*|\{[^{}]*\})*\}/g, '');
+      css.replace(/@media\s*\(hover:\s*hover\)\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
     expect(stripHoverMedia(mascot)).not.toMatch(/:hover\b/);
     expect(stripHoverMedia(brandLogo)).not.toMatch(/:hover\b/);
 
