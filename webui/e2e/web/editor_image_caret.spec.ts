@@ -64,9 +64,10 @@ test('native caret beside images keeps text height, blinks, and preserves editin
       const color = await page.addStyleTag({ content: '.tiptap-editor { caret-color: #ff0000 !important; }' });
       const clip = { x: Math.floor(metrics.x) - 3, y: Math.floor(metrics.image.top) - 2, width: 7, height: Math.ceil(metrics.image.height) + 24 };
       const frames: number[] = [];
+      let transitions = 0;
       for (let frame = 0; frame < 14; frame++) {
         const png = await page.screenshot({ clip, caret: 'initial' });
-        frames.push(await page.evaluate(async base64 => {
+        const height = await page.evaluate(async base64 => {
           const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], { type: 'image/png' }));
           const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
           const ctx = canvas.getContext('2d')!; ctx.drawImage(bitmap, 0, 0); bitmap.close();
@@ -74,21 +75,22 @@ test('native caret beside images keeps text height, blinks, and preserves editin
           const rows = new Set<number>();
           for (let i = 0; i < data.length; i += 4) if (data[i] > 120 && data[i] > data[i + 1] * 2 && data[i] > data[i + 2] * 1.5) rows.add(Math.floor(i / 4 / canvas.width));
           return rows.size;
-        }, png.toString('base64')));
-        await page.waitForTimeout(150);
+        }, png.toString('base64'));
+        if (frames.length > 0 && Boolean(height) !== Boolean(frames.at(-1))) transitions++;
+        frames.push(height);
+        if (transitions >= 2 && Math.max(...frames) > 0 && Math.min(...frames) === 0) break;
+        if (frame < 13) await page.waitForTimeout(150);
       }
       expect(Math.max(...frames)).toBeGreaterThan(0);
       expect(Math.max(...frames)).toBeLessThan(metrics.font * 2);
       expect(Math.min(...frames)).toBe(0);
-      expect(frames.filter((height, i) => i > 0 && Boolean(height) !== Boolean(frames[i - 1])).length).toBeGreaterThanOrEqual(2);
-      await testInfo.attach(`native-caret-${mixed}-${side}`, { body: JSON.stringify(frames), contentType: 'application/json' });
+      expect(transitions).toBeGreaterThanOrEqual(2);
       await color.evaluate(style => style.remove());
       await page.keyboard.type('X');
       await expect(editor.locator('p').first()).toHaveText(mixed ? 'PrimaXDopo' : 'X');
       await page.keyboard.press('Control+z');
       expect((await read()).doc).toEqual(before.doc);
     }
-    await page.screenshot({ path: testInfo.outputPath(`native-caret-${mixed}.png`), caret: 'initial' });
     await page.keyboard.press('ArrowLeft');
     await expect.poll(() => editor.evaluate(root => (root as HTMLElement & { editor: Editor }).editor.state.selection.toJSON().type)).toBe('node');
     await page.keyboard.press('ArrowRight');
