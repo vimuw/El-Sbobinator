@@ -83,3 +83,15 @@ export const getWordRangeAtPos = (
 
   return { from: fromDocPos, to: toDocPos };
 };
+
+/**
+ * Returns true when a capture-phase scroll event originates from the window,
+ * document, a scroll container wrapping the editor, or a scrollable element
+ * inside the editor (ignoring unrelated background panes behind an overlay).
+ */
+export const isEditorScrollEvent = (event: Event, editorDom: unknown): boolean => {
+  const target = event.target;
+  if (target === window || target === document) return true;
+  if (!(target instanceof Node) || !(editorDom instanceof Node)) return false;
+  return target.contains(editorDom) || editorDom.contains(target);
+};

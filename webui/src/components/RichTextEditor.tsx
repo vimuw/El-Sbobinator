@@ -16,7 +16,7 @@ import { type Heading, SearchHighlight, FontSize, CustomHeading, CustomParagraph
 import Typography from '@tiptap/extension-typography';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { MenuBar } from './EditorToolbar';
-import { getWordRangeAtPos } from '../editorUtils';
+import { getWordRangeAtPos, isEditorScrollEvent } from '../editorUtils';
 import { EditorBubbleMenu } from './EditorBubbleMenu';
 import { FindReplacePanel } from './EditorFindReplace';
 import { EditorScrollPercent } from './EditorScrollPercent';
@@ -289,6 +289,8 @@ export function RichTextEditor({
     };
     const handleScroll = (event: Event) => {
       if ((event.target as HTMLElement | null)?.closest?.('.editor-context-menu')) return;
+      const editorDom = editorRef.current && !editorRef.current.isDestroyed ? editorRef.current.view?.dom : null;
+      if (!isEditorScrollEvent(event, editorDom)) return;
       setContextMenu(null);
     };
     document.addEventListener('pointerdown', handlePointerDown, true);

@@ -377,4 +377,38 @@ describe('RichTextEditor Component', () => {
     expect(prompt).not.toHaveBeenCalled();
     prompt.mockRestore();
   });
+
+  it('keeps the context menu and link card open when an unrelated background pane scrolls', async () => {
+    render(
+      <>
+        <main data-testid="background-main" />
+        <RichTextEditor initialContent='<p><a href="https://example.com">Vedi</a> appunti</p>' />
+      </>
+    );
+    const element = document.querySelector('.tiptap-editor') as HTMLElement & { editor: Editor };
+    const editorContainer = document.querySelector('.editor-page-container') as HTMLElement;
+    const backgroundMain = screen.getByTestId('background-main');
+    await waitFor(() => expect(element.editor).toBeTruthy());
+
+    // Context menu survives background scroll and closes when the editor container scrolls.
+    fireEvent.contextMenu(element, { clientX: 40, clientY: 40 });
+    const contextMenu = document.querySelector('.editor-context-menu') as HTMLElement;
+    expect(contextMenu).toBeTruthy();
+    expect(contextMenu.classList.contains('popover-closing')).toBe(false);
+    fireEvent.scroll(backgroundMain);
+    expect(contextMenu.classList.contains('popover-closing')).toBe(false);
+    fireEvent.scroll(editorContainer);
+    expect(contextMenu.classList.contains('popover-closing')).toBe(true);
+
+    // Link card survives background scroll and closes when the editor container scrolls.
+    act(() => {
+      element.editor.commands.setTextSelection(2);
+      fireEvent.focus(element);
+    });
+    expect(screen.getByRole('dialog', { name: 'Link' })).toBeTruthy();
+    fireEvent.scroll(backgroundMain);
+    expect(screen.getByRole('dialog', { name: 'Link' })).toBeTruthy();
+    fireEvent.scroll(editorContainer);
+    expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull();
+  });
 });
