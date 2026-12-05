@@ -51,6 +51,8 @@ export const ColorPickerButton = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button color-picker-btn${isOpen ? ' is-active' : ''}`}
         title="Colore testo"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
       >
         <span className="color-picker-label">
           <span style={{ fontWeight: 700, fontSize: 'var(--text-label)', lineHeight: 'var(--leading-none)', fontFamily: 'serif' }}>A</span>

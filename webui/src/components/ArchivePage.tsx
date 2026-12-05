@@ -430,7 +430,7 @@ export function ArchivePage({
               className="archive-action-button is-accent recent-session-action"
             >
               <span className="recent-session-action-label">Riprendi</span>
-              <ArrowRight className="w-3.5 h-3.5 recent-session-arrow" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -494,7 +494,7 @@ export function ArchivePage({
               title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
               aria-label="Testo completo"
             >
-              <FileSearch className="w-4 h-4 transition duration-200 opacity-80 group-hover/ft:opacity-100 group-hover/ft:scale-110" />
+              <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
             </button>
             <SortMenu
               sort={fullTextMode ? ftSort : sort}
@@ -517,7 +517,7 @@ export function ArchivePage({
                   title="Aggiorna archivio"
                   aria-label="Aggiorna archivio"
                 >
-                  <RefreshCw className={`w-4 h-4 transition duration-500 ease-out ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100 group-hover/refresh:rotate-180 group-hover/refresh:scale-105'}`} />
+                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100'}`} />
                 </button>
               )}
             </div>

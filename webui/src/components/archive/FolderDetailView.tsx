@@ -275,10 +275,10 @@ export function FolderDetailView({
         <div className="grid grid-cols-[36px_16px_1fr] sm:flex flex-1 min-w-[min(100%,16rem)] items-center gap-3">
           <button
             onClick={onBack}
-            className="icon-button compact-icon-button shrink-0 group/back"
+            className="icon-button compact-icon-button shrink-0"
             aria-label="Torna al livello superiore"
           >
-            <ArrowLeft className="w-4 h-4 transition-transform duration-200 group-hover/back:-translate-x-0.5" />
+            <ArrowLeft className="w-4 h-4" />
           </button>
           <span className="folder-color-dot is-large" style={{ '--folder-color': folderColor } as React.CSSProperties} />
           <ArchivePageTitle count={folderSessions.length} className="col-span-3 row-start-2">
@@ -292,7 +292,7 @@ export function FolderDetailView({
             className="archive-action-button is-accent folder-add-lessons-btn"
             title="Aggiungi lezioni a questa raccolta"
           >
-            <Plus className="w-3.5 h-3.5 folder-add-lessons-plus" />
+            <Plus className="w-3.5 h-3.5" />
             <span>Aggiungi lezioni</span>
             {availableToAddAll.length > 0 && (
               <span className="folder-add-lessons-badge">
@@ -359,7 +359,7 @@ export function FolderDetailView({
               title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
               aria-label="Testo completo"
             >
-              <FileSearch className="w-4 h-4 transition-transform duration-200 opacity-80 group-hover/ft:opacity-100 group-hover/ft:scale-110" />
+              <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
             </button>
           </div>
           {!fullTextMode && search.trim().length > 0 && (

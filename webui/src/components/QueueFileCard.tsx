@@ -174,31 +174,31 @@ function QueueFileCardInner({
               file.status === 'paused' || isResumableError(file.errorText) || isPhase1ChunkFailure ? (
                 <button
                   onClick={() => onRetry(file.id)}
-                  className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)] group/retry"
+                  className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
                   title={isPhase1ChunkFailure ? 'I blocchi precedenti sono salvati: riprendi dal blocco fallito' : 'Il progresso è salvato: riprendi da dove è rimasto'}
                   aria-label="Riprendi"
                 >
-                  <RotateCcw className="w-4 h-4 transition-transform duration-500 ease-out group-hover/retry:-rotate-180 group-hover/retry:scale-105" />
+                  <RotateCcw className="w-4 h-4" />
                 </button>
               ) : (
                 <button
                   onClick={() => onRetry(file.id)}
-                  className="icon-button compact-icon-button is-danger text-[var(--error-text)] hover:bg-[var(--error-subtle)] group/retry"
+                  className="icon-button compact-icon-button is-danger text-[var(--error-text)] hover:bg-[var(--error-subtle)]"
                   title="Riprova"
                   aria-label="Riprova"
                 >
-                  <RotateCcw className="w-4 h-4 transition-transform duration-500 ease-out group-hover/retry:-rotate-180 group-hover/retry:scale-105" />
+                  <RotateCcw className="w-4 h-4" />
                 </button>
               )
             )}
             {(appState === 'idle' || file.status === 'queued' || file.status === 'error') && file.status !== 'processing' && (
               <button
                 onClick={() => onRemove(file.id)}
-                className="icon-button compact-icon-button group/remove"
+                className="icon-button compact-icon-button"
                 title="Rimuovi"
                 aria-label="Rimuovi"
               >
-                <X className="w-4 h-4 transition-transform duration-200 group-hover/remove:scale-110 group-hover/remove:rotate-90" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -340,12 +340,12 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
               type="button"
               onClick={handleRetryBlocks}
               disabled={isRetrying}
-              className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)] group/retry"
+              className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
               style={{ opacity: isRetrying ? 0.65 : 1 }}
               title="Riprova solo i blocchi inclusi senza revisione"
               aria-label="Riprova revisione"
             >
-              <RotateCcw className={`w-4 h-4 transition-transform duration-500 ease-out ${isRetrying ? 'animate-spin' : 'group-hover/retry:-rotate-180 group-hover/retry:scale-105'}`} />
+              <RotateCcw className={`w-4 h-4${isRetrying ? ' animate-spin' : ''}`} />
               <span className="sr-only">{isRetrying ? 'Riprovo…' : 'Riprova revisione'}</span>
             </button>
           )}
@@ -364,11 +364,11 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
           <button
             type="button"
             onClick={() => onRemove(file.id)}
-            className="icon-button compact-icon-button group/remove"
+            className="icon-button compact-icon-button"
             title="Rimuovi dai Recenti (resta nell'Archivio)"
             aria-label="Rimuovi dai Recenti"
           >
-            <X className="w-4 h-4 transition-transform duration-200 group-hover/remove:scale-110 group-hover/remove:rotate-90" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>

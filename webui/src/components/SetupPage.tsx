@@ -6,6 +6,7 @@ import { GEMINI_KEY_PATTERN } from '../utils';
 import { BrandLogo } from './BrandLogo';
 import { SetupErrorNotice } from './SetupErrorNotice';
 import { enterTransition } from '../motion';
+import { useChangedSinceMount } from '../hooks/useChangedSinceMount';
 
 interface SetupPageProps {
   onSaved: (key: string, model?: string) => void;
@@ -22,6 +23,7 @@ export function SetupPage({
 }: SetupPageProps) {
   const [setupKeyInput, setSetupKeyInput] = useState('');
   const [setupKeyShowRaw, setSetupKeyShowRaw] = useState(false);
+  const visibilitySwap = useChangedSinceMount(setupKeyShowRaw) ? ' icon-swap-in' : '';
   const [setupKeySaving, setSetupKeySaving] = useState(false);
   const [setupKeyError, setSetupKeyError] = useState<ValidationCheck | null>(null);
   const setLocalError = (message: string) => setSetupKeyError({ id: 'setup', label: 'Configurazione', status: 'error', message });
@@ -126,7 +128,7 @@ export function SetupPage({
                 className="touch-hit absolute inset-y-0 right-3.5 z-10 flex items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                 aria-label={setupKeyShowRaw ? 'Nascondi chiave' : 'Mostra chiave'}
               >
-                {setupKeyShowRaw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                {setupKeyShowRaw ? <EyeOff className={`w-3.5 h-3.5${visibilitySwap}`} /> : <Eye className={`w-3.5 h-3.5${visibilitySwap}`} />}
               </button>
             </div>
 

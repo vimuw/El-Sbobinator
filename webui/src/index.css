@@ -888,10 +888,6 @@ button {
   transform: none;
 }
 
-.app-button-secondary.is-settings-action:hover:not(:disabled) .settings-refresh-icon {
-  transform: rotate(180deg);
-}
-
 .app-button-secondary.is-settings-action.is-icon {
   width: var(--control-height-md);
   height: var(--control-height-md);
@@ -1331,10 +1327,6 @@ button {
   box-shadow: none;
 }
 
-.modal-icon-button svg {
-  transition: transform var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out);
-}
-
 .icon-button.modal-icon-button {
   background: transparent;
   border: 1px solid transparent;
@@ -1343,10 +1335,6 @@ button {
 
 .modal-icon-button:hover {
   transform: translateY(-0.5px);
-}
-
-.modal-icon-button:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .modal-icon-button:active {
@@ -2464,11 +2452,11 @@ button {
   margin-left: 0.3rem;
 }
 
-.editor-more-button svg {
+.editor-button svg.lucide-chevron-down {
   transition: transform var(--duration-state) var(--ease-out);
 }
 
-.editor-more-button[aria-expanded="true"] svg {
+.editor-button[aria-expanded="true"] svg.lucide-chevron-down {
   transform: rotate(180deg);
 }
 
@@ -2780,7 +2768,7 @@ button {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.find-bar-btn svg {
+.find-bar-btn svg:not(.lucide-x) {
   transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
 }
 
@@ -2789,8 +2777,10 @@ button {
   color: var(--text-primary);
 }
 
-.find-bar-btn:hover:not(:disabled) svg {
-  transform: scale(1.08);
+@media (hover: hover) {
+  .find-bar-btn:hover:not(:disabled) svg:not(.lucide-x) {
+    transform: scale(1.08);
+  }
 }
 
 .find-bar-btn:active:not(:disabled) {
@@ -3089,17 +3079,9 @@ button {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.toc-left-close svg {
-  transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
-}
-
 .toc-left-close:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
-}
-
-.toc-left-close:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .toc-left-close:active {
@@ -4106,38 +4088,163 @@ input::-webkit-contacts-auto-fill-button {
   70% { transform: translateX(-0.5px); }
 }
 
-/* ── Icon micro-animations outside the sidebar ─────────── */
-/* Same rules as the sidebar's: a part of the icon moves on hover, only straight shifts or a
-   short turn, never on touch screens. Selectors follow lucide's classes; the DOM tests of the
-   editor, the player, the queue, the sort menu and the trash buttons check they are still there. */
-.editor-fullpage-back svg,
-.editor-fullpage-docx svg > *,
+/* ── Unified icon micro-animations across the app ─────────── */
+/* Same grammar as the sidebar's: each icon moves a semantic part (or takes a clean whole-step
+   turn / straight shift) on hover, never on touch screens, never when disabled. Centralizing
+   by lucide class guarantees the same icon animates identically in Settings, Archive, Queue,
+   Editor and menus; DOM tests check the lucide classes are still there. */
+svg.lucide-arrow-left,
+svg.lucide-arrow-right,
 .completed-open-button svg,
-.queue-text-button svg,
+svg.lucide-play,
+svg.lucide-plus,
+svg.lucide-x,
+svg.lucide-life-buoy,
+svg.lucide-mail,
+svg.lucide-bug,
+svg.lucide-cloud,
+svg.lucide-eye,
 .player-control svg.lucide-rotate-ccw,
 .player-control svg.lucide-rotate-cw,
-svg.lucide-trash-2 > * {
+svg.lucide-trash-2 > *,
+svg.lucide-download > *,
+svg.lucide-upload > *,
+svg.lucide-folder-up > *,
+svg.lucide-folder-plus > :not(:last-child),
+svg.lucide-folder-minus > :first-child,
+svg.lucide-log-out > *,
+svg.lucide-external-link > *,
+svg.lucide-copy > *,
+svg.lucide-settings > path,
+svg.lucide-sliders-horizontal > *,
+svg.lucide-hard-drive > *,
+svg.lucide-file-search > :nth-child(n + 3),
+svg.lucide-eye-off > :last-child {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+  transition:
+    transform var(--duration-slow) var(--ease-spring-soft),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Centered on the inner "+" of FolderPlus (12, 13) and the sync arrows of CloudSync (12, 16). */
+svg.lucide-folder-plus > :not(:last-child) {
+  transform-origin: 12px 13px;
+}
+
+svg.lucide-cloud-sync > :not(:nth-child(3)) {
+  transform-box: view-box;
+  transform-origin: 12px 16px;
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Full half-turns wind smoothly without a spring overshoot. */
+svg.lucide-rotate-ccw,
+svg.lucide-refresh-cw {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transition:
+    transform var(--duration-slow) var(--ease-out),
+    color var(--duration-state) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+/* Parts that step past the 24x24 view box must not be clipped at its edge. */
+svg.lucide-trash-2,
+svg.lucide-upload,
+svg.lucide-log-out,
+svg.lucide-external-link,
+svg.lucide-copy,
+svg.lucide-cloud {
+  overflow: visible;
 }
 
 @media (hover: hover) {
-  /* Directions: back slides left, download drops into the tray, open goes where it points. */
-  .editor-fullpage-back:hover svg {
+  /* Directions: back slides left, forward slides right, open steps up-right. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-arrow-left {
     transform: translateX(-2px);
   }
 
-  .editor-fullpage-docx:hover:not(:disabled) .lucide-download > :not(:nth-child(2)) {
-    transform: translateY(2px);
+  :is(button, a, [role="menuitem"], .archive-session-card):hover:not(:disabled) svg.lucide-arrow-right {
+    transform: translateX(2px);
   }
 
-  .completed-open-button:hover svg {
+  .completed-open-button:hover:not(:disabled) svg {
     transform: translate(1.5px, -1.5px);
   }
 
-  .queue-text-button:hover .lucide-arrow-right {
+  /* External link: the arrow steps out top-right while the box stays anchored. */
+  :is(a, button, [role="menuitem"]):hover:not(:disabled) svg.lucide-external-link > :not(:last-child) {
+    transform: translate(1.5px, -1.5px);
+  }
+
+  /* Download drops its arrow into the tray; upload and folder-up lift theirs out. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-download > :not(:nth-child(2)) {
+    transform: translateY(2px);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-upload > :not(:nth-child(3)) {
+    transform: translateY(-2px);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-up > :not(:first-child) {
+    transform: translateY(-2px);
+  }
+
+  /* Folder actions: the inner "+" turns a quarter step, the minus nudges left. */
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-plus > :not(:last-child) {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-folder-minus > :first-child {
+    transform: translateX(-1.5px);
+  }
+
+  /* Log out: the arrow steps out of the door frame. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-log-out > :not(:last-child) {
     transform: translateX(2px);
+  }
+
+  /* Copy: the two sheets part subtly. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-copy > rect {
+    transform: translate(1px, 1px);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-copy > path {
+    transform: translate(-1px, -1px);
+  }
+
+  /* Every delete: the bin lifts its lid (the rim and the handle), wherever it is. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-trash-2 > :nth-child(n + 4) {
+    transform: translateY(-2px);
+  }
+
+  /* Every close/dismiss X and every add/create Plus turns a crisp quarter step.
+     Stepper "+" buttons (.player-round-btn, .editor-button) stay still. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-x {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a, [role="menuitem"]):hover:not(:disabled):not(.player-round-btn, .editor-button) svg.lucide-plus {
+    transform: rotate(90deg);
+  }
+
+  /* Play steps forward on action buttons (the audio player uses icon-swap-in on state change). */
+  :is(button, [role="menuitem"]):hover:not(:disabled):not(.player-control, .player-hover-pill) svg.lucide-play {
+    transform: translateX(1.5px);
+  }
+
+  /* Retry / restore winds back half a turn; refresh / reconnect turns forward half a turn. */
+  :is(button, [role="menuitem"]):hover:not(:disabled):not(.player-control) svg.lucide-rotate-ccw:not(.animate-spin) {
+    transform: rotate(-180deg);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-refresh-cw:not(.animate-spin) {
+    transform: rotate(180deg);
   }
 
   /* The player's 10-second jumps turn the way they jump; the "10" inside stays still. */
@@ -4149,9 +4256,62 @@ svg.lucide-trash-2 > * {
     transform: rotate(25deg);
   }
 
-  /* Every delete: the bin lifts its lid (the rim and the handle), wherever it is. */
-  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-trash-2 > :nth-child(n + 4) {
-    transform: translateY(-2px);
+  /* Settings gear turns one tooth (6 lobes, 60deg) wherever it opens settings. */
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-settings > path {
+    transform: rotate(60deg);
+  }
+
+  /* Settings navigation & Drive / Support action icons: same crisp grammar as the sidebar. */
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(3),
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(4) {
+    transform: translateX(-2px);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-sliders-horizontal > :nth-child(8) {
+    transform: translateX(2px);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-cloud {
+    animation: sidebar-drive-bob 680ms var(--ease-out);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-cloud-sync > :not(:nth-child(3)) {
+    transform: rotate(-180deg);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(1) {
+    animation: hard-drive-led 560ms var(--ease-out);
+  }
+
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(4) {
+    animation: hard-drive-led 560ms var(--ease-out) 110ms;
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-life-buoy {
+    transform: rotate(90deg);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-bug {
+    animation: sidebar-warning-tilt 560ms var(--ease-out);
+  }
+
+  :is(button, a):hover:not(:disabled) svg.lucide-mail {
+    transform: translateY(-1.5px);
+  }
+
+  /* Full-text search: the magnifying glass scans across the page. */
+  :is(button, .archive-session-card):hover:not(:disabled) svg.lucide-file-search > :nth-child(n + 3) {
+    transform: translate(1px, -1px);
+  }
+
+  /* Key visibility toggle: eye blinks, crossed eye replays its slash like CloudOff. */
+  button:hover:not(:disabled) svg.lucide-eye {
+    animation: eye-blink 280ms var(--ease-out);
+  }
+
+  button:hover:not(:disabled) svg.lucide-eye-off > :last-child {
+    stroke-dasharray: 29 29;
+    animation: sidebar-drive-slash 460ms var(--ease-out) backwards;
   }
 }
 
@@ -4163,16 +4323,15 @@ svg.lucide-trash-2 > * {
   transform: rotate(70deg);
 }
 
-/* The queue's start pill: Play steps forward, "Riprendi" winds back half a turn like the cards'
-   own Riprova (QueueFileCard, -rotate-180), on the shared slow beat without a spring. */
-.queue-start-button svg {
-  transform-box: view-box;
-  transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+@keyframes hard-drive-led {
+  0%, 100% { opacity: 1; }
+  35% { opacity: 0.25; }
+  65% { opacity: 1; }
 }
 
-.queue-start-button svg.lucide-rotate-ccw {
-  transition: transform var(--duration-slow) var(--ease-out);
+@keyframes eye-blink {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(0.18); }
 }
 
 /* The archive's sort button: the two arrows part, the up one up and the down one down, on hover
@@ -4200,14 +4359,6 @@ svg.lucide-trash-2 > * {
 }
 
 @media (hover: hover) {
-  .queue-start-button:hover:not(:disabled) .lucide-play {
-    transform: translateX(1.5px);
-  }
-
-  .queue-start-button:hover:not(:disabled) .lucide-rotate-ccw {
-    transform: rotate(-180deg);
-  }
-
   .sort-menu-button:hover svg {
     opacity: 1;
   }
@@ -4221,9 +4372,9 @@ svg.lucide-trash-2 > * {
   }
 }
 
-/* An icon that swaps on a state (play/pause, the player pill) pops in; the component adds the
-   class only after the state first changes (useChangedSinceMount). `backwards` only, so the
-   hover transforms above keep working once it has played. */
+/* An icon that swaps on a state (play/pause, the player pill, key visibility) pops in; the
+   component adds the class only after the state first changes (useChangedSinceMount). `backwards`
+   only, so the hover transforms above keep working once it has played. */
 .icon-swap-in {
   animation: icon-swap-in 240ms var(--ease-spring-soft) backwards;
 }
@@ -4232,8 +4383,9 @@ svg.lucide-trash-2 > * {
   from { transform: scale(0.5); opacity: 0; }
 }
 
-/* A tick that appears as a confirmation (copied, saved) draws itself from its short stroke.
-   The path is about 22.6 units long; a negative offset reveals it from its end, the left. */
+/* A tick that appears as a confirmation (copied, saved, relinked) draws itself from its short
+   stroke. The path is about 22.6 units long; a negative offset reveals it from its end, the left. */
+.icon-check-draw path,
 .editor-fullpage-copy.is-copied .lucide-check path,
 .editor-copied-toast .lucide-check path,
 .editor-autosave-badge .lucide-check path {
@@ -4463,12 +4615,14 @@ svg.lucide-trash-2 > * {
   transform: scale(0.98);
 }
 
-.kebab-item svg {
+.kebab-item svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
   transition: transform var(--duration-state) var(--ease-spring);
 }
 
-.kebab-item:hover svg {
-  transform: scale(1.1);
+@media (hover: hover) {
+  .kebab-item:hover:not(:disabled) svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
+    transform: scale(1.1);
+  }
 }
 
 .kebab-item.is-active {
@@ -4526,14 +4680,6 @@ svg.lucide-trash-2 > * {
 
 .folder-card-new:active {
   transform: scale(0.98);
-}
-
-.folder-card-new svg {
-  transition: transform var(--duration-base) var(--ease-spring-soft);
-}
-
-.folder-card-new:hover svg {
-  transform: scale(1.05);
 }
 
 .folder-color-dot {
@@ -4809,17 +4955,9 @@ svg.lucide-trash-2 > * {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.search-pill-clear svg {
-  transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
-}
-
 .search-pill-clear:hover {
   background: var(--accent-subtle);
   color: var(--text-muted);
-}
-
-.search-pill-clear:hover svg {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .search-pill-clear:active {
@@ -5447,23 +5585,6 @@ svg.lucide-trash-2 > * {
 
 .archive-action-button:active {
   transform: scale(0.96);
-}
-
-.recent-session-arrow {
-  transition: transform var(--duration-state) var(--ease-spring);
-}
-
-.archive-session-card:hover .recent-session-arrow,
-.recent-session-action:hover .recent-session-arrow {
-  transform: translateX(3px);
-}
-
-.folder-add-lessons-plus {
-  transition: transform var(--duration-state) var(--ease-spring);
-}
-
-.folder-add-lessons-btn:hover .folder-add-lessons-plus {
-  transform: rotate(90deg) scale(1.1);
 }
 
 .folder-add-lessons-badge {

@@ -116,7 +116,7 @@ export function ArchiveSelectionBar({
           title={onMove ? 'Sposta le sbobine selezionate in una raccolta' : 'Aggiungi le sbobine selezionate a una raccolta'}
         >
           <FolderPlus
-            className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/add:scale-110 group-hover/add:-translate-y-0.5"
+            className="w-4 h-4 shrink-0"
             style={{ color: 'var(--accent-text)' }}
           />
           <span>{onMove ? 'Sposta in…' : 'Aggiungi'}</span>
@@ -179,7 +179,7 @@ export function ArchiveSelectionBar({
                 className="group/newfolder w-full flex items-center gap-2 min-h-10 px-3 py-2 rounded-lg text-sm font-semibold tracking-tight text-left transition-colors cursor-pointer hover:bg-[var(--bg-hover)]"
                 style={{ color: 'var(--accent-text)' }}
               >
-                <Plus className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/newfolder:rotate-90 group-hover/newfolder:scale-110" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>Nuova raccolta...</span>
               </button>
             </motion.div>
@@ -197,7 +197,7 @@ export function ArchiveSelectionBar({
           title="Rimuovi le sbobine selezionate dalla raccolta"
         >
           <FolderMinus
-            className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/remove:scale-110 group-hover/remove:-translate-y-0.5"
+            className="w-4 h-4 shrink-0"
             style={{ color: 'var(--text-primary)', opacity: 0.85 }}
           />
           <span>Rimuovi</span>
@@ -214,7 +214,7 @@ export function ArchiveSelectionBar({
           title="Elimina le sbobine selezionate da questo browser"
         >
           <Trash2
-            className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/del:scale-110 group-hover/del:-translate-y-0.5"
+            className="w-4 h-4 shrink-0"
             style={{ color: 'var(--error-text)' }}
           />
           <span>Elimina</span>
@@ -235,7 +235,7 @@ export function ArchiveSelectionBar({
             title="Annulla selezione"
           >
             <X
-              className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/close:scale-110 group-hover/close:rotate-90"
+              className="w-4 h-4 shrink-0"
               style={{ color: 'var(--text-primary)', opacity: 0.8 }}
             />
           </button>

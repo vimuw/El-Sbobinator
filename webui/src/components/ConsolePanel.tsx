@@ -158,7 +158,7 @@ export const ConsolePanel = memo(function ConsolePanel({
               title={isCopied ? 'Copiato!' : 'Copia tutto'}
               style={{ color: isCopied ? 'var(--console-success, var(--success-text))' : 'var(--console-heading)', transition: 'color 0.2s' }}
             >
-              {isCopied ? <Check size={13} /> : <Copy size={13} />}
+              {isCopied ? <Check size={13} className="icon-check-draw" /> : <Copy size={13} />}
             </button>
           )}
           <button
@@ -167,7 +167,7 @@ export const ConsolePanel = memo(function ConsolePanel({
             title={isConsoleExpanded ? 'Riduci' : 'Espandi'}
             style={{ color: 'var(--console-heading)' }}
           >
-            <ChevronDown size={15} style={{ transform: isConsoleExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
+            <ChevronDown size={15} style={{ transform: isConsoleExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform var(--duration-state) var(--ease-out)' }} />
           </button>
           {onClose && (
             <button

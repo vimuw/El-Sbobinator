@@ -876,6 +876,28 @@ describe('app surfaces', () => {
     expect(index).not.toContain('prefers-reduced-motion');
   });
 
+  it('animates shared Lucide icons centrally without orphaned or conflicting hover overrides', () => {
+    // Orphaned settings-refresh-icon rule stays removed; RefreshCw and its peers use the shared
+    // lucide-class hover block inside @media (hover: hover).
+    expect(index).not.toContain('settings-refresh-icon');
+    expect(index).not.toContain('folder-add-lessons-plus');
+    expect(index).not.toContain('recent-session-arrow');
+
+    // Kebab menus do not stack generic scale(1.1) on top of icons with semantic animations.
+    expect(index).toMatch(/\.kebab-item:hover:not\(:disabled\) svg:not\([^)]*\.lucide-trash-2[^)]*\.lucide-download[^)]*\.lucide-x/);
+
+    // Components do not re-introduce inline Tailwind group-hover transform overrides on centrally
+    // animated Lucide icons (which caused double animations and missed @media (hover: hover)).
+    const centralIcons = ['Trash2', 'RotateCcw', 'RefreshCw', 'X', 'Plus', 'FolderPlus', 'FolderMinus', 'ArrowLeft', 'FileSearch'];
+    const inlineHoverTransform = new RegExp(
+      `<(?:${centralIcons.join('|')})\\b[^>]*group-hover\\/[\\w-]+:(?:-?(?:rotate|translate)|scale)-`,
+    );
+    const offenders = componentSources
+      .filter(({ source }) => inlineHoverTransform.test(source))
+      .map(({ file }) => file);
+    expect(offenders).toEqual([]);
+  });
+
   it('guards mascot hover rules for touchscreens and replays click glints while hovered', () => {
     const mascot = stylesheet('./components/MascotSvg.css');
     const brandLogo = stylesheet('./components/BrandLogo.css');
