@@ -185,7 +185,7 @@ describe('runWebFile', () => {
     expect([...records.values()][0].archiveSessionDir).toBe('web-session://s1');
     expect(named('processDone')).toEqual([expect.objectContaining({ cancelled: false, completed: 1, failed: 0, total: 1 })]);
     // Phase times in minutes and seconds (the test clock never moves).
-    expect(named('appendConsole')).toContain('Tempi: taglio 0 s, codifica 0 s, trascrizione 0 s, revisione 0 s.');
+    expect(named('appendConsole')).toContain('Tempi: totale 0 s (taglio 0 s, trascrizione 0 s, revisione 0 s; codifica audio in parallelo: 0 s).');
     expect(events.at(-1)![0]).toBe('processDone');
     expect(audio.disposed).toBe(1);
   });
@@ -207,8 +207,14 @@ describe('runWebFile', () => {
 
   it('applies the model chosen now to a session that has no chunk yet', async () => {
     const fetchMock = mockGemini([okText(chunkText(1)), okText('## R\n\nTesto rivisto.')]);
-    // Stopped after the cut with 3.8 Flash: two planned chunks, none transcribed.
-    const stale = await checkpoint('phase1', { chunkTexts: [], settings: defaultSettings('gemini-3.8-flash') });
+    // Stopped after the cut with 3.8 Flash: two planned chunks, none transcribed, plus stale timings.
+    const stale = await checkpoint('phase1', {
+      chunkTexts: [],
+      settings: defaultSettings('gemini-3.8-flash'),
+      phaseMs: { cut: 2_000, encode: 45_000, phase1: 74_000, phase2: 0 },
+      resumes: 2,
+      keyRotations: 1,
+    });
     const askRegenerate = vi.fn(async () => false);
     const { options, named, records } = setup({ model: 'gemini-3.6-flash', askRegenerate }, [stale]);
 
@@ -221,6 +227,10 @@ describe('runWebFile', () => {
     expect(saved.settings).toEqual(defaultSettings('gemini-3.6-flash'));
     // Planned again with the new chunk length, not refused as a different file.
     expect(saved.plan).toHaveLength(1);
+    // Stale timings and counters from the abandoned first-chunk attempt are cleared (only this run's fakeAudio cutMs=3 / encodeMs=5 remain).
+    expect(saved.phaseMs).toEqual({ cut: 3, encode: 5, phase1: 0, phase2: 0 });
+    expect(saved.resumes).toBe(0);
+    expect(saved.keyRotations).toBe(0);
   });
 
   it('keeps the session model once a chunk is transcribed', async () => {
@@ -377,6 +387,51 @@ describe('runWebFile', () => {
     expect(named('fileDone')).toEqual([]);
     // The section is still to revise when the run resumes.
     expect([...records.values()][0]).toMatchObject({ stage: 'phase2', revised: [null], failedBlocks: [] });
+  });
+
+  it('cancels a pending askNewKey prompt without aborting the run when a sibling phase-2 section hits a per-minute pause', async () => {
+    const phase2State = await checkpoint('phase2', {
+      macroBlocks: ['## Sezione 1\n\nContenuto 1.', '## Sezione 2\n\nContenuto 2.'],
+      revised: [null, null],
+      pendingRetry: [],
+      failedBlocks: [],
+    });
+    let sec1Calls = 0;
+    let promptOpened!: () => void;
+    const promptReady = new Promise<void>(resolve => { promptOpened = resolve; });
+    let receivedSignal: AbortSignal | undefined;
+
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { contents: Array<{ parts: Array<{ text?: string }> }> };
+      const text = body.contents[0].parts[0].text ?? '';
+      if (text.includes('Sezione 1')) {
+        sec1Calls += 1;
+        if (sec1Calls === 2) await promptReady;
+        return new Response(JSON.stringify(minute.json), { status: 429 });
+      }
+      return new Response(JSON.stringify(quota.json), { status: 429 });
+    }));
+
+    const askNewKey = vi.fn((promptSignal?: AbortSignal) => {
+      receivedSignal = promptSignal;
+      promptOpened();
+      return new Promise<string | null | 'timeout'>(resolve => {
+        if (promptSignal?.aborted) {
+          resolve(null);
+          return;
+        }
+        promptSignal?.addEventListener('abort', () => resolve(null), { once: true });
+      });
+    });
+
+    const { options, named, controller } = setup({ askNewKey }, [phase2State]);
+    await expect(runWebFile(options)).resolves.toBe('paused');
+
+    expect(askNewKey).toHaveBeenCalledTimes(1);
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(controller.signal.aborted).toBe(false);
+    expect(named('fileFailed')).toEqual([expect.objectContaining({ error: 'processing_failed', retry_reason: 'circuit_breaker_paused' })]);
+    expect(named('processDone')).toEqual([expect.objectContaining({ paused: 1, cancelled: false })]);
   });
 
   it('pauses on a per-minute quota that outlasts the wait, without calling Gemini busy', async () => {

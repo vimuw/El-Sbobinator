@@ -56,7 +56,7 @@ export interface WebRunOptions {
   /** Shows the regenerate/resume dialog and waits for answer_regenerate. */
   askRegenerate: (mode: 'completed' | 'resume', sessionDir: string) => Promise<RegenerateAnswer>;
   /** Shows the new key dialog and waits for answer_new_key. */
-  askNewKey: () => Promise<string | null | 'timeout'>;
+  askNewKey: (signal?: AbortSignal) => Promise<string | null | 'timeout'>;
   saveArchive: (session: Omit<ArchiveSession, 'session_dir' | 'html_path'>, body: string) => Promise<ArchiveSession>;
   /** The archived sbobina's name, or null when it is gone (deleted or in the trash). */
   archivedName: (sessionDir: string) => Promise<string | null>;
@@ -228,6 +228,9 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
     if (isFresh(state)) {
       state.settings = defaultSettings(chosen);
       state.plan = undefined;
+      state.phaseMs = { cut: 0, encode: 0, phase1: 0, phase2: 0 };
+      state.resumes = 0;
+      state.keyRotations = 0;
     } else if (sanitizeModelName(state.settings.model) !== state.settings.model) {
       // A model Google retired (2.5 Flash) goes on with its successor, which the session then records.
       const successor = sanitizeModelName(state.settings.model);
@@ -248,9 +251,11 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
       now,
       geminiBase: options.geminiBase,
       usage: options.usage,
-      requestNewKey: async () => {
+      requestNewKey: async promptSignal => {
+        if (promptSignal?.aborted || signal.aborted) throw new CancelledError('annullato');
         emit('appendConsole', '⚠ Quota esaurita su tutte le chiavi: inserisci una nuova chiave per continuare.');
-        const key = await options.askNewKey();
+        const key = await options.askNewKey(promptSignal);
+        if (promptSignal?.aborted || signal.aborted) throw new CancelledError('annullato');
         if (key === 'timeout') {
           emit('appendConsole', '⚠ Nessuna nuova chiave API inserita in tempo: sbobina in pausa, potrai riprenderla quando vuoi.');
           throw new QuotaDailyLimitError('api_key_prompt_timeout');
@@ -283,7 +288,11 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
       await store.save(state);
     }
     const timing = state.phaseMs;
-    emit('appendConsole', `Tempi: taglio ${duration(timing.cut)}, codifica ${duration(timing.encode)}, trascrizione ${duration(timing.phase1)}, revisione ${duration(timing.phase2)}.`);
+    const totalMs = timing.cut + timing.phase1 + timing.phase2;
+    emit(
+      'appendConsole',
+      `Tempi: totale ${duration(totalMs)} (taglio ${duration(timing.cut)}, trascrizione ${duration(timing.phase1)}, revisione ${duration(timing.phase2)}; codifica audio in parallelo: ${duration(timing.encode)}).`,
+    );
     outcome = finish(state, sessionDir, archivedName);
     return outcome;
   } catch (error) {

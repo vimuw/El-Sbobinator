@@ -366,7 +366,53 @@ describe('web host with the real pipeline', () => {
     await vi.waitFor(() => expect(named('askNewKey')).toHaveLength(1));
     await api.stop_processing!();
     await finished();
+    expect(named('dismissNewKey')).toHaveLength(1);
     expect(named('processDone')).toEqual([expect.objectContaining({ cancelled: true })]);
+  });
+
+  it('dismisses an open new-key modal and pauses without cancelling when a sibling phase-2 section hits a per-minute limit', async () => {
+    const audio = new File(['audio per fase 2'], 'Lezione.mp3');
+    const phase2State = newSession('phase2-abort-prompt', await fileIdentity(audio, audio.name), defaultSettings('gemini-3.8-flash'));
+    phase2State.stage = 'phase2';
+    phase2State.plan = [{ index: 0, startSec: 0, durationSec: 900 }];
+    phase2State.chunkTexts = [chunkText(1)];
+    phase2State.macroBlocks = ['## Sezione 1\n\nContenuto 1.', '## Sezione 2\n\nContenuto 2.'];
+    phase2State.revised = [null, null];
+    phase2State.pendingRetry = [];
+    phase2State.failedBlocks = [];
+    await store.save(phase2State);
+
+    const minuteMessage = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 10, model: gemini-3.8-flash';
+    const minuteQuota: Reply = { status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: minuteMessage, details: [
+      { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] },
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '13s' },
+    ] } } };
+
+    let sec1Calls = 0;
+    const { api, named, finished } = host(1);
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { contents: Array<{ parts: Array<{ text?: string }> }> };
+      const text = body.contents[0].parts[0].text ?? '';
+      if (text.includes('Sezione 1')) {
+        sec1Calls += 1;
+        if (sec1Calls === 2) {
+          await vi.waitFor(() => expect(named('askNewKey')).toHaveLength(1));
+        }
+        return new Response(JSON.stringify(minuteQuota.json), { status: 429 });
+      }
+      return new Response(JSON.stringify(quota.json), { status: 429 });
+    }));
+
+    const [queued] = await api.upload_browser_files!([audio]);
+    await api.start_processing!([queued], KEY, true, 'gemini-3.8-flash');
+    await vi.waitFor(() => expect(named('askRegenerate')).toHaveLength(1));
+    await api.answer_regenerate!(false);
+
+    await finished();
+    expect(named('askNewKey')).toHaveLength(1);
+    expect(named('dismissNewKey')).toHaveLength(1);
+    expect(named('fileFailed')).toEqual([expect.objectContaining({ error: 'processing_failed', retry_reason: 'circuit_breaker_paused' })]);
+    expect(named('processDone')).toEqual([expect.objectContaining({ paused: 1, cancelled: false })]);
   });
 
   describe('retry_failed_revision_blocks', () => {

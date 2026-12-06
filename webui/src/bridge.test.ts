@@ -98,7 +98,7 @@ describe('createBridge', () => {
       onBatchStart,
     });
 
-    bridge.updatePhase('Fase 1/3');
+    bridge.updatePhase('Fase 1/2');
     bridge.setCurrentFile({ id: 'abc', index: 0, total: 1 });
 
     expect(onBatchStart).toHaveBeenCalledTimes(2);

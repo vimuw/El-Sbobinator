@@ -187,18 +187,20 @@ export interface WebHostOptions {
 
 type AnswerSlot<T> = { current: ((value: T) => void) | null };
 
-/** Resolves with the UI's answer, or timeoutValue after ms, or cancelValue when the run stops. */
-function waitForAnswer<T>(slot: AnswerSlot<T>, timeoutValue: T, cancelValue: T, ms: number, signal: AbortSignal): Promise<T> {
+/** Resolves with the UI's answer, or timeoutValue after ms, or cancelValue when any signal aborts. */
+function waitForAnswer<T>(slot: AnswerSlot<T>, timeoutValue: T, cancelValue: T, ms: number, ...signals: AbortSignal[]): Promise<T> {
+  const unique = [...new Set(signals)];
+  if (unique.some(signal => signal.aborted)) return Promise.resolve(cancelValue);
   return new Promise(resolve => {
     const done = (value: T) => {
       clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
+      for (const signal of unique) signal.removeEventListener('abort', onAbort);
       if (slot.current === done) slot.current = null;
       resolve(value);
     };
     const timer = setTimeout(() => done(timeoutValue), ms);
     const onAbort = () => done(cancelValue);
-    signal.addEventListener('abort', onAbort, { once: true });
+    for (const signal of unique) signal.addEventListener('abort', onAbort, { once: true });
     slot.current = done;
   });
 }
@@ -367,10 +369,12 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
   // Main key first, then the saved ones, without duplicates.
   const runKeys = (apiKey: string) => [...new Set([apiKey.trim(), ...loadWebKeys()].filter(Boolean))];
   // The NewKeyModal: a key for this run only; closing it stops the run, no answer pauses it.
-  const askNewKey = async (signal: AbortSignal) => {
+  const askNewKey = async (signal: AbortSignal, promptSignal?: AbortSignal) => {
+    const signals = promptSignal && promptSignal !== signal ? [signal, promptSignal] : [signal];
+    if (signals.some(item => item.aborted)) return null;
     emit('askNewKey');
-    const answer = await waitForAnswer(newKeyAnswer, 'timeout', null, NEW_KEY_TIMEOUT_MS, signal);
-    if (answer === 'timeout') emit('dismissNewKey');
+    const answer = await waitForAnswer(newKeyAnswer, 'timeout', null, NEW_KEY_TIMEOUT_MS, ...signals);
+    if (answer === 'timeout' || signals.some(item => item.aborted)) emit('dismissNewKey');
     return answer;
   };
 
@@ -543,7 +547,7 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
             emit('askRegenerate', { filename: file.name, mode, sessionDir });
             return waitForAnswer<RegenerateAnswer>(regenerateAnswer, 'timeout', null, REGENERATE_TIMEOUT_MS, run.signal);
           },
-          askNewKey: () => askNewKey(run.signal),
+          askNewKey: promptSignal => askNewKey(run.signal, promptSignal),
           saveArchive,
           // A sbobina in the trash no longer counts as done: the run makes a new one.
           archivedName: async sessionDir => {
@@ -621,8 +625,9 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
           now: () => performance.now(),
           geminiBase: options.geminiBase,
           usage,
-          requestNewKey: async () => {
-            const answer = await askNewKey(run.signal);
+          requestNewKey: async promptSignal => {
+            const answer = await askNewKey(run.signal, promptSignal);
+            if (promptSignal?.aborted || run.signal.aborted) throw new CancelledError('annullato');
             if (answer === null || answer === 'timeout') {
               run.abort();
               throw new CancelledError('annullato');

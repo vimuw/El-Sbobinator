@@ -122,7 +122,7 @@ describe('QueuePage Component', () => {
       <QueuePage
         {...defaultProps}
         files={[{ ...queuedFile, status: 'processing', startedAt: Date.now() }]}
-        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/3: trascrizione (chunk 1/4)', activeProgress: 12 }}
+        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/2: trascrizione (chunk 1/4)', activeProgress: 12 }}
       />,
     );
 
@@ -180,7 +180,7 @@ describe('QueuePage Component', () => {
       <QueuePage
         {...props}
         files={[{ ...pausedFile, status: 'processing', startedAt: Date.now() }]}
-        progress={{ ...props.progress, appState: 'processing', currentPhase: 'Fase 1/3: trascrizione (chunk 2/4)' }}
+        progress={{ ...props.progress, appState: 'processing', currentPhase: 'Fase 1/2: trascrizione (chunk 2/4)' }}
       />,
     );
     await screen.findByTestId('processing-banner-slot');
@@ -197,7 +197,7 @@ describe('QueuePage Component', () => {
       <QueuePage
         {...defaultProps}
         files={[{ ...queuedFile, status: 'processing', startedAt: Date.now() }, ...done]}
-        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/3: trascrizione (chunk 1/4)', activeProgress: 12 }}
+        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/2: trascrizione (chunk 1/4)', activeProgress: 12 }}
         actions={{ ...defaultProps.actions, handleQueueStop }}
         onOpenArchive={onOpenArchive}
       />,
@@ -241,7 +241,7 @@ describe('QueuePage Component', () => {
       <QueuePage
         {...defaultProps}
         files={[{ ...queuedFile, status: 'processing', startedAt: Date.now() }]}
-        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/3: trascrizione (chunk 1/4)', activeProgress: 12 }}
+        progress={{ ...defaultProps.progress, appState: 'processing', currentPhase: 'Fase 1/2: trascrizione (chunk 1/4)', activeProgress: 12 }}
         {...overrides}
       />
     );

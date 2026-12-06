@@ -554,15 +554,15 @@ describe('processingReducer', () => {
   });
 
   it('bridge/update_phase returns same state when phase unchanged (early return)', () => {
-    const state = { ...initialProcessingState, currentPhase: 'Fase 1/3' };
-    const next = processingReducer(state, { type: 'bridge/update_phase', text: 'Fase 1/3' });
+    const state = { ...initialProcessingState, currentPhase: 'Fase 1/2' };
+    const next = processingReducer(state, { type: 'bridge/update_phase', text: 'Fase 1/2' });
     expect(next).toBe(state);
   });
 
   it('bridge/update_phase updates currentPhase when changed', () => {
-    const state = { ...initialProcessingState, currentPhase: 'Fase 1/3' };
-    const next = processingReducer(state, { type: 'bridge/update_phase', text: 'Fase 2/3' });
-    expect(next.currentPhase).toBe('Fase 2/3');
+    const state = { ...initialProcessingState, currentPhase: 'Fase 1/2' };
+    const next = processingReducer(state, { type: 'bridge/update_phase', text: 'Fase 2/2' });
+    expect(next.currentPhase).toBe('Fase 2/2');
   });
 
   it('bridge/update_model returns same state when model unchanged', () => {

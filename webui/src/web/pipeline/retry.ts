@@ -153,6 +153,8 @@ export interface RetryEnv {
   notice(text: string): void;
   restorePhase(): void;
   log(line: string): void;
+  /** Called once when a per-minute 429 triggers a wait (e.g., so parallel phase 2 can drop to 1). */
+  onRateLimit?: (waitSeconds: number) => void;
   signal: AbortSignal;
 }
 
@@ -225,6 +227,7 @@ export async function retryWithQuota<T>(fn: (call: number) => Promise<T>, env: R
         }
         rateLimitProbed = true;
         const wait = error instanceof GeminiHttpError && error.retryAfterSec ? error.retryAfterSec : RATE_LIMIT_SLEEP_SEC;
+        env.onRateLimit?.(wait);
         await pause(wait, phaseText.rateLimit(Math.floor(wait)));
         continue;
       }
@@ -251,32 +254,122 @@ export type RotationReason = 'quota' | 'chiave non valida' | 'modello mancante';
  * used up, `requestNewKey` (the "Inserisci una nuova chiave" dialog) may add one; otherwise the
  * error surfaces.
  */
+// Serializes concurrent key rotations sharing one KeyRing: if two parallel requests fail on the
+// same exhausted key, only the first rotates (or prompts for a new key) while the others wait and
+// retry on the new key — or rethrow the same terminal error when no key is left. Once a quota
+// prompt ends without a new key, the terminal error stays remembered for that exhausted position
+// so late concurrent callers cannot re-open the prompt.
+type RotationState = {
+  lock?: Promise<{ error: unknown } | undefined>;
+  terminalPrompt?: { index: number; keysLength: number; error: unknown };
+};
+const rotationStates = new WeakMap<KeyRing, RotationState>();
+
+function getRotationState(ring: KeyRing): RotationState {
+  let state = rotationStates.get(ring);
+  if (!state) {
+    state = {};
+    rotationStates.set(ring, state);
+  }
+  return state;
+}
+
 export async function withKeyRotation<T>(
   ring: KeyRing,
-  run: () => Promise<T>,
+  run: (keyIndex: number) => Promise<T>,
   onRotate: (from: number, to: number, why: RotationReason) => void,
-  requestNewKey?: () => Promise<string | null>,
+  requestNewKey?: (signal?: AbortSignal) => Promise<string | null>,
+  promptSignal?: AbortSignal,
+  shouldSkipKey?: (keyIndex: number) => boolean,
 ): Promise<T> {
+  const state = getRotationState(ring);
+  const activeTerminalPrompt = () => {
+    const terminal = state.terminalPrompt;
+    if (!terminal) return undefined;
+    if (ring.index === terminal.index && ring.keys.length === terminal.keysLength) return terminal;
+    state.terminalPrompt = undefined;
+    return undefined;
+  };
+
   for (;;) {
+    while (state.lock) {
+      const outcome = await state.lock;
+      if (outcome) throw outcome.error;
+    }
+    const terminalAtEntry = activeTerminalPrompt();
+    if (terminalAtEntry) throw terminalAtEntry.error;
+
+    const usedIndex = ring.index;
     try {
-      return await run();
+      return await run(usedIndex);
     } catch (error) {
       const quota = error instanceof QuotaDailyLimitError;
       // An invalid main key is the user's mistake to fix; an invalid fallback key is skipped.
-      const invalidFallback = error instanceof InvalidKeyError && ring.index > 0;
+      const invalidFallback = error instanceof InvalidKeyError && usedIndex > 0;
       // A main key without the model is webRun's to handle (it switches model and remembers it);
       // a fallback key without it is skipped while another key remains.
-      const modelMissingFallback = isModelAccessError(error) && ring.index > 0;
-      if (error instanceof ModelNotFoundError) error.keyIndex ??= ring.index;
+      const modelMissingFallback = isModelAccessError(error) && usedIndex > 0;
+      if (error instanceof ModelNotFoundError) error.keyIndex ??= usedIndex;
       if (!quota && !invalidFallback && !modelMissingFallback) throw error;
-      if (ring.index + 1 >= ring.keys.length) {
-        const added = quota && requestNewKey ? (await requestNewKey())?.trim() : null;
-        if (!added) throw error;
-        ring.keys.push(added);
+      if (promptSignal?.aborted) throw new CancelledError('annullato');
+
+      const pending = state.lock;
+      if (pending) {
+        const outcome = await pending;
+        if (outcome) throw outcome.error;
+        if (promptSignal?.aborted) throw new CancelledError('annullato');
+        if (ring.index !== usedIndex) continue;
+        throw error;
       }
-      const from = ring.index;
-      ring.index += 1;
-      onRotate(from, ring.index, quota ? 'quota' : invalidFallback ? 'chiave non valida' : 'modello mancante');
+      if (quota) {
+        const terminal = activeTerminalPrompt();
+        if (terminal) throw terminal.error;
+      }
+      if (ring.index !== usedIndex) continue;
+
+      let release!: (outcome?: { error: unknown }) => void;
+      const lock = new Promise<{ error: unknown } | undefined>(resolve => { release = resolve; });
+      state.lock = lock;
+      let terminalOutcome: { error: unknown } | undefined;
+      let prompted = false;
+      const promptIndex = ring.index;
+      const promptKeysLength = ring.keys.length;
+      try {
+        let nextIndex = ring.index + 1;
+        while (nextIndex < ring.keys.length && shouldSkipKey?.(nextIndex)) nextIndex += 1;
+        if (nextIndex >= ring.keys.length) {
+          if (quota && requestNewKey) {
+            if (promptSignal?.aborted) throw new CancelledError('annullato');
+            prompted = true;
+            const added = (await requestNewKey(promptSignal))?.trim();
+            if (promptSignal?.aborted) throw new CancelledError('annullato');
+            if (!added) {
+              terminalOutcome = { error };
+              state.terminalPrompt = { index: promptIndex, keysLength: promptKeysLength, error };
+              throw error;
+            }
+            state.terminalPrompt = undefined;
+            ring.keys.push(added);
+            nextIndex = ring.keys.length - 1;
+          } else {
+            terminalOutcome = { error };
+            throw error;
+          }
+        }
+        const from = ring.index;
+        ring.index = nextIndex;
+        state.terminalPrompt = undefined;
+        onRotate(from, ring.index, quota ? 'quota' : invalidFallback ? 'chiave non valida' : 'modello mancante');
+      } catch (caught) {
+        terminalOutcome ??= { error: caught };
+        if (prompted && !promptSignal?.aborted && ring.index === promptIndex && ring.keys.length === promptKeysLength) {
+          state.terminalPrompt = { index: promptIndex, keysLength: promptKeysLength, error: caught };
+        }
+        throw caught;
+      } finally {
+        if (state.lock === lock) state.lock = undefined;
+        release(terminalOutcome);
+      }
     }
   }
 }

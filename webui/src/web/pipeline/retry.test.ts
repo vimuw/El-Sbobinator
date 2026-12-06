@@ -9,6 +9,7 @@ import {
   ModelNotFoundError,
   PermanentError,
   QuotaDailyLimitError,
+  RATE_LIMIT_SLEEP_SEC,
   errorText,
   failureReason,
   isDailyOrKeyExhausted,
@@ -90,6 +91,25 @@ describe('retryWithQuota', () => {
     const second = fakeEnv();
     await expect(retryWithQuota(failing(MINUTE_429()), second.env, 30, 'x')).rejects.toBeInstanceOf(CircuitBreakerExhaustedError);
     expect(second.sleeps).toEqual([65]);
+  });
+
+  it('calls onRateLimit once with the computed wait on per-minute 429s, and never on daily quota 429s', async () => {
+    const withRetryAfter = vi.fn();
+    const explicit = fakeEnv({ onRateLimit: withRetryAfter });
+    await expect(retryWithQuota(failing<string>(http(429, 'rate limit exceeded', '', 7), 'ok'), explicit.env, 30, 'x')).resolves.toBe('ok');
+    expect(withRetryAfter).toHaveBeenCalledTimes(1);
+    expect(withRetryAfter).toHaveBeenCalledWith(7);
+
+    const onDefaultAndSecond = vi.fn();
+    const repeated = fakeEnv({ onRateLimit: onDefaultAndSecond });
+    await expect(retryWithQuota(failing(MINUTE_429()), repeated.env, 30, 'x')).rejects.toBeInstanceOf(CircuitBreakerExhaustedError);
+    expect(onDefaultAndSecond).toHaveBeenCalledTimes(1);
+    expect(onDefaultAndSecond).toHaveBeenCalledWith(RATE_LIMIT_SLEEP_SEC);
+
+    const onDaily = vi.fn();
+    const daily = fakeEnv({ onRateLimit: onDaily });
+    await expect(retryWithQuota(failing(DAILY_429()), daily.env, 30, 'x')).rejects.toBeInstanceOf(QuotaDailyLimitError);
+    expect(onDaily).not.toHaveBeenCalled();
   });
 
   it('classifies the free-tier daily quota as final', async () => {
@@ -240,7 +260,7 @@ describe('retryWithQuota', () => {
   });
 
   it('keeps the banner stage after a notice', () => {
-    expect(getPhaseStage('Fase 1/3: trascrizione (chunk 1/2)')).toBe('transcription');
+    expect(getPhaseStage('Fase 1/2: trascrizione (chunk 1/2)')).toBe('transcription');
   });
 });
 
@@ -308,5 +328,324 @@ describe('withKeyRotation', () => {
 
     const none: KeyRing = { keys: ['k1'], index: 0 };
     await expect(withKeyRotation(none, async () => { throw new QuotaDailyLimitError('quota'); }, () => {}, async () => null)).rejects.toBeInstanceOf(QuotaDailyLimitError);
+  });
+
+  it('skips keys matching shouldSkipKey during rotation and prompts when all remaining are skipped', async () => {
+    const ring: KeyRing = { keys: ['k1', 'k2', 'k3', 'k4'], index: 0 };
+    const tried: number[] = [];
+    const rotations: string[] = [];
+    const skipped = new Set([1, 2]);
+
+    await expect(withKeyRotation(
+      ring,
+      async index => {
+        tried.push(index);
+        if (index === 0) throw new QuotaDailyLimitError('quota');
+        return `ok-${index}`;
+      },
+      (from, to, why) => rotations.push(`${from}->${to} ${why}`),
+      undefined,
+      undefined,
+      index => skipped.has(index),
+    )).resolves.toBe('ok-3');
+    expect(tried).toEqual([0, 3]);
+    expect(rotations).toEqual(['0->3 quota']);
+
+    // When every remaining key is skipped, rotation goes straight to requestNewKey.
+    const exhaustedTail: KeyRing = { keys: ['k1', 'k2'], index: 0 };
+    const requestNewKey = vi.fn(async () => 'k3');
+    await expect(withKeyRotation(
+      exhaustedTail,
+      async index => {
+        if (index === 0) throw new QuotaDailyLimitError('quota');
+        return `ok-${index}`;
+      },
+      () => {},
+      requestNewKey,
+      undefined,
+      index => index === 1,
+    )).resolves.toBe('ok-2');
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+    expect(exhaustedTail.keys).toEqual(['k1', 'k2', 'k3']);
+  });
+
+  it('serializes concurrent callers when requestNewKey succeeds and retries all on the new key', async () => {
+    const ring: KeyRing = { keys: ['k1'], index: 0 };
+    const rotations: string[] = [];
+    let releasePrompt!: (key: string | null) => void;
+    const requestNewKey = vi.fn(() => new Promise<string | null>(resolve => { releasePrompt = resolve; }));
+
+    const seenA: number[] = [];
+    const seenB: number[] = [];
+    const seenC: number[] = [];
+    const failOnce = (seen: number[]) => async (index: number) => {
+      seen.push(index);
+      if (index === 0) throw new QuotaDailyLimitError('quota');
+      return `ok-${index}`;
+    };
+
+    const pA = withKeyRotation(ring, failOnce(seenA), (f, t, w) => rotations.push(`${f}->${t} ${w}`), requestNewKey);
+    const pB = withKeyRotation(ring, failOnce(seenB), (f, t, w) => rotations.push(`${f}->${t} ${w}`), requestNewKey);
+    await vi.waitFor(() => expect(requestNewKey).toHaveBeenCalledTimes(1));
+
+    // Caller C enters while requestNewKey is pending: it must wait and run directly on key 1.
+    const pC = withKeyRotation(ring, failOnce(seenC), (f, t, w) => rotations.push(`${f}->${t} ${w}`), requestNewKey);
+    await Promise.resolve();
+    expect(seenC).toEqual([]);
+
+    releasePrompt('k2');
+    await expect(Promise.all([pA, pB, pC])).resolves.toEqual(['ok-1', 'ok-1', 'ok-1']);
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+    expect(rotations).toEqual(['0->1 quota']);
+    expect(seenA).toEqual([0, 1]);
+    expect(seenB).toEqual([0, 1]);
+    expect(seenC).toEqual([1]);
+  });
+
+  it('propagates terminalError to same-index, earlier-index and newly entering callers when requestNewKey returns null', async () => {
+    const ring: KeyRing = { keys: ['k1', 'k2'], index: 0 };
+    let releaseEarlier!: () => void;
+    const earlierHeld = new Promise<void>(resolve => { releaseEarlier = resolve; });
+    let releaseSameIndex!: () => void;
+    const sameIndexHeld = new Promise<void>(resolve => { releaseSameIndex = resolve; });
+    let startIndex1Failure!: () => void;
+    const index1Ready = new Promise<void>(resolve => { startIndex1Failure = resolve; });
+    let releasePrompt!: (key: string | null) => void;
+    const requestNewKey = vi.fn(() => new Promise<string | null>(resolve => { releasePrompt = resolve; }));
+
+    const seenEarlier: number[] = [];
+    const seenHolder: number[] = [];
+    const seenSameIndex: number[] = [];
+    const seenNewEntrant: number[] = [];
+
+    // Earlier caller starts on index 0 and pauses before failing.
+    const pEarlier = withKeyRotation(ring, async index => {
+      seenEarlier.push(index);
+      await earlierHeld;
+      throw new QuotaDailyLimitError('quota-earlier');
+    }, () => {}, requestNewKey);
+
+    // Holder fails on index 0 -> rotates to 1 -> waits until same-index caller also enters on index 1.
+    const pHolder = withKeyRotation(ring, async index => {
+      seenHolder.push(index);
+      if (index === 0) throw new QuotaDailyLimitError('quota-holder-0');
+      await index1Ready;
+      throw new QuotaDailyLimitError('quota-holder-1');
+    }, () => {}, requestNewKey);
+    await vi.waitFor(() => expect(ring.index).toBe(1));
+
+    // Same-index caller starts on index 1 before the lock is acquired.
+    const pSameIndex = withKeyRotation(ring, async index => {
+      seenSameIndex.push(index);
+      await sameIndexHeld;
+      throw new QuotaDailyLimitError('quota-same');
+    }, () => {}, requestNewKey);
+    await vi.waitFor(() => expect(seenSameIndex).toEqual([1]));
+
+    // Now holder fails on index 1 and acquires the lock for requestNewKey().
+    startIndex1Failure();
+    await vi.waitFor(() => expect(requestNewKey).toHaveBeenCalledTimes(1));
+
+    // Newly entering caller arrives while requestNewKey is pending.
+    const pNewEntrant = withKeyRotation(ring, async index => {
+      seenNewEntrant.push(index);
+      return 'should-not-run';
+    }, () => {}, requestNewKey);
+
+    // Both earlier-index (0) and same-index (1) callers fail and wait on the pending lock.
+    releaseEarlier();
+    releaseSameIndex();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    releasePrompt(null);
+
+    const results = await Promise.allSettled([pHolder, pEarlier, pSameIndex, pNewEntrant]);
+    for (const res of results) {
+      expect(res.status).toBe('rejected');
+      if (res.status === 'rejected') expect(res.reason).toBeInstanceOf(QuotaDailyLimitError);
+    }
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+    expect(seenEarlier).toEqual([0]);
+    expect(seenHolder).toEqual([0, 1]);
+    expect(seenSameIndex).toEqual([1]);
+    expect(seenNewEntrant).toEqual([]);
+  });
+
+  it('propagates requestNewKey rejection to same-index, earlier-index and newly entering callers without retrying', async () => {
+    const ring: KeyRing = { keys: ['k1', 'k2'], index: 0 };
+    let releaseEarlier!: () => void;
+    const earlierHeld = new Promise<void>(resolve => { releaseEarlier = resolve; });
+    let releaseSameIndex!: () => void;
+    const sameIndexHeld = new Promise<void>(resolve => { releaseSameIndex = resolve; });
+    let rejectPrompt!: (reason: unknown) => void;
+    const requestNewKey = vi.fn(() => new Promise<string | null>((_resolve, reject) => { rejectPrompt = reject; }));
+
+    const seenEarlier: number[] = [];
+    const seenSameIndex: number[] = [];
+    const seenNewEntrant: number[] = [];
+
+    // Earlier caller starts on index 0 before rotation.
+    const pEarlier = withKeyRotation(ring, async index => {
+      seenEarlier.push(index);
+      await earlierHeld;
+      throw new QuotaDailyLimitError('quota-earlier');
+    }, () => {}, requestNewKey);
+
+    // First rotate ring from 0 -> 1 cleanly, then let two callers run concurrently on index 1.
+    let startIndex1Failure!: () => void;
+    const index1Ready = new Promise<void>(resolve => { startIndex1Failure = resolve; });
+    const pHolder = withKeyRotation(ring, async index => {
+      if (index === 0) throw new QuotaDailyLimitError('quota-0');
+      await index1Ready;
+      throw new QuotaDailyLimitError('quota-1');
+    }, () => {}, requestNewKey);
+    await vi.waitFor(() => expect(ring.index).toBe(1));
+
+    // Same-index caller starts on index 1 before lock is acquired.
+    const pSameIndex = withKeyRotation(ring, async index => {
+      seenSameIndex.push(index);
+      await sameIndexHeld;
+      throw new QuotaDailyLimitError('quota-same-1');
+    }, () => {}, requestNewKey);
+    await vi.waitFor(() => expect(seenSameIndex).toEqual([1]));
+
+    // Now holder fails on index 1 and acquires the lock for requestNewKey.
+    startIndex1Failure();
+    await vi.waitFor(() => expect(requestNewKey).toHaveBeenCalledTimes(1));
+
+    // Newly entering caller waits at loop entry while requestNewKey is pending.
+    const pNewEntrant = withKeyRotation(ring, async index => {
+      seenNewEntrant.push(index);
+      return 'should-not-run';
+    }, () => {}, requestNewKey);
+
+    // Both earlier-index (0) and same-index (1) callers fail and wait on the pending lock.
+    releaseEarlier();
+    releaseSameIndex();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const promptError = new CancelledError('annullato');
+    rejectPrompt(promptError);
+
+    const results = await Promise.allSettled([pHolder, pEarlier, pSameIndex, pNewEntrant]);
+    for (const res of results) {
+      expect(res.status).toBe('rejected');
+      if (res.status === 'rejected') expect(res.reason).toBe(promptError);
+    }
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+    expect(seenEarlier).toEqual([0]);
+    expect(seenSameIndex).toEqual([1]);
+    expect(seenNewEntrant).toEqual([]);
+  });
+
+  it('does not re-invoke requestNewKey when a late concurrent caller fails after requestNewKey returned null', async () => {
+    const ring: KeyRing = { keys: ['k1'], index: 0 };
+    let releaseLate!: () => void;
+    const lateHeld = new Promise<void>(resolve => { releaseLate = resolve; });
+    const requestNewKey = vi.fn(async () => null);
+    const holderError = new QuotaDailyLimitError('quota-holder');
+
+    const pHolder = withKeyRotation(ring, async () => { throw holderError; }, () => {}, requestNewKey);
+    const pLate = withKeyRotation(ring, async () => {
+      await lateHeld;
+      throw new QuotaDailyLimitError('quota-late');
+    }, () => {}, requestNewKey);
+
+    await expect(pHolder).rejects.toBe(holderError);
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+
+    // Late caller fails only after the lock has already been released.
+    releaseLate();
+    await expect(pLate).rejects.toBe(holderError);
+
+    // A brand-new caller entering while the key is still exhausted also gets the terminal error.
+    const lateRun = vi.fn(async () => 'should-not-run');
+    await expect(withKeyRotation(ring, lateRun, () => {}, requestNewKey)).rejects.toBe(holderError);
+    expect(lateRun).not.toHaveBeenCalled();
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+
+    // Manually adding a key to the ring clears the terminal prompt state and allows rotation.
+    ring.keys.push('k2');
+    await expect(withKeyRotation(ring, async index => {
+      if (index === 0) throw new QuotaDailyLimitError('quota-old');
+      return `ok-${index}`;
+    }, () => {}, requestNewKey)).resolves.toBe('ok-1');
+    expect(ring.index).toBe(1);
+  });
+
+  it('does not re-invoke requestNewKey when a late concurrent caller fails after requestNewKey rejected', async () => {
+    const ring: KeyRing = { keys: ['k1'], index: 0 };
+    let releaseLate!: () => void;
+    const lateHeld = new Promise<void>(resolve => { releaseLate = resolve; });
+    const promptError = new QuotaDailyLimitError('api_key_prompt_timeout');
+    const requestNewKey = vi.fn(async () => { throw promptError; });
+
+    const pHolder = withKeyRotation(ring, async () => { throw new QuotaDailyLimitError('quota-holder'); }, () => {}, requestNewKey);
+    const pLate = withKeyRotation(ring, async () => {
+      await lateHeld;
+      throw new QuotaDailyLimitError('quota-late');
+    }, () => {}, requestNewKey);
+
+    await expect(pHolder).rejects.toBe(promptError);
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+
+    releaseLate();
+    await expect(pLate).rejects.toBe(promptError);
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves non-quota fallback failures unpoisoned on the last key', async () => {
+    const ring: KeyRing = { keys: ['k1', 'k2'], index: 1 };
+    const missing = () => new ModelNotFoundError('404 not_found models/gemini-3.6-flash is not found');
+    const requestNewKey = vi.fn(async () => 'k3');
+
+    await expect(withKeyRotation(ring, async () => { throw missing(); }, () => {}, requestNewKey)).rejects.toBeInstanceOf(ModelNotFoundError);
+    const secondRun = vi.fn(async () => 'ok');
+    await expect(withKeyRotation(ring, secondRun, () => {}, requestNewKey)).resolves.toBe('ok');
+    expect(secondRun).toHaveBeenCalledTimes(1);
+    expect(requestNewKey).not.toHaveBeenCalled();
+  });
+
+  it('cancels without prompting or rotating when promptSignal is aborted', async () => {
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    const ring1: KeyRing = { keys: ['k1'], index: 0 };
+    const requestNewKey1 = vi.fn(async () => 'k2');
+    await expect(withKeyRotation(
+      ring1,
+      async () => { throw new QuotaDailyLimitError('quota'); },
+      () => {},
+      requestNewKey1,
+      alreadyAborted.signal,
+    )).rejects.toBeInstanceOf(CancelledError);
+    expect(requestNewKey1).not.toHaveBeenCalled();
+    expect(ring1.keys).toEqual(['k1']);
+
+    const controller = new AbortController();
+    const ring2: KeyRing = { keys: ['k1'], index: 0 };
+    const onRotate = vi.fn();
+    let resolvePrompt!: (key: string | null) => void;
+    let receivedSignal: AbortSignal | undefined;
+    const requestNewKey2 = vi.fn((signal?: AbortSignal) => {
+      receivedSignal = signal;
+      return new Promise<string | null>(resolve => { resolvePrompt = resolve; });
+    });
+    const pending = withKeyRotation(
+      ring2,
+      async () => { throw new QuotaDailyLimitError('quota'); },
+      onRotate,
+      requestNewKey2,
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(requestNewKey2).toHaveBeenCalledTimes(1));
+    expect(receivedSignal).toBe(controller.signal);
+
+    controller.abort();
+    resolvePrompt('k2');
+    await expect(pending).rejects.toBeInstanceOf(CancelledError);
+    expect(onRotate).not.toHaveBeenCalled();
+    expect(ring2.keys).toEqual(['k1']);
   });
 });

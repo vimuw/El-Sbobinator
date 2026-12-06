@@ -1,12 +1,11 @@
 // Phase messages are a text contract: the pipeline reports progress through `updatePhase(text)` and
 // the processing banner recognizes the stage, counters and retry notices from these words.
-// The in-browser pipeline builds them here, with the texts the desktop app (branch desktop-2.7) wrote.
 
 export const PHASE_PREFIX = {
   analysis: 'Fase: analisi',
-  preconversion: 'Fase 0/3',
-  transcription: 'Fase 1/3',
-  revision: 'Fase 2/3',
+  preconversion: 'Fase: divisione audio',
+  transcription: 'Fase 1/2',
+  revision: 'Fase 2/2',
   export: 'Fase: esportazione',
 } as const;
 
@@ -59,28 +58,34 @@ export function parseAttempt(phase: string): { current: number; total: number } 
 }
 
 export function parseChunkIndex(phase: string): { current: number; total: number } | null {
-  const match = phase.match(/chunk\s+(\d+)\s*\/\s*(\d+)/i);
+  if (getPhaseStage(phase) === 'revision') return null;
+  const match = phase.match(/(?:blocco|chunk)\s+(\d+)\s*\/\s*(\d+)/i);
   return match ? { current: Number(match[1]), total: Number(match[2]) } : null;
 }
 
 export function parseRevisionIndex(phase: string): { current: number; total: number } | null {
   if (getPhaseStage(phase) !== 'revision') return null;
-  const match = phase.match(/\((?:blocco\s+)?(\d+)\s*\/\s*(\d+)\)/i);
+  const completed = phase.match(/\((\d+)\s*\/\s*(\d+)\s+completate\)/i);
+  if (completed) {
+    const total = Number(completed[2]);
+    return { current: Math.min(Number(completed[1]) + 1, total), total };
+  }
+  const match = phase.match(/\((?:(?:sezione|blocco)\s+)?(\d+)\s*\/\s*(\d+)\)/i);
   return match ? { current: Number(match[1]), total: Number(match[2]) } : null;
 }
 
-// Builders keep the exact texts the desktop pipeline emitted.
 export const phaseText = {
   analysis: () => `${PHASE_PREFIX.analysis} file`,
-  preconversion: () => `${PHASE_PREFIX.preconversion}: pre-conversione audio`,
-  transcription: () => `${PHASE_PREFIX.transcription}: trascrizione (chunk)`,
-  transcriptionChunk: (index: number, total: number) => `${PHASE_PREFIX.transcription}: trascrizione (chunk ${index}/${total})`,
+  preconversion: () => `${PHASE_PREFIX.preconversion} in blocchi`,
+  transcription: () => `${PHASE_PREFIX.transcription}: trascrizione (blocchi)`,
+  transcriptionChunk: (index: number, total: number) => `${PHASE_PREFIX.transcription}: trascrizione (blocco ${index}/${total})`,
   revision: () => `${PHASE_PREFIX.revision}: revisione`,
-  revisionBlock: (index: number, total: number) => `${PHASE_PREFIX.revision}: revisione (${index}/${total})`,
-  revisionRetryBlock: (index: number, total: number) => `${PHASE_PREFIX.revision}: retry revisione (blocco ${index}/${total})`,
+  revisionBlock: (index: number, total: number) => `${PHASE_PREFIX.revision}: revisione (sezione ${index}/${total})`,
+  revisionParallel: (completed: number, total: number) => `${PHASE_PREFIX.revision}: revisione (${completed}/${total} completate)`,
+  revisionRetryBlock: (index: number, total: number) => `${PHASE_PREFIX.revision}: retry revisione (sezione ${index}/${total})`,
+  revisionRetryMissing: (total: number) => `${PHASE_PREFIX.revision}: retry sezioni mancanti (1/${total})`,
   export: () => `${PHASE_PREFIX.export} HTML`,
   completed: () => 'Fase: completato',
-  cancelled: () => 'Fase: annullato',
   serverBusy: (waitSeconds: number, attempt: number, maxAttempts: number) =>
     `${NOTICE_PREFIX.serverBusy} — riprovo tra ${waitSeconds}s (tentativo ${attempt}/${maxAttempts})`,
   rateLimit: (waitSeconds: number) => `⏳ ${NOTICE_PREFIX.rateLimit}: attesa ${waitSeconds}s prima della sonda...`,
