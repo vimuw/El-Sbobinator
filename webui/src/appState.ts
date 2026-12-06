@@ -1,4 +1,4 @@
-import { isPausedError, normalizeSessionPath } from './utils';
+import { isPausedError, normalizeSessionPath, type BreakerPauseCause } from './utils';
 
 export type FileItem = {
   id: string;
@@ -50,6 +50,27 @@ export function getDoneFiles(files: FileItem[]): FileItem[] {
 
 // Recenti keeps only the latest completions; older ones stay reachable in the archive.
 export const RECENT_DONE_LIMIT = 3;
+
+export function resetFilesForRetry(files: FileItem[], id?: string): FileItem[] {
+  return files.map(file =>
+    (id === undefined || file.id === id) && (file.status === 'error' || file.status === 'paused')
+      ? {
+          ...file,
+          status: 'queued',
+          progress: 0,
+          phase: 0,
+          phaseText: undefined,
+          errorText: undefined,
+          errorDetail: undefined,
+          forceRetry: file.status === 'paused',
+          retryable: undefined,
+          retryReason: undefined,
+          recommendedRetryAt: undefined,
+          resumeSession: undefined,
+        }
+      : file,
+  );
+}
 
 function keepRecentDone(files: FileItem[]): FileItem[] {
   const done = getDoneFiles(files);
@@ -115,6 +136,8 @@ export type FileFailedPayload = {
   error_detail?: string;
   retryable?: boolean;
   retry_reason?: string;
+  pause_cause?: BreakerPauseCause;
+  has_progress?: boolean;
   recommended_retry_at?: string | null;
 };
 
@@ -141,6 +164,8 @@ export type RunOutcome = {
   error?: string;
   errorDetail?: string;
   retryReason?: string;
+  pauseCause?: BreakerPauseCause;
+  hasProgress?: boolean;
   recommendedRetryAt?: string;
   htmlPath?: string;
   sessionDir?: string;
@@ -289,6 +314,8 @@ function nextOutcome(prev: ProcessingState, next: ProcessingState, action: Proce
         error: data.error || undefined,
         errorDetail: data.error_detail || undefined,
         retryReason: data.retry_reason,
+        pauseCause: data.pause_cause,
+        hasProgress: data.has_progress,
         recommendedRetryAt: data.recommended_retry_at ?? undefined,
         warnings: prev.processingWarnings.filter(warning => STOPPED_WARNING_CODES.has(warning.code)),
       });
@@ -382,21 +409,13 @@ function reduceProcessing(state: ProcessingState, action: ProcessingAction): Pro
       return {
         ...state,
         structuralVersion: state.structuralVersion + 1,
-        files: state.files.map(file =>
-          file.status === 'error' || file.status === 'paused'
-            ? { ...file, status: 'queued', progress: 0, phase: 0, phaseText: undefined, errorText: undefined, errorDetail: undefined, forceRetry: file.status === 'paused', retryable: undefined, retryReason: undefined, recommendedRetryAt: undefined, resumeSession: undefined }
-            : file,
-        ),
+        files: resetFilesForRetry(state.files),
       };
     case 'queue/retry_one':
       return {
         ...state,
         structuralVersion: state.structuralVersion + 1,
-        files: state.files.map(file =>
-          file.id === action.id && (file.status === 'error' || file.status === 'paused')
-            ? { ...file, status: 'queued', progress: 0, phase: 0, phaseText: undefined, errorDetail: undefined, errorText: undefined, forceRetry: file.status === 'paused', retryable: undefined, retryReason: undefined, recommendedRetryAt: undefined, resumeSession: undefined }
-            : file,
-        ),
+        files: resetFilesForRetry(state.files, action.id),
       };
     case 'queue/update_revision_failed_blocks': {
       const targetDir = normalizeSessionPath(action.sessionDir);

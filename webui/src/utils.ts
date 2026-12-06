@@ -13,6 +13,12 @@ export const GEMINI_KEY_PATTERN = /^(AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{20
 export function normalizeSessionPath(path?: string): string {
   return String(path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 }
+export const LOST_FILE_MESSAGE = 'Il browser non riesce più a leggere il file audio: è stato spostato, rinominato o modificato dopo averlo scelto. Rimuovilo dalla coda e aggiungilo di nuovo.';
+// Also covers a damaged or incomplete file (an interrupted recording: M4A without its index): the
+// chunker cannot tell it from another format, so the text names both ways out.
+export const UNSUPPORTED_FORMAT_MESSAGE = 'Audio non leggibile: in questo file non c’è audio MP3 o AAC (anche dentro un M4A o MP4) che la versione web riesca a leggere, qualunque sia l’estensione. Se il file si ascolta con un altro programma, convertilo in MP3 o M4A e aggiungilo di nuovo alla coda; se non si apre nemmeno lì, la registrazione è probabilmente incompleta o danneggiata.';
+export const STORAGE_FULL_MESSAGE = 'Spazio del browser esaurito: libera spazio (o elimina sbobine vecchie) e riprendi.';
+
 const _ERROR_MAP: Record<string, string> = {
   phase1_all_models_unavailable: 'Nessun modello disponibile durante la trascrizione. Sessione salvata: clicca Riprendi per continuare.',
   phase1_degenerate_output: 'Trascrizione interrotta: testo non valido anche dopo il retry automatico.',
@@ -27,6 +33,10 @@ const _ERROR_MAP: Record<string, string> = {
   processing_failed: 'Elaborazione non completata.',
   api_key_mancante: 'API key mancante o non valida.',
   revision_failed_blocks: 'Alcuni blocchi sono stati inclusi non revisionati.',
+  lost_file: LOST_FILE_MESSAGE,
+  unsupported_format: UNSUPPORTED_FORMAT_MESSAGE,
+  storage_full: STORAGE_FULL_MESSAGE,
+  file_mismatch: 'Questo file non corrisponde alla sessione salvata: rimuovilo dalla coda e aggiungilo di nuovo.',
 };
 
 const _RESUMABLE_ERRORS = new Set([
@@ -134,6 +144,9 @@ export function errorLabel(raw: string | undefined, detail?: string): string {
     // short reason names it ("errore 403").
     const status = /^(?:\w*Error:\s*)?(\d{3})\b/.exec(d)?.[1] ?? /\berrore (\d{3})\b/.exec(d)?.[1];
     if (status) return `Richiesta non valida durante la trascrizione (errore ${status}).`;
+  }
+  if (r === 'file_mismatch' && d) {
+    return d.replace(/^FileMismatchError:\s*/i, '').trim() || _ERROR_MAP.file_mismatch;
   }
   if (r in _ERROR_MAP) return _ERROR_MAP[r];
   if (r.startsWith('phase1_chunk_failed_')) {

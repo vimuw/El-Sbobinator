@@ -430,6 +430,56 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     expect(busy).toContain('clicca Riprendi più tardi');
   });
 
+  it('fileFailed prefers structured pause_cause over legacy error_detail keyword matching', () => {
+    const addNotification = vi.fn<Parameters<typeof useBridgeCallbacks>[0]['addNotification']>();
+    const pausedFile: FileItem = {
+      id: 'f1', name: 'lezione.mp3', size: 1, duration: 60, path: '/l.mp3', status: 'paused', progress: 0, phase: 0,
+    };
+    const opts = makeMinimalHook({ addNotification });
+    opts.filesRef = { current: [pausedFile] } as unknown as ReturnType<typeof useRef<FileItem[]>>;
+    renderHook(() => { useBridgeCallbacks(opts); });
+
+    act(() => {
+      window.elSbobinatorBridge?.fileFailed({
+        id: 'f1',
+        index: 0,
+        error: 'processing_failed',
+        retry_reason: 'circuit_breaker_paused',
+        retryable: true,
+        pause_cause: 'timeout',
+        error_detail: 'opaque detail without legacy keywords',
+      });
+    });
+
+    expect(addNotification).toHaveBeenLastCalledWith(
+      'Elaborazione in pausa',
+      expect.stringContaining('Gemini non ha risposto in tempo'),
+      'warning',
+      'processing',
+    );
+    expect(addNotification.mock.calls.at(-1)![1]).toContain('clicca Riprendi tra qualche minuto');
+
+    act(() => {
+      window.elSbobinatorBridge?.fileFailed({
+        id: 'f1',
+        index: 0,
+        error: 'processing_failed',
+        retry_reason: 'circuit_breaker_paused',
+        retryable: true,
+        pause_cause: 'minute',
+        error_detail: 'opaque detail without legacy keywords',
+      });
+    });
+
+    expect(addNotification).toHaveBeenLastCalledWith(
+      'Elaborazione in pausa',
+      expect.stringContaining('limite al minuto'),
+      'warning',
+      'processing',
+    );
+    expect(addNotification.mock.calls.at(-1)![1]).toContain('clicca Riprendi tra un minuto');
+  });
+
   it('does not auto-continue queued files after a circuit-breaker pause', async () => {
     const startProcessing = vi.fn().mockResolvedValue(true);
     const onBatchFullyDone = vi.fn();

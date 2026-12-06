@@ -35,6 +35,7 @@ function QueueFileCardInner({
   const isDraggable = file.status !== 'processing' && file.status !== 'done' && showDragHandle;
   const isPhase1ChunkFailure = Boolean(file.errorText?.startsWith('phase1_chunk_failed_'));
   const isPaused = file.status === 'error' && isPausedError(file.errorText, file.errorDetail);
+  const errorMessage = file.status === 'error' ? errorLabel(file.errorText, file.errorDetail) : undefined;
   // On a phone the labelled "Chiavi di riserva" pill left the name and size no room, so the
   // actions turn to icons and sit closer together.
   const isPhone = usePhoneLayout();
@@ -147,10 +148,10 @@ function QueueFileCardInner({
                   <>
                     <span className="w-1 h-1 rounded-full bg-[var(--border-default)] shrink-0" />
                     <span
-                      title={file.errorDetail || file.errorText}
+                      title={file.errorDetail || errorMessage}
                       className={`truncate min-w-0 font-medium ${isPaused ? 'text-[var(--warning-text)]' : 'text-[var(--error-text)]'}`}
                     >
-                      {errorLabel(file.errorText, file.errorDetail)}
+                      {errorMessage}
                     </span>
                   </>
                 )}

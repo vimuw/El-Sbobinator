@@ -174,7 +174,7 @@ export function useBridgeCallbacks(options: {
         const isPaused = data.retry_reason === 'circuit_breaker_paused' || Boolean(data.retryable) || isPausedError(data.error, data.error_detail);
         const isGoogleServerOverload = !isPaused && (data.error?.includes('indisponibile') || data.error?.includes('unavailable'));
         // Worded by the cause, like the outcome banner: a per-minute limit or a timeout is no overload.
-        const pauseCause = breakerPauseCause(data.error_detail);
+        const pauseCause = data.pause_cause ?? breakerPauseCause(data.error_detail);
         const friendlyError = data.retry_reason === 'circuit_breaker_paused'
           ? `${BREAKER_PAUSE_REASON[pauseCause]} L'elaborazione è in pausa: clicca Riprendi ${BREAKER_RETRY_WHEN[pauseCause]} per riprovare.`
           : errorLabel(data.error, data.error_detail);
