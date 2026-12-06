@@ -260,7 +260,7 @@ describe('retryWithQuota', () => {
   });
 
   it('keeps the banner stage after a notice', () => {
-    expect(getPhaseStage('Fase 1/3: trascrizione (chunk 1/2)')).toBe('transcription');
+    expect(getPhaseStage('Fase 1/2: trascrizione (chunk 1/2)')).toBe('transcription');
   });
 });
 
@@ -328,6 +328,45 @@ describe('withKeyRotation', () => {
 
     const none: KeyRing = { keys: ['k1'], index: 0 };
     await expect(withKeyRotation(none, async () => { throw new QuotaDailyLimitError('quota'); }, () => {}, async () => null)).rejects.toBeInstanceOf(QuotaDailyLimitError);
+  });
+
+  it('skips keys matching shouldSkipKey during rotation and prompts when all remaining are skipped', async () => {
+    const ring: KeyRing = { keys: ['k1', 'k2', 'k3', 'k4'], index: 0 };
+    const tried: number[] = [];
+    const rotations: string[] = [];
+    const skipped = new Set([1, 2]);
+
+    await expect(withKeyRotation(
+      ring,
+      async index => {
+        tried.push(index);
+        if (index === 0) throw new QuotaDailyLimitError('quota');
+        return `ok-${index}`;
+      },
+      (from, to, why) => rotations.push(`${from}->${to} ${why}`),
+      undefined,
+      undefined,
+      index => skipped.has(index),
+    )).resolves.toBe('ok-3');
+    expect(tried).toEqual([0, 3]);
+    expect(rotations).toEqual(['0->3 quota']);
+
+    // When every remaining key is skipped, rotation goes straight to requestNewKey.
+    const exhaustedTail: KeyRing = { keys: ['k1', 'k2'], index: 0 };
+    const requestNewKey = vi.fn(async () => 'k3');
+    await expect(withKeyRotation(
+      exhaustedTail,
+      async index => {
+        if (index === 0) throw new QuotaDailyLimitError('quota');
+        return `ok-${index}`;
+      },
+      () => {},
+      requestNewKey,
+      undefined,
+      index => index === 1,
+    )).resolves.toBe('ok-2');
+    expect(requestNewKey).toHaveBeenCalledTimes(1);
+    expect(exhaustedTail.keys).toEqual(['k1', 'k2', 'k3']);
   });
 
   it('serializes concurrent callers when requestNewKey succeeds and retries all on the new key', async () => {

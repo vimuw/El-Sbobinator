@@ -28,6 +28,8 @@ export interface GenerateUsage {
   recordAttempt(apiKey: string, model: string): number | void;
   recordSuccess(apiKey: string, model: string, attempt?: number): void;
   recordFailure(apiKey: string, model: string, error: unknown): void;
+  /** True when the key already hit today's daily quota for this model (resets at 00:00 PT). */
+  isQuotaExhausted?(apiKey: string, model: string): boolean;
 }
 
 export interface GeminiFile {

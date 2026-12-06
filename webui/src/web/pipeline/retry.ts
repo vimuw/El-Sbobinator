@@ -280,6 +280,7 @@ export async function withKeyRotation<T>(
   onRotate: (from: number, to: number, why: RotationReason) => void,
   requestNewKey?: (signal?: AbortSignal) => Promise<string | null>,
   promptSignal?: AbortSignal,
+  shouldSkipKey?: (keyIndex: number) => boolean,
 ): Promise<T> {
   const state = getRotationState(ring);
   const activeTerminalPrompt = () => {
@@ -334,7 +335,9 @@ export async function withKeyRotation<T>(
       const promptIndex = ring.index;
       const promptKeysLength = ring.keys.length;
       try {
-        if (ring.index + 1 >= ring.keys.length) {
+        let nextIndex = ring.index + 1;
+        while (nextIndex < ring.keys.length && shouldSkipKey?.(nextIndex)) nextIndex += 1;
+        if (nextIndex >= ring.keys.length) {
           if (quota && requestNewKey) {
             if (promptSignal?.aborted) throw new CancelledError('annullato');
             prompted = true;
@@ -347,13 +350,14 @@ export async function withKeyRotation<T>(
             }
             state.terminalPrompt = undefined;
             ring.keys.push(added);
+            nextIndex = ring.keys.length - 1;
           } else {
             terminalOutcome = { error };
             throw error;
           }
         }
         const from = ring.index;
-        ring.index += 1;
+        ring.index = nextIndex;
         state.terminalPrompt = undefined;
         onRotate(from, ring.index, quota ? 'quota' : invalidFallback ? 'chiave non valida' : 'modello mancante');
       } catch (caught) {

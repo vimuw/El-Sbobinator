@@ -188,4 +188,28 @@ describe('GeminiClient usage hooks', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('reports daily quota exhaustion per (key, model) and resets it at Pacific midnight or on success', () => {
+    const model = 'gemini-3.6-flash';
+    let clock = new Date('2026-04-21T20:00:00Z');
+    const usage = createApiUsageStore(memoryStorage(), () => clock);
+
+    expect(usage.isQuotaExhausted(PRIMARY, model)).toBe(false);
+    expect(usage.isQuotaExhausted('   ', model)).toBe(false);
+
+    usage.markQuotaExhausted(PRIMARY, model);
+    expect(usage.isQuotaExhausted(PRIMARY, model)).toBe(true);
+    expect(usage.isQuotaExhausted(PRIMARY, 'gemini-2.5-pro')).toBe(false);
+    expect(usage.isQuotaExhausted(RESERVE, model)).toBe(false);
+
+    // Recovery on success clears exhaustion immediately.
+    usage.recordSuccess(PRIMARY, model);
+    expect(usage.isQuotaExhausted(PRIMARY, model)).toBe(false);
+
+    // Exhaustion also clears automatically after Pacific midnight (00:00 PT).
+    usage.markQuotaExhausted(PRIMARY, model);
+    expect(usage.isQuotaExhausted(PRIMARY, model)).toBe(true);
+    clock = new Date('2026-04-22T08:00:00Z');
+    expect(usage.isQuotaExhausted(PRIMARY, model)).toBe(false);
+  });
 });

@@ -1116,6 +1116,59 @@ describe('runPipeline', () => {
     expect(singleReport.project_limits?.['gemini-3.6-flash'].quota_state).toBe('rpd_exhausted');
     expect(singleReport.credentials?.[0]).toMatchObject({ operational_status: 'temporarily_failing', exhausted_models: ['gemini-3.6-flash'] });
   });
+
+  it('starts directly on the first non-exhausted key when earlier keys already hit daily quota today', async () => {
+    const { calls } = mockGemini([okText(chunkText(1)), okText('## Rivisto\n\nOk.')]);
+    const exhausted = new Set(['KEY-1', 'KEY-3']);
+    const { env, consoleLines, warnings } = makeEnv(fakeAudio(1), {
+      keys: ['KEY-1', 'KEY-2', 'KEY-3', 'KEY-4'],
+      usage: {
+        recordAttempt: () => {},
+        recordSuccess: () => {},
+        recordFailure: () => {},
+        isQuotaExhausted: key => exhausted.has(key),
+      },
+    });
+
+    await runPipeline(session(), env);
+
+    expect(calls.map(c => c.key)).toEqual(['KEY-2', 'KEY-2']);
+    expect(consoleLines).toContain('⚠ Chiave 1 già esaurita oggi: parto dalla chiave 2/4.');
+    expect(warnings).toContainEqual(['fallback_key_in_use', 'Chiave 1 già esaurita oggi: uso la chiave 2 di 4']);
+  });
+
+  it('skips already-exhausted keys mid-run and still tries key 1 if all keys are marked exhausted', async () => {
+    const quota = { status: 429, json: { error: { status: 'RESOURCE_EXHAUSTED', message: 'exceeded your current quota' } } };
+    const exhausted = new Set(['KEY-1', 'KEY-3']);
+    const { calls } = mockGemini([quota, okText(chunkText(1)), okText('## Rivisto\n\nOk.')]);
+    const { env } = makeEnv(fakeAudio(1), {
+      keys: ['KEY-1', 'KEY-2', 'KEY-3', 'KEY-4'],
+      usage: {
+        recordAttempt: () => {},
+        recordSuccess: () => {},
+        recordFailure: () => {},
+        isQuotaExhausted: key => exhausted.has(key),
+      },
+    });
+
+    await runPipeline(session(), env);
+    // Started at KEY-2, hit quota, jumped directly over exhausted KEY-3 to KEY-4.
+    expect(calls.map(c => c.key)).toEqual(['KEY-2', 'KEY-4', 'KEY-4']);
+
+    // When every key is marked exhausted, the run still probes from KEY-1 rather than locking out.
+    const allCalls = mockGemini([okText(chunkText(1)), okText('## Rivisto\n\nOk.')]).calls;
+    const allEnv = makeEnv(fakeAudio(1), {
+      keys: ['KEY-1', 'KEY-2'],
+      usage: {
+        recordAttempt: () => {},
+        recordSuccess: () => {},
+        recordFailure: () => {},
+        isQuotaExhausted: () => true,
+      },
+    }).env;
+    await runPipeline(session(), allEnv);
+    expect(allCalls.map(c => c.key)).toEqual(['KEY-1', 'KEY-1']);
+  });
 });
 
 describe('retryFailedSections', () => {
@@ -1232,5 +1285,36 @@ describe('retryFailedSections', () => {
     const result = await retryFailedSections(state, env);
     expect(result).toEqual({ retried: [1], remaining: [2], cancelled: true, quotaExhausted: false });
     expect(state.body).toContain('Seconda rivista');
+  });
+
+  it('starts on the first non-exhausted key and announces the skipped key only when there are targets to retry', async () => {
+    const exhausted = new Set(['KEY-1']);
+    const usage = {
+      recordAttempt: () => {},
+      recordSuccess: () => {},
+      recordFailure: () => {},
+      isQuotaExhausted: (key: string) => exhausted.has(key),
+    };
+
+    const { calls } = mockGemini([okText('## B\n\nSeconda rivista.'), okText('## C\n\nTerza rivista.')]);
+    const withTargets = makeEnv(fakeAudio(1), { keys: ['KEY-1', 'KEY-2', 'KEY-3'], usage });
+    const result = await retryFailedSections(finished(), withTargets.env);
+
+    expect(calls.map(call => call.key)).toEqual(['KEY-2', 'KEY-2']);
+    expect(result).toEqual({ retried: [1, 2], remaining: [], cancelled: false, quotaExhausted: false });
+    expect(withTargets.consoleLines).toContain('⚠ Chiave 1 già esaurita oggi: parto dalla chiave 2/3.');
+    expect(withTargets.warnings).toContainEqual(['fallback_key_in_use', 'Chiave 1 già esaurita oggi: uso la chiave 2 di 3']);
+
+    // When no sections need retry, the skipped key must not be announced.
+    const noTargetState = finished();
+    noTargetState.failedBlocks = [];
+    const noTargetCalls = mockGemini([]).calls;
+    const withoutTargets = makeEnv(fakeAudio(1), { keys: ['KEY-1', 'KEY-2', 'KEY-3'], usage });
+    const emptyResult = await retryFailedSections(noTargetState, withoutTargets.env);
+
+    expect(noTargetCalls).toEqual([]);
+    expect(emptyResult).toEqual({ retried: [], remaining: [], cancelled: false, quotaExhausted: false });
+    expect(withoutTargets.consoleLines).toEqual([]);
+    expect(withoutTargets.warnings).toEqual([]);
   });
 });

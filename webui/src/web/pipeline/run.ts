@@ -201,11 +201,25 @@ export async function retryFailedSections(state: SessionState, env: PipelineEnv)
 function createPipeline(state: SessionState, env: PipelineEnv) {
   if (!env.keys.length) throw new Error('Nessuna chiave API');
   const { reporter, signal } = env;
-  const ring: KeyRing = { keys: [...env.keys], index: 0 };
+  const model = profileModel(state.settings.model);
+  const isKeyExhausted = (key: string) => Boolean(env.usage?.isQuotaExhausted?.(key, model.id));
+  const firstAvailable = env.keys.findIndex(key => !isKeyExhausted(key));
+  const startIndex = firstAvailable > 0 ? firstAvailable : 0;
+  const ring: KeyRing = { keys: [...env.keys], index: startIndex };
+  const shouldSkipKey = firstAvailable >= 0 ? (idx: number) => isKeyExhausted(ring.keys[idx]) : undefined;
   const clients: GeminiClient[] = [];
   const clientFor = (keyIndex: number) => (clients[keyIndex] ??= new GeminiClient(ring.keys[keyIndex], env.geminiBase, env.usage));
-  const model = profileModel(state.settings.model);
   let currentPhase = '';
+  let announcedInitialKey = false;
+  const announceInitialKey = () => {
+    if (announcedInitialKey || startIndex <= 0) return;
+    announcedInitialKey = true;
+    const skippedDesc = startIndex === 1
+      ? 'Chiave 1 già esaurita oggi'
+      : `Chiavi 1–${startIndex} già esaurite oggi`;
+    reporter.console(`⚠ ${skippedDesc}: parto dalla chiave ${startIndex + 1}/${ring.keys.length}.`);
+    reporter.warning?.(RUN_WARNING.fallbackKey, `${skippedDesc}: uso la chiave ${startIndex + 1} di ${ring.keys.length}`);
+  };
 
   // Serializes checkpoint writes so parallel phase-2 completions never interleave IndexedDB saves.
   let saveChain = Promise.resolve();
@@ -268,7 +282,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         ? `La chiave di riserva ${invalidKeys[0]} non è valida: l’ho saltata. Controllala nelle impostazioni`
         : `Le chiavi di riserva ${numberList(invalidKeys)} non sono valide: le ho saltate. Controllale nelle impostazioni`);
     }
-  }, env.requestNewKey, promptSignal);
+  }, env.requestNewKey, promptSignal, shouldSkipKey);
 
   return { run, retrySections };
 
@@ -280,6 +294,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   async function run(): Promise<SessionState> {
     // A resumed run starts with a clean warning list: the blocks cut before the pause count too.
     reportTruncated();
+    if (state.stage !== 'done') announceInitialKey();
     if (state.stage === 'phase1') await phase1();
     if (state.stage === 'phase2') await phase2();
     if (!state.body) await exportBody();
@@ -304,6 +319,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     reporter.totals(chunksTotal, total, state.durationSec);
     reporter.workDone('chunks', state.chunkTexts.length, chunksTotal, coveredSec(state.chunkTexts.length));
     reporter.workDone('macro', revisedBefore, total);
+    if (targets.length) announceInitialKey();
     try {
       for (const [n, i] of targets.entries()) {
         throwIfCancelled();

@@ -79,6 +79,7 @@ function credentialStatusFor(error: unknown): 'invalid' | 'permission_denied' | 
 
 export interface ApiUsageStore extends GenerateUsage {
   markQuotaExhausted(apiKey: string, model: string): void;
+  isQuotaExhausted(apiKey: string, model: string): boolean;
   /** get_daily_usage: the panel data for these keys, in rotation order. */
   getDailyUsage(primaryKey: string, fallbackKeys: string[], primaryModel: string): ApiUsageResult;
   /** "Verifica connessione": clears transient failures and applies the result of a models.get probe. */
@@ -201,6 +202,13 @@ export function createApiUsageStore(storage: Pick<Storage, 'getItem' | 'setItem'
     },
 
     markQuotaExhausted,
+
+    isQuotaExhausted: (apiKey, model) => {
+      if (!apiKey.trim()) return false;
+      const state = load();
+      const cred = state.credentials[hashKey(apiKey)];
+      return Boolean(cred?.exhausted_models.includes(model));
+    },
 
     refresh: (primaryKey, probe, code = null, message = null) => {
       const state = load();
