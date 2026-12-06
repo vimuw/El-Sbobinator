@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
 import { useEditorImageDrop } from './useEditorImageDrop';
-import * as utils from '../utils';
+import * as editorImages from '../editorImages';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { FloatingImage } from '../components/FloatingImage';
@@ -215,7 +215,7 @@ describe('useEditorImageDrop Hook', () => {
     const editorRef = { current: mockEditor };
     const { result } = renderHook(() => useEditorImageDrop({ editorRef }));
 
-    const optimizeSpy = vi.spyOn(utils, 'readAndOptimizeImageAsDataUrl').mockResolvedValue('data:image/jpeg;base64,mockoptimized');
+    const optimizeSpy = vi.spyOn(editorImages, 'readAndOptimizeImageAsDataUrl').mockResolvedValue('data:image/jpeg;base64,mockoptimized');
 
     const imageFile = new File(['binarydata'], 'photo.png', { type: 'image/png' });
     await result.current.insertImageFiles([imageFile]);
@@ -276,7 +276,7 @@ describe('useEditorImageDrop Hook', () => {
     const before = editor.getJSON();
     const { result } = renderHook(() => useEditorImageDrop({ editorRef: { current: editor } }));
     const src = 'data:image/png;base64,embedded';
-    const optimizeSpy = vi.spyOn(utils, 'readAndOptimizeImageAsDataUrl').mockResolvedValue(src);
+    const optimizeSpy = vi.spyOn(editorImages, 'readAndOptimizeImageAsDataUrl').mockResolvedValue(src);
     const file = new File(['image pixels'], 'image.png', { type: 'image/png' });
     const event = {
       clipboardData: { files: [file], getData: (type: string) => type === 'text/html' ? html : '' },

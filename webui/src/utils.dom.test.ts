@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readAndOptimizeImageAsDataUrl, optimizeDataUrlImage, convertWebpImagesInHtml, prepareHtmlForClipboardSync, jpegOrientation, stripJpegMetadata } from './utils';
+import { readAndOptimizeImageAsDataUrl, optimizeDataUrlImage, prepareHtmlForClipboardSync, jpegOrientation, stripJpegMetadata } from './editorImages';
 import { EDITOR_CONTENT_WIDTH_PX } from './documentFormatting';
 
 const figureWidth = Math.round(EDITOR_CONTENT_WIDTH_PX * 35 / 100);
@@ -381,7 +381,7 @@ describe('jpegOrientation', () => {
   });
 });
 
-describe('prepareHtmlForClipboard / convertWebpImagesInHtml', () => {
+describe('prepareHtmlForClipboardSync', () => {
   it('declares both display dimensions without resampling a loaded caption image', () => {
     const root = document.createElement('div');
     root.innerHTML = '<img src="data:image/jpeg;base64,original-pixels">';
@@ -397,19 +397,19 @@ describe('prepareHtmlForClipboard / convertWebpImagesInHtml', () => {
     const unloaded = new DOMParser().parseFromString(prepareHtmlForClipboardSync(source), 'text/html');
     expect(unloaded.querySelector('img')!.hasAttribute('height')).toBe(false);
   });
-  it('includes portable paragraph styles even if no images are present', async () => {
+  it('includes portable paragraph styles even if no images are present', () => {
     const html = '<p>Test text without images</p>';
-    const result = new DOMParser().parseFromString(await convertWebpImagesInHtml(html), 'text/html');
+    const result = new DOMParser().parseFromString(prepareHtmlForClipboardSync(html), 'text/html');
     expect(result.querySelector('p')?.textContent).toBe('Test text without images');
     expect(result.querySelector('p')?.style.fontSize).toBe('11pt');
     expect(result.querySelector('p')?.style.lineHeight).toBe('1.38');
   });
 
-  it.each(['image/jpeg', 'image/png', 'image/webp'])('preserves %s source pixels and transparency in HTML while declaring display dimensions', async format => {
+  it.each(['image/jpeg', 'image/png', 'image/webp'])('preserves %s source pixels and transparency in HTML while declaring display dimensions', format => {
     const src = `data:${format};base64,original-pixels`;
     const html = `<span data-editor-image data-layout="inline" data-width="35"><img src="${src}"></span>`;
     const canvas = vi.spyOn(document, 'createElement');
-    const result = new DOMParser().parseFromString(await convertWebpImagesInHtml(html), 'text/html');
+    const result = new DOMParser().parseFromString(prepareHtmlForClipboardSync(html), 'text/html');
     expect(result.querySelector('img')!.getAttribute('src')).toBe(src);
     expect(result.querySelector('img')!.getAttribute('width')).toBe(String(figureWidth));
     expect(canvas.mock.calls.some(([tag]) => tag === 'canvas')).toBe(false);

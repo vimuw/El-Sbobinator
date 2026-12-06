@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RichTextEditor } from './RichTextEditor';
-import { prepareHtmlForClipboard } from '../utils';
+import { prepareHtmlForClipboardSync } from '../editorImages';
 import { normalizePreviewHtmlContent } from '../previewHtml';
 import { EDITOR_CONTENT_WIDTH_PX } from '../documentFormatting';
 
@@ -21,7 +21,7 @@ describe('FloatingImage selection and resize handles', () => {
     await act(async () => { fireEvent.mouseDown(img); });
     expect((await screen.findByRole('button', { name: 'Wrap' })).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Testo sopra e sotto' })).toBeNull();
-    const preview = normalizePreviewHtmlContent(await prepareHtmlForClipboard(getHtml!()));
+    const preview = normalizePreviewHtmlContent(prepareHtmlForClipboardSync(getHtml!()));
     const container = new DOMParser().parseFromString(preview, 'text/html').querySelector<HTMLElement>('[data-editor-image]')!;
     expect(container.dataset.layout).toBe('wrap');
     expect(container.dataset.position).toBe('43');
@@ -71,7 +71,7 @@ describe('FloatingImage selection and resize handles', () => {
     expect(Number.parseFloat(image.style.aspectRatio)).toBe(2.5);
     const height = String(Math.round(columnPx(35) / 2.5));
     expect(new DOMParser().parseFromString(getHtml!(), 'text/html').querySelector('img')?.getAttribute('height')).toBe(height);
-    const html = normalizePreviewHtmlContent(await prepareHtmlForClipboard(getHtml!()));
+    const html = normalizePreviewHtmlContent(prepareHtmlForClipboardSync(getHtml!()));
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const asset = parsed.querySelector('img')!;
     expect(asset.getAttribute('height')).toBe(height);
@@ -92,7 +92,7 @@ describe('FloatingImage selection and resize handles', () => {
     expect(anchor.style.maxWidth).toBe('none');
     const saved = getHtml!();
     expect(saved).toContain('data-width="125.5"');
-    const html = normalizePreviewHtmlContent(await prepareHtmlForClipboard(saved));
+    const html = normalizePreviewHtmlContent(prepareHtmlForClipboardSync(saved));
     const parsed = new DOMParser().parseFromString(html, 'text/html');
     const width = columnPx(125.5);
     expect(width).toBeGreaterThan(EDITOR_CONTENT_WIDTH_PX);

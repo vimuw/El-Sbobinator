@@ -64,7 +64,7 @@ describe('Docs-style links and videos in the editor', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const openLink = vi.fn().mockResolvedValue({ ok: true });
-    (window as { pywebview?: unknown }).pywebview = { api: { open_link: openLink } };
+    (window as { pywebview?: unknown }).pywebview = { api: { open_url: openLink } };
     const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
     render(<RichTextEditor initialContent={`<p>Guarda <a href="${url}">il video</a> e poi <a href="https://example.com">il sito</a>.</p>`} />);
     await screen.findByText('il video');
@@ -120,7 +120,7 @@ describe('Docs-style links and videos in the editor', () => {
 
   it('opens a link with Ctrl+click and leaves a plain click for editing', async () => {
     const openLink = vi.fn().mockResolvedValue({ ok: true });
-    (window as { pywebview?: unknown }).pywebview = { api: { open_link: openLink } };
+    (window as { pywebview?: unknown }).pywebview = { api: { open_url: openLink } };
     render(<RichTextEditor initialContent={'<p>Vai su <a href="https://example.com/pagina">questa pagina</a>.</p>'} />);
     const link = await screen.findByText('questa pagina');
     fireEvent.click(link);

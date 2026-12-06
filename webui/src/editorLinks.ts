@@ -43,5 +43,5 @@ export const youtubePreviewSrc = (id: string): string => `https://www.youtube-no
 
 /** Open a document link in the system browser, as Ctrl+click and Apri do in Docs. */
 export const openDocumentLink = (href: string): void => {
-  void window.pywebview?.api?.open_link?.(href);
+  void window.pywebview?.api?.open_url?.(href);
 };

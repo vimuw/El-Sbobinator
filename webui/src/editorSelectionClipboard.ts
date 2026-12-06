@@ -3,7 +3,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
 import { clipboardPlainText, DOCUMENT_FORMATTING, isDefaultBlockStyle, pointSize } from './documentFormatting';
 import { createNativeClipboardFormats, setClipboardFormats } from './editorClipboard';
-import { prepareHtmlForClipboardSync } from './utils';
+import { prepareHtmlForClipboardSync } from './editorImages';
 import { reportClientError } from './diagnostics';
 import { prepareHtmlLineSpacing } from './editorLineSpacing';
 

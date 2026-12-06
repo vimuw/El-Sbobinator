@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { errorLabel, formatDuration, formatLectureMinutes, formatRelativeTime, formatSize, isNetworkError, isPausedError, isQuotaError, isResumableError, readFileAsDataUrl, readAndOptimizeImageAsDataUrl, calculateOptimalDimensions, shortModelName, sortModelsByVersion, getModelDisplayName, MODEL_ORDER } from './utils';
+import { errorLabel, formatDuration, formatLectureMinutes, formatRelativeTime, formatSize, isNetworkError, isPausedError, isQuotaError, isResumableError, calculateOptimalDimensions, shortModelName, sortModelsByVersion, getModelDisplayName, MODEL_ORDER } from './utils';
+import { readFileAsDataUrl, readAndOptimizeImageAsDataUrl } from './editorImages';
 
 describe('isQuotaError', () => {
   it('returns false for undefined', () => {

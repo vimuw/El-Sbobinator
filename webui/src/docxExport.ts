@@ -1,4 +1,4 @@
-import { prepareHtmlForClipboardSync } from './utils';
+import { prepareHtmlForClipboardSync } from './editorImages';
 import { DOCUMENT_FORMATTING, DOCUMENT_PARAGRAPH_SELECTOR, EDITOR_CONTENT_WIDTH_PX, headingStyle, orderedListStyle, paragraphSpacing, pointSize } from './documentFormatting';
 import { nativeLineSpacingReader } from './editorLineSpacing';
 import { clipboardImageSize, displayedWrapOffsetY } from './editorClipboard';

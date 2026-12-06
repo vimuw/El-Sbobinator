@@ -5,7 +5,7 @@ import type { Node as ProsemirrorNode } from '@tiptap/pm/model';
 import { NodeSelection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { readAndOptimizeImageAsDataUrl } from '../utils';
+import { readAndOptimizeImageAsDataUrl } from '../editorImages';
 import { normalizeImageLayout } from '../imageLayout';
 import { setInlineImageDragPreview } from '../imageDrag';
 import { startInlineImageAutoScroll } from '../imageAutoScroll';

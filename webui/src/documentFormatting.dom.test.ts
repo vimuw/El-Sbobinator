@@ -5,7 +5,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { EditorDocumentStyle } from './editorDocumentStyle';
 import { clipboardPlainText, DOCUMENT_FORMATTING, editorFormattingVariables, formatPortableHtml, isDefaultBlockStyle, pointSize } from './documentFormatting';
 import { createNativeClipboardFormats, NATIVE_SLICE_MIME } from './editorClipboard';
-import { prepareHtmlForClipboardSync } from './utils';
+import { prepareHtmlForClipboardSync } from './editorImages';
 
 const body = (html: string) => new DOMParser().parseFromString(html, 'text/html').body;
 const native = (html: string) => JSON.parse(JSON.parse(createNativeClipboardFormats(html)![NATIVE_SLICE_MIME]).data).resolved;
