@@ -178,8 +178,9 @@ describe('runPipeline', () => {
     expect(state.body).not.toContain('revision-warning-banner');
     // A checkpoint after the cut, after each chunk and after each section.
     expect(saved.filter(entry => entry.stage === 'phase1').map(entry => entry.chunkTexts.length)).toEqual([0, 1, 2, 3]);
-    expect(phases).toContain('Fase 1/3: trascrizione (chunk 3/3)');
-    expect(phases).toContain(`Fase 2/3: revisione (1/${state.macroBlocks!.length})`);
+    expect(phases).toContain('Fase 1/2: trascrizione (blocco 3/3)');
+    expect(phases).toContain(`Fase 2/2: revisione (0/${state.macroBlocks!.length} completate)`);
+    expect(phases).not.toContain('Fase 2/2: revisione');
     expect(phases.at(-1)).toBe('Fase: esportazione HTML');
     expect(workDone).toContain('chunks 3/3');
     expect(audio.prepared).toEqual([0, 1, 2]);
@@ -439,7 +440,7 @@ describe('runPipeline', () => {
     expect(state.failedBlocks).toEqual([0]);
     expect(state.revised![0]).toBe(state.macroBlocks![0].trim());
     expect(state.body).toContain('revision-warning-banner');
-    expect(phases).toContain('Fase 2/3: retry revisione (blocco 1/1)');
+    expect(phases).toContain('Fase 2/2: retry revisione (sezione 1/1)');
   });
 
   it('stops when cancelled', async () => {
@@ -747,7 +748,7 @@ describe('runPipeline', () => {
 
     const noticeIdx = phases.findIndex(p => p.startsWith(NOTICE_PREFIX.serverBusy));
     expect(noticeIdx).toBeGreaterThan(-1);
-    expect(phases[noticeIdx + 1]).toBe('Fase 2/3: revisione (2/2)');
+    expect(phases[noticeIdx + 1]).toBe('Fase 2/2: revisione (1/2 completate)');
   });
 
   it('drains in-flight phase-2 sections before settling when Stop fires during scheduler sleep', async () => {
@@ -978,7 +979,7 @@ describe('runPipeline', () => {
     await runPromise;
     const lastRateLimitIdx = phases.reduce((last, p, i) => (p.includes(NOTICE_PREFIX.rateLimit) ? i : last), -1);
     expect(lastRateLimitIdx).toBeGreaterThan(-1);
-    expect(phases[lastRateLimitIdx + 1]).toBe('Fase 2/3: revisione (2/2)');
+    expect(phases[lastRateLimitIdx + 1]).toBe('Fase 2/2: revisione (1/2 completate)');
   });
 
   it('aborts a pending requestNewKey prompt and settles immediately when a sibling phase-2 section hits a fatal error', async () => {
@@ -1115,6 +1116,30 @@ describe('runPipeline', () => {
     expect(singleReport.primary_status).toBe('quota_exhausted');
     expect(singleReport.project_limits?.['gemini-3.6-flash'].quota_state).toBe('rpd_exhausted');
     expect(singleReport.credentials?.[0]).toMatchObject({ operational_status: 'temporarily_failing', exhausted_models: ['gemini-3.6-flash'] });
+  });
+
+  it('does not emit a spurious sequential revision phase when the last pending section finishes with pendingRetry non-empty', async () => {
+    const state = session('gemini-3.6-flash', 22000);
+    state.plan = [{ index: 0, startSec: 0, durationSec: 900 }];
+    state.chunkTexts = [chunkText(1)];
+    state.stage = 'phase2';
+    state.macroBlocks = ['## Sezione 1\n\nContenuto 1.', '## Sezione 2\n\nContenuto 2.', '## Sezione 3\n\nContenuto 3.'];
+    state.revised = [null, null, '## Rivisto 3\n\nGia rivista.'];
+    state.pendingRetry = [0];
+    state.failedBlocks = [];
+
+    mockGemini([okText('## Rivisto 2\n\nOK'), okText('## Rivisto 1\n\nOK')]);
+    const { env, phases } = makeEnv(fakeAudio(1));
+    const finished = await runPipeline(state, env);
+
+    expect(finished.stage).toBe('done');
+    expect(finished.failedBlocks).toEqual([]);
+    expect(phases).not.toContain('Fase 2/2: revisione (sezione 3/3)');
+    expect(phases).toEqual([
+      'Fase 2/2: revisione (sezione 2/3)',
+      'Fase 2/2: retry revisione (sezione 1/3)',
+      'Fase: esportazione HTML',
+    ]);
   });
 
   it('starts directly on the first non-exhausted key when earlier keys already hit daily quota today', async () => {

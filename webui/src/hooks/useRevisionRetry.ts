@@ -4,6 +4,7 @@ import { type FileItem, type FileDonePayload, type ProcessingAction } from '../a
 import { type ConfirmActionState } from './useConfirmModal';
 import { type AddNotificationOptions, type NotificationCategory, type NotificationType } from './useNotifications';
 import { reportClientError } from '../diagnostics';
+import { phaseText } from '../phaseLabels';
 
 /** A retry that failed after the hook told the user why, in a notification. */
 export class RevisionRetryError extends Error {
@@ -69,7 +70,7 @@ export function useRevisionRetry({
     const blockCount = existing?.revisionFailedBlocks?.length ?? 1;
     dispatch({ type: 'queue/set_retrying_blocks', id: _fileId, value: true });
     dispatch({ type: 'app/set_status', status: 'processing' });
-    dispatch({ type: 'bridge/update_phase', text: `Fase 2/3: retry blocchi mancanti (1/${blockCount})` });
+    dispatch({ type: 'bridge/update_phase', text: phaseText.revisionRetryMissing(blockCount) });
     dispatch({ type: 'bridge/update_progress', value: 0 });
     try {
       const res = await window.pywebview?.api?.retry_failed_revision_blocks?.(sessionDir);

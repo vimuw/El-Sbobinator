@@ -371,7 +371,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     state.durationSec = cut.durationSec;
     await save();
     const total = cut.plan.length;
-    reporter.console(`Audio: ${cut.description}, ${total} blocchi da ${Math.round(state.settings.chunkSec / 60)} min (taglio in ${duration(cut.cutMs)}).`);
+    reporter.console(`Audio: ${cut.description}, ${total} ${total === 1 ? 'blocco' : 'blocchi'} da ${Math.round(state.settings.chunkSec / 60)} min (taglio in ${duration(cut.cutMs)}).`);
     reporter.totals(total, null, cut.durationSec);
     reporter.workDone('chunks', state.chunkTexts.length, total, coveredSec(state.chunkTexts.length));
     if (state.chunkTexts.length) reporter.console(`Ripresa dal blocco ${state.chunkTexts.length + 1}/${total}.`);
@@ -538,12 +538,18 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     reporter.totals(state.plan?.length ?? state.chunkTexts.length, total, state.durationSec);
     reporter.workDone('chunks', state.chunkTexts.length, state.plan?.length ?? state.chunkTexts.length, coveredSec(state.chunkTexts.length));
     reporter.workDone('macro', done(), total);
-    setPhase(phaseText.revision());
+    let concurrency = Math.min(PIPELINE_DEFAULTS.phase2Concurrency, Math.max(1, pending.length));
+    const parallel = concurrency > 1;
+    const initialPhase = pending.length === 0
+      ? phaseText.revision()
+      : parallel
+        ? phaseText.revisionParallel(done(), total)
+        : phaseText.revisionBlock(pending[0] + 1, total);
+    setPhase(initialPhase);
     // A run resumed in phase 2 skips phase 1: the percent jumps to the revision step with the bar.
     reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-    let concurrency = Math.min(PIPELINE_DEFAULTS.phase2Concurrency, Math.max(1, pending.length));
-    const parallelNote = concurrency > 1 ? `, fino a ${concurrency} in parallelo` : '';
-    reporter.console(`Revisione: ${total} sezioni (limite ${state.settings.macroCharLimit} caratteri${parallelNote}).`);
+    const parallelNote = parallel ? `, fino a ${concurrency} in parallelo` : '';
+    reporter.console(`Revisione: ${total} ${total === 1 ? 'sezione' : 'sezioni'} (limite ${state.settings.macroCharLimit} caratteri${parallelNote}).`);
     const started = env.now();
     // Only user Stop (`signal`) aborts in-flight HTTP calls; a sibling's pause/quota error aborts
     // `retryAbort` so no new sections or retries start while already-sent requests finish & save.
@@ -603,11 +609,6 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     };
 
     try {
-      if (pending.length > 0) {
-        setPhase(phaseText.revisionBlock(Math.min(done() + 1, total), total));
-        reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-      }
-
       const inFlight = new Set<Promise<void>>();
       let cursor = 0;
       let active = 0;
@@ -643,9 +644,15 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
               reporter.workDone('macro', finished, total);
               reporter.progress(spanAt(PHASE2_SPAN, finished, total));
               if (finished < total && fatalError === undefined) {
-                const nextPhase = phaseText.revisionBlock(Math.min(finished + 1, total), total);
-                if (activeNotices.size > 0) currentPhase = nextPhase;
-                else setPhase(nextPhase);
+                const nextPhase = parallel
+                  ? phaseText.revisionParallel(finished, total)
+                  : cursor < pending.length
+                    ? phaseText.revisionBlock(pending[cursor] + 1, total)
+                    : null;
+                if (nextPhase !== null) {
+                  if (activeNotices.size > 0) currentPhase = nextPhase;
+                  else setPhase(nextPhase);
+                }
               }
             }
           } catch (error) {
