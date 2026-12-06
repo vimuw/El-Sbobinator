@@ -228,6 +228,9 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
     if (isFresh(state)) {
       state.settings = defaultSettings(chosen);
       state.plan = undefined;
+      state.phaseMs = { cut: 0, encode: 0, phase1: 0, phase2: 0 };
+      state.resumes = 0;
+      state.keyRotations = 0;
     } else if (sanitizeModelName(state.settings.model) !== state.settings.model) {
       // A model Google retired (2.5 Flash) goes on with its successor, which the session then records.
       const successor = sanitizeModelName(state.settings.model);
@@ -285,7 +288,11 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
       await store.save(state);
     }
     const timing = state.phaseMs;
-    emit('appendConsole', `Tempi: taglio ${duration(timing.cut)}, codifica ${duration(timing.encode)}, trascrizione ${duration(timing.phase1)}, revisione ${duration(timing.phase2)}.`);
+    const totalMs = timing.cut + timing.phase1 + timing.phase2;
+    emit(
+      'appendConsole',
+      `Tempi: totale ${duration(totalMs)} (taglio ${duration(timing.cut)}, trascrizione ${duration(timing.phase1)}, revisione ${duration(timing.phase2)}; codifica audio in parallelo: ${duration(timing.encode)}).`,
+    );
     outcome = finish(state, sessionDir, archivedName);
     return outcome;
   } catch (error) {

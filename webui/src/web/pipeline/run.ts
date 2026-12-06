@@ -379,11 +379,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     const prepared = new Map<number, Promise<PreparedAudio>>();
     const prepare = (index: number) => {
       if (index >= total || prepared.has(index)) return;
-      const promise = env.audio.prepare(index).then(audio => {
-        state.phaseMs.encode += audio.encodeMs;
-        if (audio.note) reporter.console(`ℹ Blocco ${index + 1}: ${audio.note}.`);
-        return audio;
-      });
+      const promise = env.audio.prepare(index);
       promise.catch(() => undefined);
       prepared.set(index, promise);
     };
@@ -397,6 +393,8 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         prepare(i);
         const audio = await prepared.get(i)!;
         prepared.delete(i);
+        throwIfCancelled();
+        if (audio.note) reporter.console(`ℹ Blocco ${i + 1}: ${audio.note}.`);
         // Pipelining: the next chunk is encoded while Gemini works on this one.
         prepare(i + 1);
         let regenerated = false;
@@ -404,6 +402,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
           try {
             const { text, finishReason } = await transcribe(i, total, audio);
             state.chunkTexts[i] = text;
+            state.phaseMs.encode += audio.encodeMs;
             state.prevMemory = text.slice(-PIPELINE_DEFAULTS.prevMemoryChars);
             // Saved with the text it is about, so a resume still warns about it.
             const truncated = finishReason === 'MAX_TOKENS' && !state.truncatedChunks?.includes(i);

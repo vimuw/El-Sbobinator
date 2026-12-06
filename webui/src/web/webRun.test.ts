@@ -185,7 +185,7 @@ describe('runWebFile', () => {
     expect([...records.values()][0].archiveSessionDir).toBe('web-session://s1');
     expect(named('processDone')).toEqual([expect.objectContaining({ cancelled: false, completed: 1, failed: 0, total: 1 })]);
     // Phase times in minutes and seconds (the test clock never moves).
-    expect(named('appendConsole')).toContain('Tempi: taglio 0 s, codifica 0 s, trascrizione 0 s, revisione 0 s.');
+    expect(named('appendConsole')).toContain('Tempi: totale 0 s (taglio 0 s, trascrizione 0 s, revisione 0 s; codifica audio in parallelo: 0 s).');
     expect(events.at(-1)![0]).toBe('processDone');
     expect(audio.disposed).toBe(1);
   });
@@ -207,8 +207,14 @@ describe('runWebFile', () => {
 
   it('applies the model chosen now to a session that has no chunk yet', async () => {
     const fetchMock = mockGemini([okText(chunkText(1)), okText('## R\n\nTesto rivisto.')]);
-    // Stopped after the cut with 3.8 Flash: two planned chunks, none transcribed.
-    const stale = await checkpoint('phase1', { chunkTexts: [], settings: defaultSettings('gemini-3.8-flash') });
+    // Stopped after the cut with 3.8 Flash: two planned chunks, none transcribed, plus stale timings.
+    const stale = await checkpoint('phase1', {
+      chunkTexts: [],
+      settings: defaultSettings('gemini-3.8-flash'),
+      phaseMs: { cut: 2_000, encode: 45_000, phase1: 74_000, phase2: 0 },
+      resumes: 2,
+      keyRotations: 1,
+    });
     const askRegenerate = vi.fn(async () => false);
     const { options, named, records } = setup({ model: 'gemini-3.6-flash', askRegenerate }, [stale]);
 
@@ -221,6 +227,10 @@ describe('runWebFile', () => {
     expect(saved.settings).toEqual(defaultSettings('gemini-3.6-flash'));
     // Planned again with the new chunk length, not refused as a different file.
     expect(saved.plan).toHaveLength(1);
+    // Stale timings and counters from the abandoned first-chunk attempt are cleared (only this run's fakeAudio cutMs=3 / encodeMs=5 remain).
+    expect(saved.phaseMs).toEqual({ cut: 3, encode: 5, phase1: 0, phase2: 0 });
+    expect(saved.resumes).toBe(0);
+    expect(saved.keyRotations).toBe(0);
   });
 
   it('keeps the session model once a chunk is transcribed', async () => {

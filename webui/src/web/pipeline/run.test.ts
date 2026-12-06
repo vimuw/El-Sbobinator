@@ -1194,6 +1194,34 @@ describe('runPipeline', () => {
     await runPipeline(session(), allEnv);
     expect(allCalls.map(c => c.key)).toEqual(['KEY-1', 'KEY-1']);
   });
+
+  it('does not count encodeMs of an abandoned pre-encoded next chunk when cancelled', async () => {
+    const audio: AudioSource = {
+      cut: async () => ({
+        plan: [
+          { index: 0, startSec: 0, durationSec: 900 },
+          { index: 1, startSec: 840, durationSec: 900 },
+        ],
+        durationSec: 1740,
+        cutMs: 100,
+        description: 'MP3 48000 Hz mono ~128 kbps',
+      }),
+      prepare: async () => ({ blob: new Blob(['audio']), mimeType: 'audio/ogg', codec: 'opus', encodeMs: 5_000 }),
+      toBase64: async () => btoa('audio'),
+    };
+    const { env, controller } = makeEnv(audio);
+    mockGemini([okText(chunkText(1))]);
+    env.sleep = async () => {
+      controller.abort();
+      throw new CancelledError('annullato');
+    };
+    const state = session();
+
+    await expect(runPipeline(state, env)).rejects.toBeInstanceOf(CancelledError);
+    // Chunk 1 was pre-encoded in parallel during chunk 0, but only completed chunk 0 counts in encodeMs.
+    expect(state.chunkTexts).toHaveLength(1);
+    expect(state.phaseMs.encode).toBe(5_000);
+  });
 });
 
 describe('retryFailedSections', () => {
