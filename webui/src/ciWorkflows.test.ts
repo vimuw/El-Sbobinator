@@ -462,7 +462,9 @@ describe('web release workflow', () => {
 
   it('pins actions and deploys only after CI passed and the build', () => {
     expectPinnedActions(WEB_RELEASE);
-    expectReadOnlyDeploy(WEB_RELEASE);
+    expect(WEB_RELEASE).toContain('permissions:\n  contents: read\n  # To read the CI runs and merged PR metadata of the commit.\n  actions: read\n  pull-requests: read\n');
+    const releaseJobs = jobs(WEB_RELEASE);
+    expect(releaseJobs.publish.body).not.toMatch(/: write\b/);
     expectDeployAfterCi(WEB_RELEASE);
     expectInOrder(WEB_RELEASE, [
       'git merge-base --is-ancestor',
@@ -520,8 +522,164 @@ describe('web release workflow', () => {
     expectInOrder(WEB_RELEASE, ['npm run build:web', '- name: Check the feedback and error reports', 'cloudflare/wrangler-action@']);
   });
 
-  it('publishes nothing on GitHub', () => {
-    for (const text of PUBLIC_ON_GITHUB) expect(WEB_RELEASE).not.toContain(text);
+  it('publishes a GitHub Release with generated notes only after the live deploy succeeds', () => {
+    const releaseJobs = jobs(WEB_RELEASE);
+    expect(Object.keys(releaseJobs)).toEqual(['publish', 'github-release']);
+    expect(releaseJobs['github-release'].needs).toEqual(['publish']);
+    expect(releaseJobs['github-release'].body).toContain('contents: write');
+    expect(releaseJobs['github-release'].body).toContain('node scripts/generate_changelog.mjs --tag "$GITHUB_REF_NAME" --output release_changelog.md');
+    expect(releaseJobs['github-release'].body).toContain('gh release create "$GITHUB_REF_NAME"');
+    expect(releaseJobs['github-release'].body).toContain('--verify-tag');
+    expect(WEB_RELEASE).not.toContain('upload-artifact');
+    expect(WEB_RELEASE).not.toContain('action-gh-release');
+  });
+});
+
+describe('web release changelog generator', () => {
+  it('selects the highest preceding web-v* tag by semver', async () => {
+    const { selectPreviousTag } = await importScript('scripts/generate_changelog.mjs');
+    const tags = ['web-v1.0.0', 'web-v1.9.0', 'web-v1.10.0', 'web-v1.10.1', 'web-v1.15.0', 'web-v1.16.0'];
+    expect(selectPreviousTag('web-v1.16.0', tags)).toBe('web-v1.15.0');
+    expect(selectPreviousTag('web-v1.10.0', tags)).toBe('web-v1.9.0');
+    expect(selectPreviousTag('web-v1.0.0', tags)).toBeNull();
+  });
+
+  it('orders prerelease tags by SemVer 2.0 identifier precedence', async () => {
+    const { compareSemver, parseWebSemver, selectPreviousTag } = await importScript('scripts/generate_changelog.mjs');
+    const orderedTags = [
+      'web-v1.16.0',
+      'web-v1.17.0-alpha',
+      'web-v1.17.0-alpha.1',
+      'web-v1.17.0-alpha.beta',
+      'web-v1.17.0-beta',
+      'web-v1.17.0-beta.2',
+      'web-v1.17.0-beta.11',
+      'web-v1.17.0-rc.2',
+      'web-v1.17.0-rc.10',
+      'web-v1.17.0',
+    ];
+
+    // Multi-digit numeric identifiers must not be sorted lexicographically (`rc.2` < `rc.10`).
+    expect(selectPreviousTag('web-v1.17.0-rc.10', ['web-v1.16.0', 'web-v1.17.0-rc.2', 'web-v1.17.0-rc.10'])).toBe('web-v1.17.0-rc.2');
+
+    // Every tag in the SemVer 2.0 chain must select its immediate predecessor regardless of input order.
+    const reversed = [...orderedTags].reverse();
+    for (let i = 1; i < orderedTags.length; i += 1) {
+      expect(selectPreviousTag(orderedTags[i], reversed)).toBe(orderedTags[i - 1]);
+      expect(compareSemver(parseWebSemver(orderedTags[i - 1]), parseWebSemver(orderedTags[i]))).toBeLessThan(0);
+      expect(compareSemver(parseWebSemver(orderedTags[i]), parseWebSemver(orderedTags[i - 1]))).toBeGreaterThan(0);
+    }
+
+    // ASCII sort order is locale-independent (uppercase precedes lowercase in ASCII).
+    expect(compareSemver(parseWebSemver('web-v1.17.0-B'), parseWebSemver('web-v1.17.0-a'))).toBeLessThan(0);
+    // Numeric identifiers always have lower precedence than non-numeric identifiers, even for large numbers.
+    expect(compareSemver(parseWebSemver('web-v1.17.0-9007199254740993'), parseWebSemver('web-v1.17.0-9007199254740992'))).toBeGreaterThan(0);
+    expect(compareSemver(parseWebSemver('web-v1.17.0-999'), parseWebSemver('web-v1.17.0-alpha'))).toBeLessThan(0);
+  });
+
+  it('categorizes conventional commits in Italian and collapses maintenance and dependencies', async () => {
+    const { categorizeCommits, formatChangelog } = await importScript('scripts/generate_changelog.mjs');
+    const categories = categorizeCommits([
+      { hash: '11111111', subject: 'Merge pull request #246 from vimuw/feat' },
+      { hash: '22222222', subject: 'feat(web): parallelize phase-2 revision (#246)' },
+      { hash: '33333333', subject: 'fix(editor): ignore unrelated scroll events' },
+      { hash: '44444444', subject: 'build(deps): bump vitest to 5.1.2' },
+      { hash: '55555555', subject: 'chore: ignore local build output' },
+    ], 'vimuw/El-Sbobinator');
+
+    const md = formatChangelog({
+      categories,
+      repo: 'vimuw/El-Sbobinator',
+      prevTag: 'web-v1.15.0',
+      currentTag: 'web-v1.16.0',
+    });
+
+    expect(md).toContain('### ✨ Novità');
+    expect(md).toContain('- **web**: parallelize phase-2 revision ([#246](https://github.com/vimuw/El-Sbobinator/pull/246)) ([`22222222`](https://github.com/vimuw/El-Sbobinator/commit/22222222))');
+    expect(md).toContain('### 🐛 Correzioni');
+    expect(md).toContain('<details>\n<summary>🛠️ <b>Manutenzione e dipendenze</b> (2 modifiche)</summary>');
+    expect(md).toContain('### 📦 Dipendenze');
+    expect(md).toContain('### 🔧 Manutenzione e refactoring');
+    expect(md).toContain('**Cronologia completa**: https://github.com/vimuw/El-Sbobinator/compare/web-v1.15.0...web-v1.16.0');
+    expect(md).not.toContain('Merge pull request');
+  });
+
+  it('opens the details section automatically when a release has only maintenance commits', async () => {
+    const { categorizeCommits, formatChangelog } = await importScript('scripts/generate_changelog.mjs');
+    const categories = categorizeCommits([
+      { hash: 'aaaa1111', subject: 'build(deps-dev): bump eslint' },
+    ], 'vimuw/El-Sbobinator');
+
+    const md = formatChangelog({
+      categories,
+      repo: 'vimuw/El-Sbobinator',
+      prevTag: 'web-v1.10.0',
+      currentTag: 'web-v1.10.1',
+    });
+
+    expect(md).toContain('<details open>\n<summary>🛠️ <b>Dipendenze</b> (1 modifica)</summary>');
+    expect(md).toContain('*Questa release contiene solo aggiornamenti di manutenzione e dipendenze.*');
+  });
+
+  it('preserves trailing quotes and inline code spans while stripping balanced outer wrappers', async () => {
+    const { categorizeCommits, sanitizeCommitMessage } = await importScript('scripts/generate_changelog.mjs');
+    const repo = 'vimuw/El-Sbobinator';
+
+    expect(sanitizeCommitMessage('fix(web): name the Drive settings page "Google Drive"')).toBe(
+      'fix(web): name the Drive settings page "Google Drive"',
+    );
+    expect(sanitizeCommitMessage('feat(ci): add `generate_changelog.mjs`')).toBe(
+      'feat(ci): add `generate_changelog.mjs`',
+    );
+    expect(sanitizeCommitMessage('"fix(web): wrapped message"')).toBe('fix(web): wrapped message');
+    expect(sanitizeCommitMessage("'fix(web): wrapped message'")).toBe('fix(web): wrapped message');
+    expect(sanitizeCommitMessage('`fix(web): wrapped message`')).toBe('fix(web): wrapped message');
+    expect(sanitizeCommitMessage('```feat(web): fenced```')).toBe('feat(web): fenced');
+    expect(sanitizeCommitMessage('"foo" and "bar"')).toBe('"foo" and "bar"');
+    expect(sanitizeCommitMessage('`foo` and `bar`')).toBe('`foo` and `bar`');
+
+    const categories = categorizeCommits([
+      { hash: '1c8ad5fa', subject: 'fix(web): name the Drive settings page "Google Drive"' },
+      { hash: '22222222', subject: 'feat(ci): add `generate_changelog.mjs`' },
+      { hash: '33333333', subject: '"fix(web): wrapped message"' },
+      { hash: '44444444', subject: '```feat(web): fenced```' },
+      { hash: '55555555', subject: '"foo" and "bar"' },
+      { hash: '66666666', subject: '`foo` and `bar`' },
+    ], repo);
+
+    expect(categories['Bug Fixes']).toEqual([
+      '- **web**: name the Drive settings page "Google Drive" ([`1c8ad5fa`](https://github.com/vimuw/El-Sbobinator/commit/1c8ad5fa))',
+      '- **web**: wrapped message ([`33333333`](https://github.com/vimuw/El-Sbobinator/commit/33333333))',
+    ]);
+    expect(categories.Features).toEqual([
+      '- **ci**: add `generate_changelog.mjs` ([`22222222`](https://github.com/vimuw/El-Sbobinator/commit/22222222))',
+      '- **web**: fenced ([`44444444`](https://github.com/vimuw/El-Sbobinator/commit/44444444))',
+    ]);
+    expect(categories['Other Changes']).toEqual([
+      '- "foo" and "bar" ([`55555555`](https://github.com/vimuw/El-Sbobinator/commit/55555555))',
+      '- `foo` and `bar` ([`66666666`](https://github.com/vimuw/El-Sbobinator/commit/66666666))',
+    ]);
+  });
+
+  it('links PR references only outside inline code spans and on real token boundaries', async () => {
+    const { categorizeCommits } = await importScript('scripts/generate_changelog.mjs');
+    const repo = 'vimuw/El-Sbobinator';
+
+    const categories = categorizeCommits([
+      { hash: 'aaaa1111', subject: 'fix(ui): keep `#000000` border on focus' },
+      { hash: 'bbbb2222', subject: 'fix(web): retry chunk#2 after reload' },
+      { hash: 'cccc3333', subject: 'fix(ui): keep `#000000` border (#246) and #247' },
+      { hash: 'dddd4444', subject: 'fix(ui): document `` `#123` `` token and `foo`#2 (#248)' },
+      { hash: 'eeee5555', subject: 'fix(web): #249 restore focus after reload' },
+    ], repo);
+
+    expect(categories['Bug Fixes']).toEqual([
+      '- **ui**: keep `#000000` border on focus ([`aaaa1111`](https://github.com/vimuw/El-Sbobinator/commit/aaaa1111))',
+      '- **web**: retry chunk#2 after reload ([`bbbb2222`](https://github.com/vimuw/El-Sbobinator/commit/bbbb2222))',
+      '- **ui**: keep `#000000` border ([#246](https://github.com/vimuw/El-Sbobinator/pull/246)) and [#247](https://github.com/vimuw/El-Sbobinator/pull/247) ([`cccc3333`](https://github.com/vimuw/El-Sbobinator/commit/cccc3333))',
+      '- **ui**: document `` `#123` `` token and `foo`#2 ([#248](https://github.com/vimuw/El-Sbobinator/pull/248)) ([`dddd4444`](https://github.com/vimuw/El-Sbobinator/commit/dddd4444))',
+      '- **web**: [#249](https://github.com/vimuw/El-Sbobinator/pull/249) restore focus after reload ([`eeee5555`](https://github.com/vimuw/El-Sbobinator/commit/eeee5555))',
+    ]);
   });
 });
 
