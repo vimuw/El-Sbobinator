@@ -56,7 +56,7 @@ export interface WebRunOptions {
   /** Shows the regenerate/resume dialog and waits for answer_regenerate. */
   askRegenerate: (mode: 'completed' | 'resume', sessionDir: string) => Promise<RegenerateAnswer>;
   /** Shows the new key dialog and waits for answer_new_key. */
-  askNewKey: () => Promise<string | null | 'timeout'>;
+  askNewKey: (signal?: AbortSignal) => Promise<string | null | 'timeout'>;
   saveArchive: (session: Omit<ArchiveSession, 'session_dir' | 'html_path'>, body: string) => Promise<ArchiveSession>;
   /** The archived sbobina's name, or null when it is gone (deleted or in the trash). */
   archivedName: (sessionDir: string) => Promise<string | null>;
@@ -248,9 +248,11 @@ export async function runWebFile(options: WebRunOptions): Promise<WebRunOutcome>
       now,
       geminiBase: options.geminiBase,
       usage: options.usage,
-      requestNewKey: async () => {
+      requestNewKey: async promptSignal => {
+        if (promptSignal?.aborted || signal.aborted) throw new CancelledError('annullato');
         emit('appendConsole', '⚠ Quota esaurita su tutte le chiavi: inserisci una nuova chiave per continuare.');
-        const key = await options.askNewKey();
+        const key = await options.askNewKey(promptSignal);
+        if (promptSignal?.aborted || signal.aborted) throw new CancelledError('annullato');
         if (key === 'timeout') {
           emit('appendConsole', '⚠ Nessuna nuova chiave API inserita in tempo: sbobina in pausa, potrai riprenderla quando vuoi.');
           throw new QuotaDailyLimitError('api_key_prompt_timeout');

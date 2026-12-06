@@ -379,6 +379,51 @@ describe('runWebFile', () => {
     expect([...records.values()][0]).toMatchObject({ stage: 'phase2', revised: [null], failedBlocks: [] });
   });
 
+  it('cancels a pending askNewKey prompt without aborting the run when a sibling phase-2 section hits a per-minute pause', async () => {
+    const phase2State = await checkpoint('phase2', {
+      macroBlocks: ['## Sezione 1\n\nContenuto 1.', '## Sezione 2\n\nContenuto 2.'],
+      revised: [null, null],
+      pendingRetry: [],
+      failedBlocks: [],
+    });
+    let sec1Calls = 0;
+    let promptOpened!: () => void;
+    const promptReady = new Promise<void>(resolve => { promptOpened = resolve; });
+    let receivedSignal: AbortSignal | undefined;
+
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { contents: Array<{ parts: Array<{ text?: string }> }> };
+      const text = body.contents[0].parts[0].text ?? '';
+      if (text.includes('Sezione 1')) {
+        sec1Calls += 1;
+        if (sec1Calls === 2) await promptReady;
+        return new Response(JSON.stringify(minute.json), { status: 429 });
+      }
+      return new Response(JSON.stringify(quota.json), { status: 429 });
+    }));
+
+    const askNewKey = vi.fn((promptSignal?: AbortSignal) => {
+      receivedSignal = promptSignal;
+      promptOpened();
+      return new Promise<string | null | 'timeout'>(resolve => {
+        if (promptSignal?.aborted) {
+          resolve(null);
+          return;
+        }
+        promptSignal?.addEventListener('abort', () => resolve(null), { once: true });
+      });
+    });
+
+    const { options, named, controller } = setup({ askNewKey }, [phase2State]);
+    await expect(runWebFile(options)).resolves.toBe('paused');
+
+    expect(askNewKey).toHaveBeenCalledTimes(1);
+    expect(receivedSignal?.aborted).toBe(true);
+    expect(controller.signal.aborted).toBe(false);
+    expect(named('fileFailed')).toEqual([expect.objectContaining({ error: 'processing_failed', retry_reason: 'circuit_breaker_paused' })]);
+    expect(named('processDone')).toEqual([expect.objectContaining({ paused: 1, cancelled: false })]);
+  });
+
   it('pauses on a per-minute quota that outlasts the wait, without calling Gemini busy', async () => {
     mockGemini([minute, minute]);
     const { options, named } = setup();

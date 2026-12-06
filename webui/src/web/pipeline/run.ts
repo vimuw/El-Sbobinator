@@ -42,6 +42,10 @@ export const PIPELINE_DEFAULTS = {
   prevMemoryChars: 2000,
   /** sleep_with_cancel(cancelled, 5) between chunks and between sections. */
   pauseBetweenCallsSec: 5,
+  /** Concurrent sections in phase 2 (fits within the free tier's 5 RPM). */
+  phase2Concurrency: 3,
+  /** Small stagger between parallel phase-2 launches to avoid millisecond-aligned 503 bursts. */
+  phase2StaggerSec: 0.2,
   phase1RetrySleepSec: 30,
   phase2RetrySleepSec: 20,
   requestTimeoutSec: 600,
@@ -134,7 +138,7 @@ export interface PipelineEnv {
   sleep(seconds: number, signal: AbortSignal): Promise<void>;
   now(): number;
   /** "Inserisci una nuova chiave" when every key has run out; null when none was given. */
-  requestNewKey?: () => Promise<string | null>;
+  requestNewKey?: (signal?: AbortSignal) => Promise<string | null>;
   geminiBase?: string;
   /** Per-key availability shown in the settings (apiUsage.ts). */
   usage?: GenerateUsage;
@@ -198,13 +202,20 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   if (!env.keys.length) throw new Error('Nessuna chiave API');
   const { reporter, signal } = env;
   const ring: KeyRing = { keys: [...env.keys], index: 0 };
-  let client = new GeminiClient(ring.keys[0], env.geminiBase, env.usage);
+  const clients: GeminiClient[] = [];
+  const clientFor = (keyIndex: number) => (clients[keyIndex] ??= new GeminiClient(ring.keys[keyIndex], env.geminiBase, env.usage));
   const model = profileModel(state.settings.model);
   let currentPhase = '';
 
-  const save = async () => {
-    state.updatedAt = Date.now();
-    await env.store.save(state);
+  // Serializes checkpoint writes so parallel phase-2 completions never interleave IndexedDB saves.
+  let saveChain = Promise.resolve();
+  const save = () => {
+    const next = saveChain.catch(() => undefined).then(async () => {
+      state.updatedAt = Date.now();
+      await env.store.save(state);
+    });
+    saveChain = next;
+    return next;
   };
   const setPhase = (text: string) => {
     currentPhase = text;
@@ -237,8 +248,8 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
   const modelMissingKeys: number[] = [];
   // The last key a section failed on for lacking the model (1-based), for the retry's message.
   let modelMissingKey: number | undefined;
-  const withKeys = <T>(run: () => Promise<T>) => withKeyRotation(ring, run, (from, to, why) => {
-    client = new GeminiClient(ring.keys[to], env.geminiBase, env.usage);
+  const withKeys = <T>(run: (client: GeminiClient) => Promise<T>, promptSignal: AbortSignal = signal) => withKeyRotation(ring, keyIndex => run(clientFor(keyIndex)), (from, to, why) => {
+    clientFor(to);
     state.keyRotations += 1;
     const keyLabel = `la chiave ${to + 1} di ${ring.keys.length}`;
     if (why === 'quota') {
@@ -257,7 +268,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         ? `La chiave di riserva ${invalidKeys[0]} non è valida: l’ho saltata. Controllala nelle impostazioni`
         : `Le chiavi di riserva ${numberList(invalidKeys)} non sono valide: le ho saltate. Controllale nelle impostazioni`);
     }
-  }, env.requestNewKey);
+  }, env.requestNewKey, promptSignal);
 
   return { run, retrySections };
 
@@ -421,7 +432,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     // Uploaded but not yet ACTIVE (or abandoned by Stop): still has to be deleted.
     let pending: { name: string; client: GeminiClient } | null = null;
 
-    const ensureUpload = async (): Promise<GeminiFile> => {
+    const ensureUpload = async (client: GeminiClient): Promise<GeminiFile> => {
       if (file && fileClient === client) return file;
       if (file && fileClient) void fileClient.deleteFile(file.name).catch(() => undefined);
       file = null;
@@ -443,12 +454,12 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
       return uploaded;
     };
 
-    const call = async (): Promise<GenerateResult> => {
+    const call = async (client: GeminiClient): Promise<GenerateResult> => {
       for (;;) {
         try {
           const audioPart: Part = mode === 'inline'
             ? { inlineData: { mimeType: audio.mimeType, data: (inlineData ??= await env.audio.toBase64(audio.blob)) } }
-            : { fileData: { mimeType: audio.mimeType, fileUri: (await ensureUpload()).uri } };
+            : { fileData: { mimeType: audio.mimeType, fileUri: (await ensureUpload(client)).uri } };
           const startedAt = env.now();
           const result = await client.generate({
             model: model.id,
@@ -482,7 +493,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     };
 
     try {
-      return await withKeys(() => retryWithQuota(call, retryEnv, PIPELINE_DEFAULTS.phase1RetrySleepSec, label));
+      return await withKeys(client => retryWithQuota(() => call(client), retryEnv, PIPELINE_DEFAULTS.phase1RetrySleepSec, label));
     } finally {
       const uploaded = file as GeminiFile | null;
       if (uploaded && fileClient) void fileClient.deleteFile(uploaded.name).catch(() => undefined);
@@ -503,6 +514,10 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     const blocks = state.macroBlocks;
     const revised = state.revised!;
     const total = blocks.length;
+    const pending: number[] = [];
+    for (let i = 0; i < total; i += 1) {
+      if (revised[i] === null && !state.pendingRetry!.includes(i)) pending.push(i);
+    }
     const done = () => revised.filter(text => text !== null).length;
     reporter.totals(state.plan?.length ?? state.chunkTexts.length, total, state.durationSec);
     reporter.workDone('chunks', state.chunkTexts.length, state.plan?.length ?? state.chunkTexts.length, coveredSec(state.chunkTexts.length));
@@ -510,24 +525,171 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
     setPhase(phaseText.revision());
     // A run resumed in phase 2 skips phase 1: the percent jumps to the revision step with the bar.
     reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-    reporter.console(`Revisione: ${total} sezioni (limite ${state.settings.macroCharLimit} caratteri).`);
+    let concurrency = Math.min(PIPELINE_DEFAULTS.phase2Concurrency, Math.max(1, pending.length));
+    const parallelNote = concurrency > 1 ? `, fino a ${concurrency} in parallelo` : '';
+    reporter.console(`Revisione: ${total} sezioni (limite ${state.settings.macroCharLimit} caratteri${parallelNote}).`);
     const started = env.now();
-    try {
-      for (let i = 0; i < total; i += 1) {
-        if (revised[i] !== null || state.pendingRetry!.includes(i)) continue;
-        throwIfCancelled();
-        setPhase(phaseText.revisionBlock(i + 1, total));
-        reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-        if (!await revise(i, total, true)) {
-          state.pendingRetry!.push(i);
-          await save();
+    // Only user Stop (`signal`) aborts in-flight HTTP calls; a sibling's pause/quota error aborts
+    // `retryAbort` so no new sections or retries start while already-sent requests finish & save.
+    const retryAbort = new AbortController();
+    let wake: (() => void) | null = null;
+    const notify = () => {
+      const fn = wake;
+      wake = null;
+      fn?.();
+    };
+    const onOuterAbort = () => {
+      retryAbort.abort();
+      notify();
+    };
+    if (signal.aborted) retryAbort.abort();
+    else signal.addEventListener('abort', onOuterAbort, { once: true });
+
+    let rateLimited = false;
+    const activeNotices = new Map<number, string>();
+    let serialChain = Promise.resolve();
+    let lastSerialEnd: number | null = null;
+    const gateAfterRateLimit = async <T>(run: () => Promise<T>): Promise<T> => {
+      if (!rateLimited) return run();
+      // Serialize probes/retries after a per-minute 429 so two sections that hit 429 together
+      // never retry at the exact same instant, keeping pauseBetweenCallsSec from the last call.
+      let release!: () => void;
+      const prev = serialChain;
+      serialChain = new Promise<void>(resolve => { release = resolve; });
+      await prev;
+      let ran = false;
+      try {
+        if (retryAbort.signal.aborted) throw new CancelledError('annullato');
+        if (lastSerialEnd !== null) {
+          const elapsedSec = Math.max(0, (env.now() - lastSerialEnd) / 1000);
+          const waitSec = PIPELINE_DEFAULTS.pauseBetweenCallsSec - elapsedSec;
+          if (waitSec > 0) await env.sleep(waitSec, retryAbort.signal);
         }
-        reporter.workDone('macro', done(), total);
-        reporter.progress(spanAt(PHASE2_SPAN, done(), total));
-        if (i + 1 < total) await env.sleep(PIPELINE_DEFAULTS.pauseBetweenCallsSec, signal);
+        ran = true;
+        return await run();
+      } finally {
+        if (ran) lastSerialEnd = env.now();
+        release();
       }
-      // Retry pass: a second attempt, then the section goes in unrevised.
-      for (const i of [...state.pendingRetry!]) {
+    };
+    const baseRetryEnv: RetryEnv = {
+      ...retryEnv,
+      sleep: secs => env.sleep(secs, retryAbort.signal),
+      waitOnline: () => env.page.waitOnline(retryAbort.signal),
+      waitVisible: () => env.page.waitVisible(retryAbort.signal),
+      onRateLimit: () => {
+        if (rateLimited || concurrency <= 1) return;
+        rateLimited = true;
+        concurrency = 1;
+        reporter.console('⚠ Limite di richieste al minuto raggiunto: passo a 1 sezione alla volta.');
+      },
+      signal: retryAbort.signal,
+    };
+
+    try {
+      if (pending.length > 0) {
+        setPhase(phaseText.revisionBlock(Math.min(done() + 1, total), total));
+        reporter.progress(spanAt(PHASE2_SPAN, done(), total));
+      }
+
+      const inFlight = new Set<Promise<void>>();
+      let cursor = 0;
+      let active = 0;
+      let launched = 0;
+      let fatalError: unknown;
+
+      const sectionRetryEnv = (index: number): RetryEnv => ({
+        ...baseRetryEnv,
+        notice: text => {
+          activeNotices.delete(index);
+          activeNotices.set(index, text);
+          reporter.phase(text);
+        },
+        restorePhase: () => {
+          activeNotices.delete(index);
+          if (!signal.aborted && fatalError === undefined) {
+            reporter.phase([...activeNotices.values()].at(-1) ?? currentPhase);
+          }
+        },
+      });
+
+      const launchSection = (index: number) => {
+        active += 1;
+        const promise = (async () => {
+          try {
+            const ok = await revise(index, total, true, sectionRetryEnv(index), gateAfterRateLimit);
+            if (!ok && fatalError === undefined && !signal.aborted) {
+              if (!state.pendingRetry!.includes(index)) state.pendingRetry!.push(index);
+              await save();
+            }
+            if (!signal.aborted && (ok || fatalError === undefined)) {
+              const finished = done();
+              reporter.workDone('macro', finished, total);
+              reporter.progress(spanAt(PHASE2_SPAN, finished, total));
+              if (finished < total && fatalError === undefined) {
+                const nextPhase = phaseText.revisionBlock(Math.min(finished + 1, total), total);
+                if (activeNotices.size > 0) currentPhase = nextPhase;
+                else setPhase(nextPhase);
+              }
+            }
+          } catch (error) {
+            // Sibling retries cancelled after an earlier fatal error do not override it.
+            if (fatalError !== undefined && error instanceof CancelledError && !signal.aborted) return;
+            if (fatalError === undefined) {
+              fatalError = signal.aborted ? new CancelledError('annullato') : error;
+              retryAbort.abort();
+            }
+          } finally {
+            if (activeNotices.delete(index) && !signal.aborted && fatalError === undefined) {
+              reporter.phase([...activeNotices.values()].at(-1) ?? currentPhase);
+            }
+            active -= 1;
+            notify();
+          }
+        })();
+        inFlight.add(promise);
+        void promise.finally(() => inFlight.delete(promise));
+      };
+
+      try {
+        while (cursor < pending.length && fatalError === undefined && !signal.aborted) {
+          if (active >= concurrency) {
+            await new Promise<void>(resolve => { wake = resolve; });
+            continue;
+          }
+          if (launched > 0 && !rateLimited) {
+            // Beyond the first wave, keep the 5 s spacing so free-tier keys stay within 5 RPM;
+            // within the initial ramp-up use only a small stagger. Once downgraded by a 429,
+            // gateAfterRateLimit enforces the 5 s spacing from the last serialized call.
+            const delaySec = launched >= PIPELINE_DEFAULTS.phase2Concurrency
+              ? PIPELINE_DEFAULTS.pauseBetweenCallsSec
+              : PIPELINE_DEFAULTS.phase2StaggerSec;
+            try {
+              await env.sleep(delaySec, retryAbort.signal);
+            } catch (error) {
+              if (error instanceof CancelledError && (signal.aborted || fatalError !== undefined)) break;
+              throw error;
+            }
+            if (signal.aborted || fatalError !== undefined) break;
+            if (active >= concurrency) continue;
+          }
+          const index = pending[cursor++];
+          launched += 1;
+          launchSection(index);
+        }
+      } catch (error) {
+        retryAbort.abort();
+        throw error;
+      } finally {
+        await Promise.all(inFlight);
+      }
+      throwIfCancelled();
+      if (fatalError !== undefined) throw fatalError;
+
+      // Retry pass: a second attempt (sequentially, so recovering sections do not contend), then
+      // the section goes in unrevised.
+      const retryQueue = [...state.pendingRetry!].sort((a, b) => a - b);
+      for (const i of retryQueue) {
         throwIfCancelled();
         setPhase(phaseText.revisionRetryBlock(i + 1, total));
         if (!await revise(i, total)) {
@@ -545,6 +707,8 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
       // After a stop or a failure too: the time already spent counts in the final "Tempi".
       await save().catch(() => undefined);
       throw error;
+    } finally {
+      signal.removeEventListener('abort', onOuterAbort);
     }
     state.phaseMs.phase2 += env.now() - started;
     const unrevised = (state.failedBlocks ?? []).map(i => i + 1);
@@ -559,14 +723,20 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
    * so resuming revises it again. `retryLater`: the section goes to the retry pass after the
    * others, and the console says so.
    */
-  async function revise(index: number, total: number, retryLater = false): Promise<boolean> {
+  async function revise(
+    index: number,
+    total: number,
+    retryLater = false,
+    activeRetryEnv: RetryEnv = retryEnv,
+    gate: <T>(run: () => Promise<T>) => Promise<T> = run => run(),
+  ): Promise<boolean> {
     const source = state.macroBlocks![index].trim();
     const [cleaned, removedExact, removedAdjacent] = localMacroCleanup(source);
     if (removedExact + removedAdjacent) reporter.console(`Sezione ${index + 1}: ${removedExact + removedAdjacent} ripetizioni rimosse prima della revisione.`);
     const text = (cleaned || source).trim();
     const label = `sezione ${index + 1}/${total}`;
     try {
-      const result = await withKeys(() => retryWithQuota(async () => {
+      const result = await withKeys(client => retryWithQuota(() => gate(async () => {
         const startedAt = env.now();
         const response = await client.generate({
           model: model.id,
@@ -580,7 +750,7 @@ function createPipeline(state: SessionState, env: PipelineEnv) {
         reporter.console(`Revisione della ${label} in ${duration(env.now() - startedAt)}: ${response.text.length} caratteri${thoughts(response.thoughtsTokens)}.`);
         if (!response.text) throw new Error('Risposta vuota dal modello in revisione.');
         return response;
-      }, retryEnv, PIPELINE_DEFAULTS.phase2RetrySleepSec, label));
+      }), activeRetryEnv, PIPELINE_DEFAULTS.phase2RetrySleepSec, label), activeRetryEnv.signal);
       throwIfCancelled();
       state.revised![index] = result.text;
       await save();
