@@ -6,33 +6,26 @@ import { DEFAULT_CAPABILITIES, setHostCapabilities } from '../hostCapabilities';
 
 describe('useConfirmModal', () => {
   const dispatch = vi.fn();
-  const onFoldersChange = vi.fn().mockResolvedValue(undefined);
-  const setArchiveSessions = vi.fn();
-  const setArchiveTotal = vi.fn();
+  const deleteArchiveSessions = vi.fn().mockResolvedValue([]);
   const refreshArchiveSessions = vi.fn();
   const executeRetryFromArchive = vi.fn();
   const appendConsole = vi.fn();
-  const normalizeSessionDir = (p?: string) => String(p || '').replace(/\\/g, '/').toLowerCase();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    deleteArchiveSessions.mockResolvedValue([]);
   });
 
   it('generates appropriate copy for stop-processing and dispatches stop', async () => {
     const filesRef = { current: [] as FileItem[] };
-    const foldersRef = { current: [] };
 
     const { result } = renderHook(() =>
       useConfirmModal({
         dispatch,
         filesRef,
-        foldersRef,
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     );
@@ -68,19 +61,14 @@ describe('useConfirmModal', () => {
         },
       ],
     };
-    const foldersRef = { current: [] };
 
     const { result } = renderHook(() =>
       useConfirmModal({
         dispatch,
         filesRef,
-        foldersRef,
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     );
@@ -116,13 +104,9 @@ describe('useConfirmModal', () => {
       useConfirmModal({
         dispatch,
         filesRef,
-        foldersRef: { current: [] },
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     );
@@ -149,13 +133,9 @@ describe('useConfirmModal', () => {
       useConfirmModal({
         dispatch,
         filesRef: { current: [] as FileItem[] },
-        foldersRef: { current: [] },
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     );
@@ -173,13 +153,9 @@ describe('useConfirmModal', () => {
       useConfirmModal({
         dispatch,
         filesRef: { current: [] as FileItem[] },
-        foldersRef: { current: [] },
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     ).result;
@@ -205,20 +181,14 @@ describe('useConfirmModal', () => {
     }
   });
 
-  it('drops a deleted archive session from Recenti too', async () => {
-    const delete_session = vi.fn().mockResolvedValue({ ok: true });
-    window.pywebview = { api: { delete_session } } as unknown as typeof window.pywebview;
+  it('delegates single and multiple archive deletions to deleteArchiveSessions', async () => {
     const { result } = renderHook(() =>
       useConfirmModal({
         dispatch,
         filesRef: { current: [] as FileItem[] },
-        foldersRef: { current: [] },
-        onFoldersChange,
-        setArchiveSessions,
-        setArchiveTotal,
+        deleteArchiveSessions,
         refreshArchiveSessions,
         executeRetryFromArchive,
-        normalizeSessionDir,
         appendConsole,
       }),
     );
@@ -229,7 +199,7 @@ describe('useConfirmModal', () => {
     await act(async () => {
       result.current.handleConfirmAction();
     });
-    expect(dispatch).toHaveBeenCalledWith({ type: 'queue/remove_sessions', sessionDirs: ['/s/one'] });
+    expect(deleteArchiveSessions).toHaveBeenCalledWith(['/s/one'], { errorContext: 'sessione' });
 
     act(() => {
       result.current.setConfirmAction({
@@ -240,7 +210,6 @@ describe('useConfirmModal', () => {
     await act(async () => {
       result.current.handleConfirmAction();
     });
-    expect(dispatch).toHaveBeenCalledWith({ type: 'queue/remove_sessions', sessionDirs: ['/s/two', '/s/three'] });
-    delete window.pywebview;
+    expect(deleteArchiveSessions).toHaveBeenCalledWith(['/s/two', '/s/three'], { errorContext: 'sessioni' });
   });
 });

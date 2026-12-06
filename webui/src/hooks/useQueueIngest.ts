@@ -3,7 +3,7 @@ import type { ArchiveSession } from '../bridge';
 import type { FileDescriptor, FileItem, ProcessingAction } from '../appState';
 import {
   buildArchiveLookup,
-  filterArchiveSessionsByInputPath,
+  filterArchiveSessionsForReplacement,
   getArchiveMatchesForFile,
   webNameSizeKey,
 } from '../duplicateDetection';
@@ -15,8 +15,6 @@ interface UseQueueIngestOptions {
   filesRef: React.MutableRefObject<FileItem[]>;
   archiveSessionsRef: React.MutableRefObject<ArchiveSession[]>;
   pendingArchiveReplacementsRef: React.MutableRefObject<Map<string, PendingArchiveReplacement>>;
-  setArchiveSessions?: React.Dispatch<React.SetStateAction<ArchiveSession[]>>;
-  setArchiveTotal?: React.Dispatch<React.SetStateAction<number>>;
   dispatch: React.Dispatch<ProcessingAction>;
   appState: string;
   appStateRef: React.MutableRefObject<string>;
@@ -156,14 +154,19 @@ export function useQueueIngest({
       for (const match of matches) {
         const replacementId = crypto.randomUUID();
         if (match.source === 'done') {
-          const archiveMatches = filterArchiveSessionsByInputPath(
-            match.existingFile.path ?? match.incoming.path,
+          const archiveMatches = filterArchiveSessionsForReplacement(
+            {
+              name: match.existingFile.name || match.incoming.name,
+              path: match.existingFile.path ?? match.incoming.path,
+              size: match.existingFile.size || match.incoming.size,
+            },
             archiveSessionsRef.current,
           );
           if (archiveMatches.length > 0) {
             pendingArchiveReplacementsRef.current.set(replacementId, {
               fileName: match.incoming.name,
               inputPath: match.incoming.path,
+              fileSize: match.incoming.size,
               sessions: archiveMatches,
             });
           }
@@ -173,6 +176,7 @@ export function useQueueIngest({
           pendingArchiveReplacementsRef.current.set(replacementId, {
             fileName: match.incoming.name,
             inputPath: match.incoming.path,
+            fileSize: match.incoming.size,
             sessions: match.sessions,
           });
           dispatch({ type: 'queue/add', files: [{ ...match.incoming, id: replacementId, resumeSession: false, allowCompletedDestroy: true }] });

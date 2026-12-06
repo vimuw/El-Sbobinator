@@ -33,7 +33,6 @@ describe('useRevisionRetry', () => {
     const filesRef = { current: files };
     const archiveSessions: ArchiveSession[] = [];
     const archiveSessionsRef = { current: archiveSessions };
-    const normalizeSessionDir = (d: string) => d.replace(/\\/g, '/').toLowerCase();
     const dispatch = vi.fn();
     const setArchiveSessions = vi.fn();
     const refreshArchiveSessions = vi.fn().mockResolvedValue(undefined);
@@ -44,7 +43,6 @@ describe('useRevisionRetry', () => {
       useRevisionRetry({
         filesRef,
         archiveSessionsRef,
-        normalizeSessionDir,
         dispatch,
         setArchiveSessions,
         refreshArchiveSessions,
@@ -76,7 +74,6 @@ describe('useRevisionRetry', () => {
   it('notifies warning when revision fails partially', () => {
     const filesRef = { current: [] };
     const archiveSessionsRef = { current: [] };
-    const normalizeSessionDir = (d: string) => d.replace(/\\/g, '/').toLowerCase();
     const dispatch = vi.fn();
     const setArchiveSessions = vi.fn();
     const refreshArchiveSessions = vi.fn().mockResolvedValue(undefined);
@@ -87,7 +84,6 @@ describe('useRevisionRetry', () => {
       useRevisionRetry({
         filesRef,
         archiveSessionsRef,
-        normalizeSessionDir,
         dispatch,
         setArchiveSessions,
         refreshArchiveSessions,
@@ -137,7 +133,6 @@ describe('useRevisionRetry', () => {
     const filesRef = { current: files };
     const archiveSessions: ArchiveSession[] = [];
     const archiveSessionsRef = { current: archiveSessions };
-    const normalizeSessionDir = (d: string) => d.replace(/\\/g, '/').toLowerCase();
     const dispatch = vi.fn();
     const setArchiveSessions = vi.fn();
     const refreshArchiveSessions = vi.fn().mockResolvedValue(undefined);
@@ -148,7 +143,6 @@ describe('useRevisionRetry', () => {
       useRevisionRetry({
         filesRef,
         archiveSessionsRef,
-        normalizeSessionDir,
         dispatch,
         setArchiveSessions,
         refreshArchiveSessions,
@@ -179,7 +173,6 @@ describe('useRevisionRetry', () => {
       useRevisionRetry({
         filesRef: { current: [] },
         archiveSessionsRef: { current: [] },
-        normalizeSessionDir: (d: string) => d,
         dispatch: vi.fn(),
         setArchiveSessions: vi.fn(),
         refreshArchiveSessions: vi.fn().mockResolvedValue(undefined),
@@ -231,7 +224,6 @@ describe('useRevisionRetry', () => {
     const filesRef = { current: files };
     const archiveSessions: ArchiveSession[] = [];
     const archiveSessionsRef = { current: archiveSessions };
-    const normalizeSessionDir = (d: string) => d.replace(/\\/g, '/').toLowerCase();
     const dispatch = vi.fn();
     const setArchiveSessions = vi.fn();
     const refreshArchiveSessions = vi.fn().mockResolvedValue(undefined);
@@ -242,7 +234,6 @@ describe('useRevisionRetry', () => {
       useRevisionRetry({
         filesRef,
         archiveSessionsRef,
-        normalizeSessionDir,
         dispatch,
         setArchiveSessions,
         refreshArchiveSessions,

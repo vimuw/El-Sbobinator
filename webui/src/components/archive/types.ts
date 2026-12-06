@@ -19,7 +19,6 @@ export interface ArchivePageProps {
   onRenameSession?: (sessionDir: string, name: string) => Promise<unknown>;
   onDeleteMultipleSessions?: (sessions: { sessionDir: string; name: string }[]) => void;
   onRefresh?: () => void;
-  onLoadAll?: () => void;
   onRetryFailedRevisionBlocks?: (sessionDir: string) => Promise<void>;
   /** Web: set by "Vedi quali" in Archiviazione: show the sbobine with kept audio, heaviest first. */
   showKeptAudioRequest?: boolean;

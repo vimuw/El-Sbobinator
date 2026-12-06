@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import type { ArchiveFolder, ArchiveSession } from '../bridge';
+import type { ArchiveSession } from '../bridge';
 import type { FileItem, ProcessingAction } from '../appState';
 import { getHostCapabilities } from '../hostCapabilities';
 import { releaseQueueFiles } from '../queueFileRelease';
+import type { DeleteArchiveSessionsOptions } from './useArchiveSync';
 
 export type ConfirmActionState =
   | { type: 'stop-processing' }
@@ -14,20 +15,12 @@ export type ConfirmActionState =
 
 export type ConfirmAction = ConfirmActionState;
 
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 interface UseConfirmModalOptions {
   dispatch: React.Dispatch<ProcessingAction>;
   filesRef: React.MutableRefObject<FileItem[]>;
-  foldersRef: React.MutableRefObject<ArchiveFolder[]>;
-  onFoldersChange: (next: ArchiveFolder[]) => Promise<void>;
-  setArchiveSessions: React.Dispatch<React.SetStateAction<ArchiveSession[]>>;
-  setArchiveTotal: React.Dispatch<React.SetStateAction<number>>;
+  deleteArchiveSessions: (sessionDirs: string[], options?: DeleteArchiveSessionsOptions) => Promise<string[]>;
   refreshArchiveSessions: () => Promise<void>;
   executeRetryFromArchive: (session: ArchiveSession) => Promise<void>;
-  normalizeSessionDir: (value?: string) => string;
   appendConsole: (msg: string) => void;
   onFileRemovedFromBatch?: () => void;
 }
@@ -35,13 +28,9 @@ interface UseConfirmModalOptions {
 export function useConfirmModal({
   dispatch,
   filesRef,
-  foldersRef,
-  onFoldersChange,
-  setArchiveSessions,
-  setArchiveTotal,
+  deleteArchiveSessions,
   refreshArchiveSessions,
   executeRetryFromArchive,
-  normalizeSessionDir,
   appendConsole,
   onFileRemovedFromBatch,
 }: UseConfirmModalOptions) {
@@ -138,42 +127,13 @@ export function useConfirmModal({
     if (confirmAction.type === 'delete-archive-session') {
       const { sessionDir } = confirmAction;
       setConfirmAction(null);
-      window.pywebview?.api?.delete_session?.(sessionDir).then(res => {
-        if (res?.ok) {
-          const normTarget = normalizeSessionDir(sessionDir);
-          setArchiveSessions(prev => prev.filter(s => normalizeSessionDir(s.session_dir) !== normTarget));
-          setArchiveTotal(prev => Math.max(0, prev - 1));
-          dispatch({ type: 'queue/remove_sessions', sessionDirs: [sessionDir] });
-          const updated = foldersRef.current.map(folder => ({
-            ...folder,
-            session_dirs: folder.session_dirs.filter(d => normalizeSessionDir(d) !== normTarget),
-          }));
-          void onFoldersChange(updated);
-        } else {
-          appendConsole(`❌ Errore eliminazione sessione: ${res?.error ?? 'errore sconosciuto'}`);
-        }
-      }).catch((e: unknown) => {
-        appendConsole(`❌ Errore eliminazione sessione: ${getErrorMessage(e)}`);
-      });
+      void deleteArchiveSessions([sessionDir], { errorContext: 'sessione' });
       return;
     }
     if (confirmAction.type === 'delete-multiple-archive-sessions') {
-      const { sessions: targetSessions } = confirmAction;
+      const dirs = confirmAction.sessions.map(s => s.sessionDir);
       setConfirmAction(null);
-      const dirs = targetSessions.map(s => s.sessionDir);
-      const normDirSet = new Set(dirs.map(d => normalizeSessionDir(d)));
-      Promise.all(dirs.map(d => window.pywebview?.api?.delete_session?.(d))).then(() => {
-        setArchiveSessions(prev => prev.filter(s => !normDirSet.has(normalizeSessionDir(s.session_dir))));
-        setArchiveTotal(prev => Math.max(0, prev - dirs.length));
-        dispatch({ type: 'queue/remove_sessions', sessionDirs: dirs });
-        const updated = foldersRef.current.map(folder => ({
-          ...folder,
-          session_dirs: folder.session_dirs.filter(d => !normDirSet.has(normalizeSessionDir(d))),
-        }));
-        void onFoldersChange(updated);
-      }).catch((e: unknown) => {
-        appendConsole(`❌ Errore eliminazione sessioni: ${getErrorMessage(e)}`);
-      });
+      void deleteArchiveSessions(dirs, { errorContext: 'sessioni' });
       return;
     }
     if (confirmAction.type === 'retry-archive-session') {
@@ -184,16 +144,11 @@ export function useConfirmModal({
   }, [
     confirmAction,
     confirmStopProcessing,
-    appendConsole,
+    deleteArchiveSessions,
     refreshArchiveSessions,
     executeRetryFromArchive,
-    normalizeSessionDir,
     filesRef,
     dispatch,
-    setArchiveSessions,
-    setArchiveTotal,
-    foldersRef,
-    onFoldersChange,
     onFileRemovedFromBatch,
   ]);
 

@@ -32,7 +32,7 @@ describe('useArchiveSync', () => {
   it('updates only the display name after successful persistence and retains the old name on failure', async () => {
     const rename_session = vi.fn().mockResolvedValueOnce({ ok: false, error: 'Disco pieno' }).mockResolvedValueOnce({ ok: true, name: 'Nuovo titolo' });
     window.pywebview = { api: { rename_session } };
-    const { result } = renderHook(() => useArchiveSync({ files: [], dispatch, activePage: 'queue', setActivePage,
+    const { result } = renderHook(() => useArchiveSync({ files: [], dispatch, setActivePage,
       appState: 'idle', apiReady: false, appendConsole, addNotification, handleRetryFailedRevisionBlocks }));
     act(() => result.current.setArchiveSessions([mockSession]));
     await act(async () => {
@@ -51,7 +51,7 @@ describe('useArchiveSync', () => {
     const firstSave = new Promise<{ ok: boolean }>(resolve => { release = resolve; });
     const save = vi.fn().mockReturnValueOnce(firstSave).mockResolvedValueOnce({ ok: false, error: 'Disk full' }).mockResolvedValue({ ok: true });
     window.pywebview = { api: { save_archive_folders: save } as unknown as PywebviewApi };
-    const { result } = renderHook(() => useArchiveSync({ files: [], dispatch, activePage: 'queue', setActivePage, appState: 'idle', apiReady: false, appendConsole, addNotification, handleRetryFailedRevisionBlocks }));
+    const { result } = renderHook(() => useArchiveSync({ files: [], dispatch, setActivePage, appState: 'idle', apiReady: false, appendConsole, addNotification, handleRetryFailedRevisionBlocks }));
     const first: ArchiveFolder[] = [{ id: 'year', name: 'Anno', color: '', session_dirs: [] }];
     const second: ArchiveFolder[] = [...first, { id: 'course', name: 'Corso', color: '', parent_id: 'year', session_dirs: [mockSession.session_dir] }];
     let save1!: Promise<void>; let save2!: Promise<void>;
@@ -88,7 +88,6 @@ describe('useArchiveSync', () => {
       useArchiveSync({
         files: [],
         dispatch,
-        activePage: 'queue',
         setActivePage,
         appState: 'idle',
         apiReady: true,
@@ -133,7 +132,6 @@ describe('useArchiveSync', () => {
           },
         ],
         dispatch,
-        activePage: 'queue',
         setActivePage,
         appState: 'idle',
         apiReady: true,
@@ -166,7 +164,6 @@ describe('useArchiveSync', () => {
           },
         ],
         dispatch,
-        activePage: 'queue',
         setActivePage,
         appState: 'processing',
         apiReady: true,
@@ -197,7 +194,6 @@ describe('useArchiveSync', () => {
       useArchiveSync({
         files: [],
         dispatch,
-        activePage: 'queue',
         setActivePage,
         appState: 'idle',
         apiReady: true,
@@ -242,7 +238,6 @@ describe('useArchiveSync', () => {
         useArchiveSync({
           files,
           dispatch,
-          activePage: 'archive',
           setActivePage,
           appState: 'idle',
           apiReady: true,
@@ -277,5 +272,128 @@ describe('useArchiveSync', () => {
     // The session should immediately reappear in archiveFiltered
     expect(result.current.archiveFiltered).toHaveLength(1);
     expect(result.current.archiveFiltered[0].session_dir).toBe(mockSession.session_dir);
+  });
+
+  it('deleteArchiveSessions checks per-item ok, prunes folders/queue, and refreshes on partial failure', async () => {
+    const secondSession: ArchiveSession = {
+      ...mockSession,
+      session_dir: '/path/to/session2',
+      name: 'Lecture 2',
+      html_path: '/path/to/session2/Lecture 2.html',
+    };
+    const delete_session = vi.fn()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, error: 'Permesso negato' });
+    const get_completed_sessions = vi.fn().mockResolvedValue({
+      ok: true,
+      sessions: [secondSession],
+      total: 1,
+    });
+    const save_archive_folders = vi.fn().mockResolvedValue({ ok: true });
+    window.pywebview = {
+      api: { delete_session, get_completed_sessions, save_archive_folders } as unknown as PywebviewApi,
+    };
+
+    const { result } = renderHook(() =>
+      useArchiveSync({
+        files: [],
+        dispatch,
+        setActivePage,
+        appState: 'idle',
+        apiReady: false,
+        appendConsole,
+        addNotification,
+        handleRetryFailedRevisionBlocks,
+      }),
+    );
+
+    act(() => {
+      result.current.setArchiveSessions([mockSession, secondSession]);
+      result.current.setArchiveTotal(2);
+      result.current.setFolders([
+        { id: 'f1', name: 'Corso', color: '', session_dirs: [mockSession.session_dir, secondSession.session_dir] },
+      ]);
+    });
+
+    let deleted: string[] = [];
+    await act(async () => {
+      deleted = await result.current.deleteArchiveSessions([mockSession.session_dir, secondSession.session_dir]);
+    });
+
+    expect(deleted).toEqual([mockSession.session_dir]);
+    expect(dispatch).toHaveBeenCalledWith({ type: 'queue/remove_sessions', sessionDirs: [mockSession.session_dir] });
+    expect(result.current.folders[0].session_dirs).toEqual([secondSession.session_dir]);
+    expect(appendConsole).toHaveBeenCalledWith(expect.stringContaining('Permesso negato'));
+    // Partial failure triggers a refresh to reconcile with storage.
+    expect(get_completed_sessions).toHaveBeenCalledTimes(1);
+    expect(result.current.archiveSessions).toEqual([secondSession]);
+  });
+
+  it('web: finalizeArchiveReplacement deletes the superseded local://<old-uuid> session when the re-picked file finishes', async () => {
+    const oldSession: ArchiveSession = {
+      ...mockSession,
+      session_dir: 'web-session://old',
+      name: 'Lezione 3',
+      html_path: 'web-session://old/index.html',
+      input_path: 'local://old-uuid/Lezione 3.mp3',
+      input_name: 'Lezione 3.mp3',
+      input_size: 48_123_456,
+    };
+    const delete_session = vi.fn().mockResolvedValue({ ok: true });
+    window.pywebview = { api: { delete_session } as unknown as PywebviewApi };
+
+    const repickedQueued: FileItem = {
+      id: 'replacement-web-1',
+      name: 'Lezione 3.mp3',
+      path: 'local://new-uuid/Lezione 3.mp3',
+      size: 48_123_456,
+      duration: 0,
+      status: 'queued',
+      progress: 0,
+      phase: 0,
+    };
+
+    const { result, rerender } = renderHook(
+      ({ files }: { files: FileItem[] }) =>
+        useArchiveSync({
+          files,
+          dispatch,
+          setActivePage,
+          appState: 'idle',
+          apiReady: false,
+          appendConsole,
+          addNotification,
+          handleRetryFailedRevisionBlocks,
+        }),
+      { initialProps: { files: [repickedQueued] } },
+    );
+
+    act(() => {
+      result.current.setArchiveSessions([oldSession]);
+      result.current.setArchiveTotal(1);
+      result.current.pendingArchiveReplacementsRef.current.set('replacement-web-1', {
+        fileName: 'Lezione 3.mp3',
+        inputPath: 'local://new-uuid/Lezione 3.mp3',
+        fileSize: 48_123_456,
+        sessions: [oldSession],
+      });
+    });
+
+    await act(async () => {
+      rerender({
+        files: [{
+          ...repickedQueued,
+          status: 'done',
+          progress: 100,
+          phase: 3,
+          outputDir: 'web-session://new',
+          outputHtml: 'web-session://new/index.html',
+        }],
+      });
+    });
+
+    expect(delete_session).toHaveBeenCalledTimes(1);
+    expect(delete_session).toHaveBeenCalledWith('web-session://old');
+    expect(result.current.archiveSessions).toEqual([]);
   });
 });

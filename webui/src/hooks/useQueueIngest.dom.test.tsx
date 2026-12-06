@@ -6,8 +6,6 @@ import type { ArchiveSession } from '../bridge';
 
 describe('useQueueIngest', () => {
   const dispatch = vi.fn();
-  const setArchiveSessions = vi.fn();
-  const setArchiveTotal = vi.fn();
   const appendConsole = vi.fn();
 
   beforeEach(() => {
@@ -26,8 +24,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'idle',
         appStateRef,
@@ -61,8 +57,6 @@ describe('useQueueIngest', () => {
         filesRef: { current: [] as FileItem[] },
         archiveSessionsRef: { current: [] },
         pendingArchiveReplacementsRef: { current: new Map() },
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'idle',
         appStateRef: { current: 'idle' },
@@ -89,8 +83,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'idle',
         appStateRef,
@@ -142,8 +134,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'idle',
         appStateRef,
@@ -178,7 +168,7 @@ describe('useQueueIngest', () => {
     const { result } = renderHook(() =>
       useQueueIngest({
         filesRef, archiveSessionsRef, pendingArchiveReplacementsRef: { current: new Map() },
-        setArchiveSessions, setArchiveTotal, dispatch, appState: 'idle', appStateRef: { current: 'idle' },
+        dispatch, appState: 'idle', appStateRef: { current: 'idle' },
         apiReady: true, appendConsole,
       }),
     );
@@ -210,8 +200,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'processing',
         appStateRef,
@@ -254,8 +242,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'processing',
         appStateRef,
@@ -291,8 +277,6 @@ describe('useQueueIngest', () => {
       filesRef,
       archiveSessionsRef,
       pendingArchiveReplacementsRef,
-      setArchiveSessions,
-      setArchiveTotal,
       dispatch,
       appState: 'idle',
       appStateRef,
@@ -329,8 +313,6 @@ describe('useQueueIngest', () => {
       filesRef: { current: [] as FileItem[] },
       archiveSessionsRef: { current: [] },
       pendingArchiveReplacementsRef: { current: new Map() },
-      setArchiveSessions,
-      setArchiveTotal,
       dispatch,
       appState: 'idle',
       appStateRef: { current: 'idle' },
@@ -360,8 +342,6 @@ describe('useQueueIngest', () => {
         filesRef,
         archiveSessionsRef,
         pendingArchiveReplacementsRef,
-        setArchiveSessions,
-        setArchiveTotal,
         dispatch,
         appState: 'idle',
         appStateRef,
@@ -415,12 +395,12 @@ describe('useQueueIngest', () => {
     expect(pendingArchiveReplacementsRef.current.size).toBe(1);
     const replacement = Array.from(pendingArchiveReplacementsRef.current.values())[0] as {
       fileName: string;
+      fileSize?: number;
       sessions: typeof archiveMatch[];
     };
     expect(replacement.fileName).toBe('Lesson 1.mp3');
+    expect(replacement.fileSize).toBe(1000);
     expect(replacement.sessions).toEqual([archiveMatch]);
-    expect(setArchiveSessions).not.toHaveBeenCalled();
-    expect(setArchiveTotal).not.toHaveBeenCalled();
   });
   describe('web: picks that never join the queue free their browser copy', () => {
     const picked = (id: string, uuid: string, status: FileItem['status'] = 'queued'): FileItem => ({
@@ -434,7 +414,7 @@ describe('useQueueIngest', () => {
       const { result } = renderHook(() =>
         useQueueIngest({
           filesRef, archiveSessionsRef: { current: [] }, pendingArchiveReplacementsRef: { current: new Map() },
-          setArchiveSessions, setArchiveTotal, dispatch, appState: 'idle', appStateRef: { current: 'idle' },
+          dispatch, appState: 'idle', appStateRef: { current: 'idle' },
           apiReady: true, appendConsole,
         }),
       );

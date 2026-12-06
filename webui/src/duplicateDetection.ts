@@ -70,6 +70,36 @@ export function filterArchiveSessionsByInputPath(
   return matches;
 }
 
+/**
+ * Selects the archive sessions superseded by a re-transcribed file.
+ * On web, every pick gets a fresh local://<uuid>/<name> path, so exact path matching misses the
+ * prior session; match by web name+size key in addition to exact path.
+ */
+export function filterArchiveSessionsForReplacement(
+  file: Pick<FileItem, 'name' | 'path' | 'size'>,
+  archiveSessions: Iterable<ArchiveSession>,
+): ArchiveSession[] {
+  const webKey = webNameSizeKey(file);
+  if (!webKey) {
+    return filterArchiveSessionsByInputPath(file.path, archiveSessions);
+  }
+
+  const normalizedPath = normalizeKey(file.path);
+  const matches: ArchiveSession[] = [];
+  const seenSessionDirs = new Set<string>();
+
+  for (const session of archiveSessions) {
+    const pathMatches = normalizedPath.length > 0 && normalizeKey(session.input_path) === normalizedPath;
+    const keyMatches = archiveNameSizeKey(session) === webKey;
+    if (!pathMatches && !keyMatches) continue;
+    if (seenSessionDirs.has(session.session_dir)) continue;
+    seenSessionDirs.add(session.session_dir);
+    matches.push(session);
+  }
+
+  return matches;
+}
+
 export function buildArchiveLookup(archiveSessions: ArchiveSession[]): ArchiveLookup {
   const byPath = new Map<string, ArchiveSession[]>();
   const byMeta = new Map<string, ArchiveSession[]>();
