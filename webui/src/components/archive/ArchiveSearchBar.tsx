@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FileSearch, Loader2, Search, X } from 'lucide-react';
@@ -43,6 +44,22 @@ export function ArchiveSearchBar({
 }: ArchiveSearchBarProps) {
   const [toolbarRef, toolbarStuck] = useStickyStuck();
   const trimmed = search.trim();
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const tag = target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return;
+      const input = searchInputRef.current;
+      if (!input) return;
+      e.preventDefault();
+      input.focus();
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [searchInputRef]);
 
   return (
     <div ref={toolbarRef} data-stuck={toolbarStuck} className="archive-sticky-toolbar flex flex-col gap-1.5">

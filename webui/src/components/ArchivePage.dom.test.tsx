@@ -745,6 +745,133 @@ describe('ArchivePage', () => {
     }
   });
 
+  it('registers a single / shortcut listener in a non-empty collection and none in an empty one', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const filledFolder: ArchiveFolder = {
+      id: 'f-filled',
+      name: 'Raccolta piena',
+      color: '#4D96FF',
+      session_dirs: [lesson.session_dir],
+    };
+    const emptyFolder: ArchiveFolder = {
+      id: 'f-empty',
+      name: 'Raccolta vuota',
+      color: '#4D96FF',
+      session_dirs: [],
+    };
+
+    renderArchive({ sessions: [lesson], folders: [filledFolder, emptyFolder] });
+
+    // Open non-empty collection: only FolderDetailView's ArchiveSearchBar should handle '/'.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta piena'));
+    const folderInput = screen.getByPlaceholderText('Cerca per nome...');
+    const slashInFilled = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventFilled = vi.spyOn(slashInFilled, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashInFilled);
+    });
+    expect(preventFilled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(folderInput);
+
+    // Go back and open empty collection: no search bar is mounted, so '/' is not swallowed.
+    fireEvent.click(screen.getByRole('button', { name: 'Torna al livello superiore' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta vuota'));
+    expect(screen.queryByPlaceholderText('Cerca per nome...')).toBeNull();
+    const slashInEmpty = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    act(() => {
+      document.body.dispatchEvent(slashInEmpty);
+    });
+    expect(slashInEmpty.defaultPrevented).toBe(false);
+  });
+
+  it('focuses the root search input on / and Shift+/ (also after returning from a collection) while ignoring Ctrl/Meta/Alt combos', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const folder: ArchiveFolder = {
+      id: 'f1',
+      name: 'Raccolta piena',
+      color: '#4D96FF',
+      session_dirs: [lesson.session_dir],
+    };
+
+    renderArchive({ sessions: [lesson], folders: [folder] });
+
+    const rootInput = screen.getByPlaceholderText('Cerca per nome...');
+
+    // Modified '/' combos must not hijack browser/OS shortcuts or focus the search bar.
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }] as const) {
+      const modifiedSlash = new KeyboardEvent('keydown', {
+        key: '/',
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+      });
+      const preventModified = vi.spyOn(modifiedSlash, 'preventDefault');
+      act(() => {
+        document.body.dispatchEvent(modifiedSlash);
+      });
+      expect(preventModified).not.toHaveBeenCalled();
+      expect(modifiedSlash.defaultPrevented).toBe(false);
+      expect(document.activeElement).not.toBe(rootInput);
+    }
+
+    // Plain '/' focuses the root ArchivePage search input and calls preventDefault once.
+    const slashOnRoot = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventRoot = vi.spyOn(slashOnRoot, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashOnRoot);
+    });
+    expect(preventRoot).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Shift+/ (e.g. Shift+7 on Italian keyboards) must still focus the search input.
+    act(() => {
+      rootInput.blur();
+    });
+    expect(document.activeElement).not.toBe(rootInput);
+    const shiftSlashOnRoot = new KeyboardEvent('keydown', {
+      key: '/',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const preventShiftRoot = vi.spyOn(shiftSlashOnRoot, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(shiftSlashOnRoot);
+    });
+    expect(preventShiftRoot).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Entering a collection still ignores modified '/', and returning to root restores '/' on the root input.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta piena'));
+    const folderInput = screen.getByPlaceholderText('Cerca per nome...');
+    const ctrlSlashInFolder = new KeyboardEvent('keydown', {
+      key: '/',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      document.body.dispatchEvent(ctrlSlashInFolder);
+    });
+    expect(ctrlSlashInFolder.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(folderInput);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Torna al livello superiore' }));
+    const restoredRootInput = screen.getByPlaceholderText('Cerca per nome...');
+    if (document.activeElement instanceof HTMLElement) {
+      act(() => {
+        (document.activeElement as HTMLElement).blur();
+      });
+    }
+    const slashAfterReturn = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventAfterReturn = vi.spyOn(slashAfterReturn, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashAfterReturn);
+    });
+    expect(preventAfterReturn).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(restoredRootInput);
+  });
+
 });
 
 describe('ArchivePage without .sbobina packages', () => {
