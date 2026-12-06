@@ -14,11 +14,11 @@ import { ExternalLinkIcon } from '../ExternalLinkIcon';
 import { DiagnosticsSection } from './settings/DiagnosticsSection';
 import { ApiStatusSection } from './settings/ApiStatusSection';
 import { WebSharedDeviceNotice } from './settings/WebSharedDeviceNotice';
-import { SettingsDivider, SettingsPageHeader, SettingsSectionHeading } from './settings/SettingsLayout';
+import { SettingsDivider, SettingsPageHeader, SettingsSectionHeading, StatusBadge } from './settings/SettingsLayout';
 
 import { useSettingsStorage } from '../../hooks/useSettingsStorage';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
-import { APP_VERSION, WEB_PREVIEW_BUILD, WEB_PRIVACY_PATH } from '../../branding';
+import { APP_VERSION, GITHUB_RELEASES_URL, WEB_PREVIEW_BUILD, WEB_PRIVACY_PATH } from '../../branding';
 import { DURATION, largeModalCard } from '../../motion';
 
 
@@ -533,14 +533,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                       <SettingsDivider />
                       <div className="space-y-2" data-testid="web-version">
-                        <SettingsSectionHeading icon={Tag}>Versione</SettingsSectionHeading>
+                        <SettingsSectionHeading
+                          icon={Tag}
+                          adornment={(
+                            <StatusBadge tone="neutral" minor>
+                              <span className="font-mono">{WEB_PREVIEW_BUILD ? `${APP_VERSION} · anteprima` : APP_VERSION}</span>
+                            </StatusBadge>
+                          )}
+                        >
+                          Versione
+                        </SettingsSectionHeading>
                         <p className="text-xs text-[var(--text-secondary)]">
-                          {WEB_PREVIEW_BUILD ? `${APP_VERSION} (anteprima)` : APP_VERSION}. Gli aggiornamenti arrivano da soli alla prossima apertura del sito, senza toccare sbobine e chiavi salvate in questo browser.
+                          Gli aggiornamenti arrivano da soli alla prossima apertura del sito, senza toccare sbobine e chiavi salvate in questo browser.
                         </p>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          Cosa resta nel browser e cosa va a Google:{' '}
-                          <a href={WEB_PRIVACY_PATH} target="_blank" rel="noopener" className="underline inline-flex items-center gap-0.5">informativa sulla privacy<ExternalLinkIcon /></a>.
-                        </p>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-secondary)]">
+                          <a
+                            href={GITHUB_RELEASES_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline inline-flex items-center gap-0.5 hover:text-[var(--text-primary)] transition-colors"
+                          >
+                            Novità e versioni
+                            <ExternalLinkIcon />
+                          </a>
+                          <span aria-hidden="true" className="text-[var(--text-muted)]">·</span>
+                          <a
+                            href={WEB_PRIVACY_PATH}
+                            target="_blank"
+                            rel="noopener"
+                            className="underline inline-flex items-center gap-0.5 hover:text-[var(--text-primary)] transition-colors"
+                          >
+                            Informativa sulla privacy
+                            <ExternalLinkIcon />
+                          </a>
+                        </div>
                       </div>
                     </div>
                   )}

@@ -693,20 +693,28 @@ describe('SettingsModal on the web host', () => {
     expect(screen.getByTestId('shared-device-warning').className).not.toContain('flex-wrap');
     expect(screen.queryByText('Notifiche di sistema')).toBeNull();
     expect(screen.queryByText('Versione e aggiornamenti')).toBeNull();
-    // No updater on the web: the version is shown, updates arrive with the next load.
-    expect(screen.getByTestId('web-version').textContent).toContain(`${APP_VERSION}. Gli aggiornamenti arrivano da soli`);
+    // No updater on the web: the version sits as a badge beside the heading, updates arrive with the next load.
+    const versionSection = screen.getByTestId('web-version');
+    expect(versionSection.textContent).toContain(APP_VERSION);
+    expect(versionSection.textContent).toContain('Gli aggiornamenti arrivano da soli');
 
     fireEvent.click(screen.getByRole('button', { name: /Assistenza/ }));
     expect(screen.getByRole('button', { name: 'Copia report diagnostico' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Verifica ambiente' })).toBeNull();
   });
 
-  it('links the privacy notice of the site from the version section', () => {
+  it('links GitHub releases and the privacy notice from the version section', () => {
     render(<SettingsModal {...makeProps()} />);
 
-    const link = within(screen.getByTestId('web-version')).getByRole('link', { name: 'informativa sulla privacy' });
-    expect(link.getAttribute('href')).toBe('/privacy');
-    expect(link.getAttribute('target')).toBe('_blank');
+    const versionSection = within(screen.getByTestId('web-version'));
+    const releasesLink = versionSection.getByRole('link', { name: 'Novità e versioni' });
+    expect(releasesLink.getAttribute('href')).toBe('https://github.com/vimuw/El-Sbobinator/releases');
+    expect(releasesLink.getAttribute('target')).toBe('_blank');
+    expect(releasesLink.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const privacyLink = versionSection.getByRole('link', { name: 'Informativa sulla privacy' });
+    expect(privacyLink.getAttribute('href')).toBe('/privacy');
+    expect(privacyLink.getAttribute('target')).toBe('_blank');
   });
 
   it('re-reads the space on Archiviazione when a Drive sync changed the archive, keeping the old figures meanwhile', async () => {

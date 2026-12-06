@@ -249,14 +249,28 @@ describe('privacy page of the web site', () => {
   it('links the official terms instead of paraphrasing them', () => {
     for (const url of [
       'https://ai.google.dev/gemini-api/terms',
+      'https://policies.google.com/terms',
+      'https://developers.google.com/terms',
       'https://policies.google.com/privacy',
       'https://developers.google.com/terms/api-services-user-data-policy',
       'https://myaccount.google.com/permissions',
       'https://www.cloudflare.com/privacypolicy/',
       'https://www.zoho.com/privacy.html',
+      'https://github.com/vimuw/El-Sbobinator/blob/main/LICENSE',
     ]) expect(html).toContain(`href="${url}`);
     expect(html).toContain('<code>drive.appdata</code>');
     expect(html).toMatch(/Ultimo aggiornamento: \d{1,2} \w+ \d{4}/);
+  });
+
+  it('includes the terms of use and liability section without pointing to a removed DISCLAIMER.md', () => {
+    const terms = html.slice(html.indexOf('id="condizioni"'), html.indexOf('id="modifiche"'));
+    expect(terms).toContain('Diritto d’autore e registrazioni');
+    expect(terms).toContain('Natura assistiva del testo generato');
+    expect(terms).toContain('Termini e quote di Google Gemini');
+    expect(terms).toContain('PolyForm Noncommercial 1.0.0');
+    expect(terms).toContain('AS IS');
+    expect(html).not.toContain('DISCLAIMER.md');
+    expect(html.slice(html.indexOf('id="eta"'), html.indexOf('id="diritti"'))).toContain('href="#condizioni"');
   });
 });
 

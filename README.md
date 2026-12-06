@@ -76,7 +76,7 @@ Tutti i dettagli sono nell'[**informativa sulla privacy**](https://elsbobinator.
 
 El Sbobinator è pensato per l'utilizzo personale a fini di studio da parte di utenti maggiorenni, come richiesto dai termini dell'API Gemini. L'utente è responsabile del rispetto della normativa applicabile, dei regolamenti del proprio ateneo e della tutela dei dati personali.
 
-Per i termini completi, le condizioni vincolanti e l'esclusione di responsabilità, consultare il documento [**DISCLAIMER.md**](DISCLAIMER.md).
+Per i dettagli completi, le condizioni d'uso e l'esclusione di responsabilità, consulta le [**condizioni d'uso e responsabilità**](https://elsbobinator.com/privacy#condizioni) sul sito.
 
 ---
 
