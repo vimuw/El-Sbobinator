@@ -6,9 +6,11 @@ import { DRIVE_HEALTH_LABEL, DRIVE_WAITING_FOR_RUN, driveHealth, formatLastSync,
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { popoverVariants } from '../motion';
 import { CloudTransfer, CloudWarning } from './driveCloudIcons';
-import { DRIVE_LINK_REASONS, DRIVE_STAYS_HERE, DriveAvatar } from './modals/settings/WebDriveSection';
+import { DriveAvatar } from './modals/settings/WebDriveSection';
+import { DRIVE_LINK_REASONS, DRIVE_STAYS_HERE } from './modals/settings/webDriveCopy';
 import { StatusBadge, type StatusBadgeTone } from './modals/settings/SettingsLayout';
-import { PopoverCaret, SidebarTooltip, caretCenterFromBottom } from './sidebarParts';
+import { PopoverCaret, SidebarTooltip } from './sidebarParts';
+import { caretCenterFromBottom } from './sidebarCaret';
 
 // Web builds with Drive sync: Google Drive in the sidebar, just above Impostazioni. El Sbobinator
 // has no account of its own, so the button is a cloud drawing the sync state (no avatar, no dot):
