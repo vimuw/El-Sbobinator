@@ -13,8 +13,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- The web build writes the site policy here (webBuild.ts), as in the app's page. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'" />
-    <title>Informativa sulla privacy · El Sbobinator</title>
-    <meta name="description" content="Cosa resta nel tuo browser, cosa va a Google Gemini e come funziona la sincronizzazione facoltativa con Google Drive." />
+    <title>Informativa sulla privacy e condizioni d’uso · El Sbobinator</title>
+    <meta name="description" content="Cosa resta nel tuo browser, cosa va a Google Gemini, come funziona la sincronizzazione facoltativa con Google Drive e le condizioni d’uso di El Sbobinator." />
     <link rel="icon" type="image/png" href="./icon.png" />
     <script src="./boot-theme.js"></script>
     <link rel="stylesheet" href="./src/web/pages/privacy.css" />
@@ -30,7 +30,7 @@
     </header>
     <main>
       <article>
-        <h1>Informativa sulla privacy</h1>
+        <h1>Informativa sulla privacy e condizioni d’uso</h1>
         <p class="updated">Ultimo aggiornamento: 6 dicembre 2026</p>
 
         <nav class="toc" aria-label="In questa pagina">
@@ -47,6 +47,7 @@
             <li><a href="#base-giuridica">Basi giuridiche e trasferimenti</a></li>
             <li><a href="#eta">Età minima</a></li>
             <li><a href="#diritti">I tuoi diritti</a></li>
+            <li><a href="#condizioni">Condizioni d’uso e responsabilità</a></li>
             <li><a href="#modifiche">Modifiche</a></li>
           </ol>
         </nav>
@@ -106,7 +107,7 @@
           <li><strong>Negli altri paesi</strong>, con il livello gratuito Google può usare i contenuti per migliorare i suoi prodotti e farli leggere a revisori umani.</li>
         </ul>
         <p>Leggi i <a href="https://ai.google.dev/gemini-api/terms">Termini aggiuntivi dell’API Gemini</a> e l’<a href="https://policies.google.com/privacy">Informativa sulla privacy di Google</a>.</p>
-        <p class="note">In ogni caso l’audio esce dal tuo dispositivo e arriva a Google. Se una lezione contiene dati di persone riconoscibili, soprattutto sulla loro salute (per esempio un paziente in un caso clinico), trascrivila solo se puoi farlo e, quando puoi, togli prima i riferimenti che le rendono riconoscibili.</p>
+        <p class="note">In ogni caso l’audio esce dal tuo dispositivo e arriva a Google. Se una lezione contiene dati di persone riconoscibili, soprattutto sulla loro salute (categorie particolari ai sensi dell’art. 9 del GDPR, per esempio un paziente riconoscibile in un caso clinico), trascrivila solo se sei legittimato a farlo e, quando puoi, togli prima i riferimenti che le rendono riconoscibili. Il solo fatto che una lezione tratti argomenti medici non rende il suo contenuto un dato personale relativo alla salute.</p>
 
         <h2 id="google-drive">Google Drive (facoltativo)</h2>
         <p>Puoi sincronizzare le sbobine con il tuo Google Drive per averle su più dispositivi. È facoltativo: puoi sempre tenerle solo nel browser. Lo scegli tu, in Impostazioni → Google Drive.</p>
@@ -163,11 +164,19 @@
         <p>Google, Cloudflare e Sentry sono società statunitensi: i dati possono essere trattati fuori dall’Unione europea, anche quando sono conservati nell’Unione come quelli di Sentry. Tutte e tre aderiscono all’<a href="https://www.dataprivacyframework.gov/">EU-U.S. Data Privacy Framework</a>, che la Commissione europea riconosce come garanzia adeguata. Le email al contatto le conserva invece Zoho Mail, nel suo data center dell’Unione europea.</p>
 
         <h2 id="eta">Età minima</h2>
-        <p>I termini dell’API Gemini richiedono almeno 18 anni. Per usare El Sbobinator devi quindi essere maggiorenne. Le altre condizioni dei termini Google sono riassunte nel <a href="https://github.com/vimuw/El-Sbobinator/blob/main/DISCLAIMER.md">disclaimer</a>.</p>
+        <p>I termini dell’API Gemini richiedono almeno 18 anni e pongono restrizioni per gli strumenti rivolti o accessibili ai minori: per usare El Sbobinator devi quindi essere maggiorenne. Le altre condizioni dei termini Google sono nella sezione <a href="#condizioni">Condizioni d’uso e responsabilità</a>.</p>
 
         <h2 id="diritti">I tuoi diritti</h2>
         <p>Le sbobine, l’audio e le chiavi sono nel tuo browser e, se lo attivi, nel tuo Google Drive: puoi cancellarli tu come spiegato sopra. Per i dati trattati da Google o da Cloudflare rivolgiti a loro.</p>
         <p>Per le segnalazioni, i report e le email che hai mandato puoi chiedere allo sviluppatore di vederli, correggerli o cancellarli, e opporti al loro uso (artt. 15–21 del GDPR). Scrivi al contatto indicato sopra, con il codice segnalazione se ce l’hai. Puoi anche presentare reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a>.</p>
+
+        <h2 id="condizioni">Condizioni d’uso e responsabilità</h2>
+        <ul>
+          <li><strong>Diritto d’autore e registrazioni:</strong> sei l’unico responsabile di verificare in anticipo di avere il diritto di registrare, elaborare, conservare e usare le lezioni e i relativi materiali didattici, nel rispetto della legge (L. 22 aprile 1941, n. 633) e dei regolamenti del tuo ateneo o istituto. Non diffondere, pubblicare o condividere materiale protetto senza le necessarie autorizzazioni.</li>
+          <li><strong>Natura assistiva del testo generato:</strong> la trascrizione e la rielaborazione sono prodotte automaticamente da modelli di intelligenza artificiale e possono contenere inesattezze, omissioni o errori (allucinazioni). Il testo è una bozza di supporto allo studio personale e non sostituisce l’ascolto critico, i libri di testo o l’insegnamento dei docenti: verifica e rivedi sempre il risultato finale.</li>
+          <li><strong>Termini e quote di Google Gemini:</strong> l’uso delle API Gemini (disponibilità dei modelli, quote, fatturazione e trattamento dei dati) è soggetto ai <a href="https://policies.google.com/terms">Termini di servizio di Google</a>, ai <a href="https://developers.google.com/terms">Termini delle Google APIs</a> e ai <a href="https://ai.google.dev/gemini-api/terms">Termini aggiuntivi dell’API Gemini</a> applicabili al tuo account e al tuo progetto Google Cloud. I limiti al minuto e al giorno (RPM/RPD) valgono per progetto e non si moltiplicano usando più chiavi dello stesso progetto. I termini Google prevedono l’uso dell’API per finalità professionali o aziendali (con restrizioni per i consumatori) e, per gli API client resi disponibili nello Spazio economico europeo, in Svizzera o nel Regno Unito, richiedono i servizi definiti <em>Paid Services</em>: la gratuità dell’app e l’uso di una chiave personale non attestano da soli la conformità ai termini Google, che resta da verificare per il proprio caso d’uso.</li>
+          <li><strong>Licenza ed esclusione di garanzie:</strong> El Sbobinator è un software a codice sorgente pubblico, distribuito gratuitamente per uso non commerciale sotto licenza <a href="https://github.com/vimuw/El-Sbobinator/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a>. Nei limiti consentiti dalla legge applicabile, il software è fornito “così com’è” (<em>AS IS</em>), secondo l’esclusione di garanzie e la limitazione di responsabilità previste dalla licenza. Restano ferme le responsabilità che non possono essere escluse per legge, incluse quelle per dolo o colpa grave (art. 1229 c.c.) e quelle derivanti da obblighi di ordine pubblico.</li>
+        </ul>
 
         <h2 id="modifiche">Modifiche</h2>
         <p>Se l’app cambia, questa pagina viene aggiornata e cambia la data in alto.</p>

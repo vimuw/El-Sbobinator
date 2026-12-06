@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findVerifiedMergeParentRun } from './wait_for_ci_gate.mjs';
 
-const DOCS_FILES = new Set(['README.md', 'DISCLAIMER.md']);
+const DOCS_FILES = new Set(['README.md']);
 const DOCS_SUFFIXES = ['.md', '.rst', '.txt'];
 
 /** Code, dependency files and workflows stay outside the exemption. */
