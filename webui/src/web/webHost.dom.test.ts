@@ -176,10 +176,9 @@ describe('web host', () => {
     expect(await api.start_processing!([file], '', true, 'gemini-3.6-flash')).toMatchObject({ ok: false });
     expect(await api.start_processing!([file], 'AIzaSyMain12345678901234567', true, 'gemini-3.6-flash')).toEqual({ ok: true });
     expect(await api.start_processing!([file], 'AIzaSyMain12345678901234567', true, 'gemini-3.6-flash')).toMatchObject({ ok: false });
-    expect((await api.is_processing_active!()).active).toBe(true);
     await vi.runAllTimersAsync();
 
-    await vi.waitFor(async () => expect((await api.is_processing_active!()).active).toBe(false));
+    await vi.waitFor(() => expect(events.some(event => event.name === 'processDone')).toBe(true));
     // The first saved sbobina asks the browser to keep the site's data.
     expect(persist).toHaveBeenCalledTimes(1);
     expect(await api.get_session_storage_info!()).toMatchObject({ total_sessions: 1, session_root: expect.stringContaining('protetta'), persisted: true });

@@ -5,12 +5,7 @@ import { useDockFold } from '../hooks/useDockFold';
 interface AudioDockEmptyProps {
   /** `missing`: the sbobina has audio this device cannot play yet; `none`: no audio linked. */
   state: 'missing' | 'none';
-  /** Web: the lecture is picked each time instead of a copy kept in the sbobina. */
-  audioPicked: boolean;
   onRelink: () => Promise<boolean | undefined>;
-  /** Asks to drop the missing copy; the editor confirms it. */
-  onRemove?: () => void;
-  isRemoving?: boolean;
   /** The audio is still being checked: the dock is drawn, its buttons wait. */
   pending?: boolean;
 }
@@ -19,7 +14,7 @@ interface AudioDockEmptyProps {
  * The audio dock without a player: shares the same centered pill, morphing bar and pin control
  * as AudioPlayer, so a sbobina without audio keeps the text just as clear.
  */
-export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemoving = false, pending = false }: AudioDockEmptyProps) {
+export function AudioDockEmpty({ state, onRelink, pending = false }: AudioDockEmptyProps) {
   const [isRelinking, setIsRelinking] = useState(false);
   const [relinkSuccess, setRelinkSuccess] = useState(false);
   const relinkTimerRef = useRef<number | null>(null);
@@ -38,15 +33,11 @@ export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemov
   }, []);
 
   const missing = state === 'missing';
-  const title = missing ? (audioPicked ? 'Audio non salvato' : 'Audio non trovato') : 'Nessun audio collegato';
+  const title = missing ? 'Audio non salvato' : 'Nessun audio collegato';
   const hint = missing
-    ? (audioPicked
-      ? 'Scegli il file della lezione per riascoltarla mentre rileggi.'
-      : 'Seleziona di nuovo il file per conservarne una copia nella sbobina.')
-    : (audioPicked
-      ? 'Scegli il file della lezione per ascoltarlo mentre rileggi.'
-      : 'Aggiungi un file audio: una copia verrà conservata nella sbobina.');
-  const actionLabel = audioPicked ? 'Scegli il file audio' : missing ? 'Ricollega audio' : 'Aggiungi audio';
+    ? 'Scegli il file della lezione per riascoltarla mentre rileggi.'
+    : 'Scegli il file della lezione per ascoltarlo mentre rileggi.';
+  const actionLabel = 'Scegli il file audio';
 
   const handleRelink = async () => {
     if (isRelinking || pending) return;
@@ -98,18 +89,6 @@ export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemov
           <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{title}</span>
           <span className="audio-dock-empty-hint" style={{ color: 'var(--text-muted)' }}><span aria-hidden="true"> · </span>{hint}</span>
         </p>
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={isRemoving || pending}
-            className="app-button-secondary is-settings-action audio-dock-empty-action"
-            title="Rimuovi audio dalla sbobina"
-            aria-label="Rimuovi audio dalla sbobina"
-          >
-            {isRemoving ? 'Rimozione...' : 'Rimuovi audio'}
-          </button>
-        )}
         <button
           ref={primaryFocusRef}
           type="button"
@@ -120,7 +99,7 @@ export function AudioDockEmpty({ state, audioPicked, onRelink, onRemove, isRemov
           style={relinkSuccess ? { borderColor: 'var(--success-ring)', color: 'var(--success-text)' } : undefined}
         >
           {relinkSuccess ? (
-            <><Check className="w-3.5 h-3.5 icon-check-draw" /> {audioPicked ? 'Audio pronto' : 'Ricollegato'}</>
+            <><Check className="w-3.5 h-3.5 icon-check-draw" /> Audio pronto</>
           ) : isRelinking ? (
             <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Selezione...</span></>
           ) : (

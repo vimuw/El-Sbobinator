@@ -225,24 +225,6 @@ export interface DriveExportResult {
 
 export type ElSbobinatorBridge = BridgeCallbacks | null;
 
-export interface StepTimePayload {
-  kind: string;
-  seconds: number;
-  done?: number;
-  total?: number;
-}
-
-export interface RetryStatePayload {
-  state: 'idle' | 'cooling_down' | 'probing' | 'exhausted' | 'paused';
-  reason?: string;
-  model?: string;
-  attempt?: number;
-  max_attempts?: number;
-  next_retry_at?: string | null;
-  seconds_remaining?: number | null;
-  recommended_retry_at?: string | null;
-}
-
 export interface BridgeCallbacks {
   appendConsole: (msg: string) => void;
   updateProgress: (value: number) => void;
@@ -252,16 +234,12 @@ export interface BridgeCallbacks {
   processDone: (data: ProcessDonePayload) => void;
   setWorkTotals: (data: WorkTotalsPayload) => void;
   updateWorkDone: (data: WorkDonePayload) => void;
-  registerStepTime: (data: StepTimePayload) => void;
   setCurrentFile: (data: SetCurrentFilePayload) => void;
   fileDone: (data: FileDonePayload) => void;
   fileFailed: (data: FileFailedPayload) => void;
   askRegenerate: (data: { filename: string; mode?: 'completed' | 'resume'; sessionDir?: string }) => void;
   askNewKey: () => void;
   dismissNewKey: () => void;
-  filesDropped: (files: FileDescriptor[]) => void;
-  apiUsageUpdated?: (data: ApiUsageResult) => void;
-  retryStateChanged?: (data: RetryStatePayload) => void;
   // Web previews with Drive sync only.
   /** Drive brought new or changed sbobine or raccolte: the archive reloads them. */
   archiveChangedRemotely?: () => void;
@@ -270,6 +248,12 @@ export interface BridgeCallbacks {
   /** A sync found the Drive login expired. */
   driveNeedsReconnect?: () => void;
 }
+
+export type BridgeEventName = keyof BridgeCallbacks;
+export type EmitBridgeEvent = <K extends BridgeEventName>(
+  name: K,
+  ...args: Parameters<NonNullable<BridgeCallbacks[K]>>
+) => void;
 
 export interface PywebviewApi {
   load_settings?: () => Promise<SettingsPayload>;
@@ -291,11 +275,9 @@ export interface PywebviewApi {
     preferredModel: string,
   ) => Promise<StartProcessingResult>;
   stop_processing?: () => Promise<{ ok: boolean }>;
-  is_processing_active?: () => Promise<{ ok: boolean; active?: boolean }>;
   answer_regenerate?: (regenerate: boolean | null) => Promise<{ ok: boolean }>;
   answer_new_key?: (key: string) => Promise<{ ok: boolean }>;
   open_url?: (url: string) => Promise<{ ok: boolean; error?: string }>;
-  open_link?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   read_html_content?: (path: string) => Promise<{ ok: boolean; content?: string; error?: string }>;
   save_html_content?: (path: string, content: string, generation?: number) => Promise<SaveHtmlResult>;
   /** audio_kept/audio_size (web): the audio comes from a copy kept in this browser, and its size. */
@@ -329,11 +311,9 @@ export interface PywebviewApi {
   delete_session?: (sessionDir: string) => Promise<{ ok: boolean; error?: string }>;
   rename_session?: (sessionDir: string, name: string) => Promise<{ ok: boolean; name?: string; error?: string }>;
   update_session_input_path?: (sessionDir: string, newPath: string) => Promise<{ ok: boolean; error?: string; warning?: string }>;
-  remove_session_audio?: (sessionDir: string) => Promise<{ ok: boolean; name?: string; error?: string }>;
   /** Web: keeps (or stops keeping) a copy of the sbobina's audio in this browser. */
   set_session_audio_kept?: (sessionDir: string, keep: boolean) => Promise<{ ok: boolean; audio_kept?: boolean; error?: string }>;
   touch_session_opened?: (sessionDir: string) => Promise<{ ok: boolean; last_opened_at_iso?: string; error?: string }>;
-  save_theme_preference?: (theme: 'light' | 'dark') => Promise<void>;
   get_archive_folders?: () => Promise<{ ok: boolean; folders: ArchiveFolder[]; error?: string }>;
   save_archive_folders?: (folders: ArchiveFolder[]) => Promise<{ ok: boolean; error?: string }>;
   search_sessions?: (query: string, limit?: number) => Promise<{ ok: boolean; results?: SearchSessionResult[]; total?: number; error?: string }>;
@@ -387,10 +367,7 @@ export function createBridge(options: {
   onBatchDone: (data: ProcessDonePayload) => void;
   onFileDone: (data: FileDonePayload) => void;
   onFileFailed?: (data: FileFailedPayload) => void;
-  onFilesDropped: (files: FileDescriptor[]) => void;
   onBatchStart: () => void;
-  onApiUsageUpdated?: (data: ApiUsageResult) => void;
-  onRetryStateChanged?: (data: RetryStatePayload) => void;
   onArchiveChangedRemotely?: () => void;
   onDocumentChangedElsewhere?: (data: { session_dir: string }) => void;
   onDriveNeedsReconnect?: () => void;
@@ -404,10 +381,7 @@ export function createBridge(options: {
     onBatchDone,
     onFileDone,
     onFileFailed,
-    onFilesDropped,
     onBatchStart,
-    onApiUsageUpdated,
-    onRetryStateChanged,
     onArchiveChangedRemotely,
     onDocumentChangedElsewhere,
     onDriveNeedsReconnect,
@@ -433,7 +407,6 @@ export function createBridge(options: {
     },
     setWorkTotals: data => dispatch({ type: 'bridge/set_work_totals', data }),
     updateWorkDone: data => dispatch({ type: 'bridge/update_work_done', data }),
-    registerStepTime: () => {},
     setCurrentFile: data => { onBatchStart(); dispatch({ type: 'bridge/set_current_file', data }); },
     fileDone: data => {
       dispatch({ type: 'bridge/file_done', data });
@@ -446,9 +419,6 @@ export function createBridge(options: {
     askRegenerate: onRegenerate,
     askNewKey: onAskNewKey,
     dismissNewKey: onDismissNewKey,
-    filesDropped: onFilesDropped,
-    apiUsageUpdated: data => { onApiUsageUpdated?.(data); },
-    retryStateChanged: data => { onRetryStateChanged?.(data); },
     archiveChangedRemotely: () => { onArchiveChangedRemotely?.(); },
     documentChangedElsewhere: data => { onDocumentChangedElsewhere?.(data); },
     driveNeedsReconnect: () => { onDriveNeedsReconnect?.(); },

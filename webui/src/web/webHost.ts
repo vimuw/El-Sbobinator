@@ -121,7 +121,7 @@ function describeUsage(usage: WebStorageUsage | null, browserEstimate: number | 
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-type QueuedEvent = { name: BridgeEventName; payload: unknown };
+type QueuedEvent = { name: BridgeEventName; args: unknown[] };
 
 // Events are delivered asynchronously and in order, like the desktop dispatcher; if the UI has not
 // registered its callbacks yet they wait.
@@ -130,18 +130,18 @@ export function createBridgeEmitter(target: () => Window['elSbobinatorBridge']):
   let timer: ReturnType<typeof setTimeout> | null = null;
   const drain = () => {
     timer = null;
-    const bridge = target() as unknown as Record<string, ((payload: unknown) => void) | undefined> | null | undefined;
+    const bridge = target() as unknown as Record<string, ((...args: unknown[]) => void) | undefined> | null | undefined;
     if (!bridge) {
       if (queue.length > 0) timer = setTimeout(drain, 10);
       return;
     }
     while (queue.length > 0) {
       const event = queue.shift()!;
-      bridge[event.name]?.(event.payload);
+      bridge[event.name]?.(...event.args);
     }
   };
-  return (name, payload) => {
-    queue.push({ name, payload });
+  return (name, ...args) => {
+    queue.push({ name, args });
     if (timer === null) timer = setTimeout(drain, 0);
   };
 }
@@ -456,7 +456,6 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
       const saved = saveWebKeys([primary, ...reserves]) && saveWebModel(preferredModel);
       return saved ? { ok: true } : { ok: false, error: 'Il browser non consente di salvare le impostazioni (memoria locale non disponibile).' };
     },
-    save_theme_preference: async () => {},
     // Same panel data as the desktop, kept in this browser. "Verifica connessione" reads the
     // model with the main key (models.get, which spends no generation quota) like the desktop.
     get_api_usage: async (apiKey, fallbackKeys, preferredModel, forceRefresh) => {
@@ -583,7 +582,6 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
       activeRun?.abort();
       return { ok: true };
     },
-    is_processing_active: async () => ({ ok: true, active: activeRun !== null }),
     answer_regenerate: async regenerate => {
       regenerateAnswer.current?.(regenerate);
       return { ok: true };
@@ -737,17 +735,6 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
         return { ok: false, error: storageErrorMessage(error) };
       }
     },
-    remove_session_audio: async sessionDir => {
-      try {
-        await media.unlinkSession(sessionDir);
-        const updated = await archive.update(sessionDir, { input_path: '' });
-        if (!updated) return { ok: false, error: 'Sbobina non trovata.' };
-        revokeMediaUrl();
-        return { ok: true, name: updated.name };
-      } catch (error) {
-        return { ok: false, error: storageErrorMessage(error) };
-      }
-    },
 
     // Each sbobina carries the size of the audio it keeps (0 when none), so the archive shows which
     // ones make up "Audio delle sbobine" in Archiviazione and the queue which ones lost their audio.
@@ -860,10 +847,6 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
       window.open(url, '_blank', 'noopener,noreferrer');
       return { ok: true };
     },
-    open_link: async url => {
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return { ok: true };
-    },
 
     get_diagnostic_report: async () => {
       const recent = frontendEvents.slice(-20).map(line => `- ${line}`).join('\n') || '- nessuno';
@@ -931,8 +914,6 @@ function driveMethods(drive: DriveService, closeEditor: () => void): Partial<Pyw
  */
 export function leaveTab(reload: () => void = () => window.location.reload()): void {
   tabLeft = true;
-  // The app's own leave guard (App.tsx) would otherwise ask during a run and keep this tab alive.
-  (window as unknown as { __elSbobinatorQuitting?: boolean }).__elSbobinatorQuitting = true;
   stopHost();
   try {
     sessionStorage.removeItem(STORAGE_KEYS.WEB_DRIVE_TOKEN_V1);

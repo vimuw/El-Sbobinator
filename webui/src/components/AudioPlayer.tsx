@@ -1,8 +1,7 @@
 import { reportClientError } from '../diagnostics';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AudioLines, ChevronLeft, ChevronRight, Gauge, HardDrive, Minus, MoreVertical, Pause, Pin, Play, Plus, RefreshCw, RotateCcw, RotateCw, Unlink, Volume1, Volume2, VolumeX } from 'lucide-react';
-import { ConfirmActionModal } from './modals/ConfirmActionModal';
+import { AudioLines, ChevronLeft, ChevronRight, Gauge, HardDrive, Minus, MoreVertical, Pause, Pin, Play, Plus, RefreshCw, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useDockFold } from '../hooks/useDockFold';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { usePopoverPresence } from '../hooks/usePopoverPresence';
@@ -25,7 +24,6 @@ interface AudioPlayerProps {
   initialVolume?: number;
   onStateChange?: (state: { currentTime: number; duration?: number; playbackRate: number; volume: number }) => void;
   onRelink?: () => Promise<boolean | undefined>;
-  onRemoveAudio?: () => Promise<boolean | undefined> | void;
   keep?: AudioKeepControl;
 }
 
@@ -52,12 +50,6 @@ function canSetMediaVolume(): boolean {
   } catch {
     return false;
   }
-}
-
-// A touch-first device (phone, tablet): read at render, so it is checked again whenever the
-// phone layout switches on or off.
-function isCoarsePointer(): boolean {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 }
 
 // Every player menu floats this far above the bar's top edge (13px clear of the dock border).
@@ -102,7 +94,7 @@ function PlayStateIcon({ isPlaying, variant }: { isPlaying: boolean; variant: 'p
     : <Play className={`h-4 w-4 fill-current${swap}`} strokeWidth={2.2} />;
 }
 
-export function AudioPlayer({ src, initialTime, initialDuration, initialPlaybackRate, initialVolume, onStateChange, onRelink, onRemoveAudio, keep }: AudioPlayerProps) {
+export function AudioPlayer({ src, initialTime, initialDuration, initialPlaybackRate, initialVolume, onStateChange, onRelink, keep }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(() => restoredPosition(initialTime, initialDuration).time);
@@ -110,15 +102,7 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
   const [playbackRate, setPlaybackRate] = useState(initialPlaybackRate ?? 1);
   const [volume, setVolume] = useState(initialVolume ?? 1);
   const [showVolume] = useState(canSetMediaVolume);
-  // A phone puts the scrubber on a line of its own above the buttons, and leaves the volume to
-  // the phone's own keys, as Spotify does: there the audio plays at full volume, whatever the
-  // desktop slider keeps. A narrow window alone is not a phone: with a mouse and no hardware keys
-  // (a desktop browser made narrow) the saved level still plays, and the arrow keys still set it.
   const isPhone = usePhoneLayout();
-  const hardwareVolume = !showVolume || (isPhone && isCoarsePointer());
-  const elementVolume = hardwareVolume ? 1 : volume;
-  const hardwareVolumeRef = useRef(hardwareVolume);
-  useEffect(() => { hardwareVolumeRef.current = hardwareVolume; }, [hardwareVolume]);
   const [isSpeedOpen, setIsSpeedOpen] = useState(false);
   const speedPresence = usePopoverPresence(isSpeedOpen);
   const [speedPanelPos, setSpeedPanelPos] = useState({ bottom: 0, left: 0 });
@@ -135,11 +119,10 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
   // A view swapped in slides from the side it comes from; the menu opening animates on its own.
   const [menuViewEntry, setMenuViewEntry] = useState<'forward' | 'back' | null>(null);
   const speedRowRef = useRef<HTMLButtonElement>(null);
-  const [showConfirmRemove, setShowConfirmRemove] = useState(false);
   const audioMenuRef = useRef<HTMLDivElement>(null);
   // The menu is anchored to the whole bar, so it lives outside the kebab's wrapper.
   const audioMenuPanelRef = useRef<HTMLDivElement>(null);
-  // Open menus/dialogs lock the bar expanded so interacting with popovers never collapses the dock.
+  // Open menus lock the bar expanded so interacting with popovers never collapses the dock.
   const {
     fold,
     isTouchDevice,
@@ -154,8 +137,16 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       setShowAudioMenu(false);
       setIsSpeedOpen(false);
     },
-    lockedOpen: isSpeedOpen || showAudioMenu || showConfirmRemove || speedPresence.shown || audioMenuPresence.shown,
+    lockedOpen: isSpeedOpen || showAudioMenu || speedPresence.shown || audioMenuPresence.shown,
   });
+  // A phone puts the scrubber on a line of its own above the buttons, and leaves the volume to
+  // the phone's own keys, as Spotify does: there the audio plays at full volume, whatever the
+  // desktop slider keeps. A narrow window alone is not a phone: with a mouse and no hardware keys
+  // (a desktop browser made narrow) the saved level still plays, and the arrow keys still set it.
+  const hardwareVolume = !showVolume || (isPhone && isTouchDevice);
+  const elementVolume = hardwareVolume ? 1 : volume;
+  const hardwareVolumeRef = useRef(hardwareVolume);
+  useEffect(() => { hardwareVolumeRef.current = hardwareVolume; }, [hardwareVolume]);
   const pendingInitialTimeRef = useRef<number | null>(initialTime ?? null);
   const playbackRateRef = useRef(initialPlaybackRate ?? 1);
   const volumeRef = useRef(initialVolume ?? 1);
@@ -467,7 +458,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     }
   };
 
-  const [isRemovingAudio, setIsRemovingAudio] = useState(false);
   const [isSavingKeep, setIsSavingKeep] = useState(false);
 
   const handleKeepChange = async () => {
@@ -482,29 +472,7 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     }
   };
 
-  const handleRemoveAudio = async () => {
-    if (isRemovingAudio) return;
-    setIsRemovingAudio(true);
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.removeAttribute('src');
-        audioRef.current.load();
-        setIsPlaying(false);
-      }
-      const removed = await onRemoveAudio?.();
-      if (removed === false && audioRef.current) {
-        audioRef.current.src = src;
-        audioRef.current.load();
-      }
-    } catch (e) {
-      reportClientError('Failed to remove audio:', e);
-    } finally {
-      setIsRemovingAudio(false);
-    }
-  };
-
-  const hasAudioActions = Boolean(onRelink || onRemoveAudio || keep);
+  const hasAudioActions = Boolean(onRelink || keep);
   const timeLabel = `${formatTime(currentTime)} / ${formatTime(duration)}`;
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
   const scrubberMax = duration || 100;
@@ -523,23 +491,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       }}
       onEnded={() => setIsPlaying(false)}
     />
-  );
-
-  /* Portaled to the body like the app's other dialogs, so it covers the whole window above the editor. */
-  const confirmRemoveModal = createPortal(
-    <ConfirmActionModal
-      isOpen={showConfirmRemove}
-      title="Rimuovere l'audio collegato?"
-      description="La copia audio interna verrà eliminata dalla sbobina, liberando spazio. Il file originale sul tuo computer non verrà cancellato."
-      confirmLabel={isRemovingAudio ? 'Rimozione...' : 'Rimuovi audio'}
-      cancelLabel="Annulla"
-      onClose={() => setShowConfirmRemove(false)}
-      onConfirm={async () => {
-        setShowConfirmRemove(false);
-        await handleRemoveAudio();
-      }}
-    />,
-    document.body,
   );
 
   // Menus read like a settings list: icon, label, and any control (stepper, switch) on the right.
@@ -578,20 +529,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
             {keep.size > 0 && <span className="player-menu-hint">{formatSize(keep.size)}</span>}
           </span>
           <span className="queue-switch-track player-menu-end" aria-hidden="true"><span className="queue-switch-thumb" /></span>
-        </button>
-      )}
-      {onRemoveAudio && (
-        <button
-          type="button"
-          onClick={() => {
-            setShowAudioMenu(false);
-            setShowConfirmRemove(true);
-          }}
-          disabled={isRemovingAudio}
-          className="kebab-item player-menu-item is-danger"
-        >
-          <Unlink className="player-menu-icon" />
-          <span>Rimuovi audio collegato</span>
         </button>
       )}
     </>
@@ -894,7 +831,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
           </div>
         </div>
         {audioMenuPanel}
-        {confirmRemoveModal}
       </div>
     );
   }
@@ -935,8 +871,6 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       </div>
 
       {audioMenuPanel}
-
-      {confirmRemoveModal}
     </div>
   );
 }

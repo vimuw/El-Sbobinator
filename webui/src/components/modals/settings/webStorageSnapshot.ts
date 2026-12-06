@@ -1,4 +1,5 @@
 import type { ArchiveSession, DriveStatus } from '../../../bridge';
+import { hasDriveSync, hasTrash } from '../../../hostCapabilities';
 
 // Web build: the last answers behind Impostazioni → Archiviazione (backup figures, trash, Drive
 // status), kept per host so the page opens on them at once, like the other tabs, and refreshes in
@@ -73,6 +74,6 @@ export function prefetchWebStorage(): void {
   const api = window.pywebview?.api;
   if (!api) return;
   if (api.get_web_backup_info) void readBackupFigures();
-  if (api.list_trash) void readTrash();
-  if (api.get_drive_status) void readDriveStatus();
+  if (hasTrash()) void readTrash();
+  if (hasDriveSync()) void readDriveStatus();
 }

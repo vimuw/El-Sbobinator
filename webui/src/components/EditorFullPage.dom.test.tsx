@@ -813,11 +813,10 @@ describe('EditorFullPage on the web build', () => {
     expect(onRelink).toHaveBeenCalledTimes(1);
   });
 
-  it('gives the web player the switch to keep the audio in the browser instead of removing it', () => {
+  it('gives the web player the switch to keep the audio in the browser', () => {
     const onKeepChange = vi.fn();
     render(<EditorFullPage {...baseProps} audio={{ src: 'blob:test/1', relinkNeeded: false, onRelink: vi.fn(), kept: true, size: 2048, onKeepChange, init: {}, onStateChange: vi.fn() }} />);
     expect(audioPlayerProps.current).toMatchObject({ keep: { kept: true, size: 2048, onChange: onKeepChange } });
-    expect(audioPlayerProps.current?.onRemoveAudio).toBeUndefined();
   });
 
   it('asks for the lecture file the browser does not keep, with nothing to remove', async () => {

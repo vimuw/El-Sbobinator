@@ -57,7 +57,6 @@ describe('useBridgeCallbacks auto-continue', () => {
         appendConsole: vi.fn(),
         filesRef,
         appStateRef,
-        enqueueUniqueFiles: vi.fn(),
         setRegeneratePrompt: vi.fn(),
         setAskNewKeyPrompt: vi.fn(),
         autoContinueRef,
@@ -121,7 +120,6 @@ describe('useBridgeCallbacks auto-continue', () => {
         appendConsole: vi.fn(),
         filesRef,
         appStateRef,
-        enqueueUniqueFiles: vi.fn(),
         setRegeneratePrompt: vi.fn(),
         setAskNewKeyPrompt: vi.fn(),
         autoContinueRef,
@@ -172,7 +170,6 @@ describe('useBridgeCallbacks auto-continue', () => {
         appendConsole: vi.fn(),
         filesRef,
         appStateRef,
-        enqueueUniqueFiles: vi.fn(),
         setRegeneratePrompt: vi.fn(),
         setAskNewKeyPrompt: vi.fn(),
         autoContinueRef,
@@ -208,7 +205,6 @@ function makeMinimalHook(overrides: Partial<Parameters<typeof useBridgeCallbacks
     appendConsole: vi.fn(),
     filesRef: filesRef as unknown as ReturnType<typeof useRef<FileItem[]>>,
     appStateRef: appStateRef as unknown as ReturnType<typeof useRef<AppStatus>>,
-    enqueueUniqueFiles: vi.fn(),
     setRegeneratePrompt: vi.fn(),
     setAskNewKeyPrompt: vi.fn(),
     autoContinueRef: autoContinueRef as unknown as ReturnType<typeof useRef<boolean>>,
@@ -280,38 +276,6 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     expect(onArchiveChangedRemotely).toHaveBeenCalledTimes(1);
     expect(onDocumentChangedElsewhere).toHaveBeenCalledWith({ session_dir: 'web-session://a' });
     expect(onDriveNeedsReconnect).toHaveBeenCalledTimes(1);
-  });
-
-  it('filesDropped calls enqueueUniqueFiles when appState is idle or processing', () => {
-    const enqueueUniqueFiles = vi.fn();
-    const opts = makeMinimalHook({ enqueueUniqueFiles });
-    renderHook(() => { useBridgeCallbacks(opts); });
-    act(() => {
-      window.elSbobinatorBridge?.filesDropped([{ id: 'x', name: 'f.mp3', path: '/f.mp3', size: 100, duration: 30 }]);
-    });
-    expect(enqueueUniqueFiles).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.objectContaining({ name: 'f.mp3' })]),
-    );
-
-    enqueueUniqueFiles.mockClear();
-    opts.appStateRef.current = 'processing';
-    act(() => {
-      window.elSbobinatorBridge?.filesDropped([{ id: 'y', name: 'Fisiologia II Lezione 1 pt 1', path: '/audio', size: 200, duration: 60 }]);
-    });
-    expect(enqueueUniqueFiles).toHaveBeenCalledWith(
-      expect.arrayContaining([expect.objectContaining({ name: 'Fisiologia II Lezione 1 pt 1' })]),
-    );
-  });
-
-  it('filesDropped does not call enqueueUniqueFiles when appState is canceling', () => {
-    const enqueueUniqueFiles = vi.fn();
-    const opts = makeMinimalHook({ enqueueUniqueFiles });
-    opts.appStateRef.current = 'canceling';
-    renderHook(() => { useBridgeCallbacks(opts); });
-    act(() => {
-      window.elSbobinatorBridge?.filesDropped([{ id: 'x', name: 'f.mp3', path: '/f.mp3', size: 100, duration: 30 }]);
-    });
-    expect(enqueueUniqueFiles).not.toHaveBeenCalled();
   });
 
   it('fileDone on the web says the audio is not kept and where to keep it', () => {
@@ -503,27 +467,5 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
 
     expect(startProcessing).not.toHaveBeenCalled();
     expect(onBatchFullyDone).toHaveBeenCalledWith(payload);
-  });
-
-  it('leaves retry waits to the phase line instead of adding console lines', () => {
-    const appendConsole = vi.fn();
-    const opts = makeMinimalHook();
-    opts.appendConsole = appendConsole;
-    renderHook(() => { useBridgeCallbacks(opts); });
-
-    act(() => {
-      window.elSbobinatorBridge?.retryStateChanged?.({
-        state: 'cooling_down', attempt: 2, max_attempts: 4, seconds_remaining: 15,
-      });
-      window.elSbobinatorBridge?.retryStateChanged?.({
-        state: 'probing', attempt: 2, max_attempts: 4, model: 'gemini-2.5-flash',
-      });
-      window.elSbobinatorBridge?.retryStateChanged?.({
-        state: 'exhausted', attempt: 4, max_attempts: 4,
-      });
-    });
-
-    // "Server Gemini occupato — riprovo tra 15s (tentativo 2/4)" already reaches the console as a phase.
-    expect(appendConsole).not.toHaveBeenCalled();
   });
 });
