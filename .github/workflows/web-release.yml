@@ -3,8 +3,7 @@ name: Publish El Sbobinator Web
 # Production of the static web site (webui/src/web) on Cloudflare Pages, project
 # elsbobinator (https://elsbobinator.pages.dev/). Only a web-v* tag on a commit of
 # main publishes. It deploys to Cloudflare only: no GitHub Release and no uploaded
-# artifacts, so nothing about the web site appears on the repository's Releases page,
-# which the installed desktop app (2.7.3) checks for updates.
+# artifacts.
 # Google Drive sync is optional: the build includes it only when the repository variable
 # EL_SBOBINATOR_GOOGLE_CLIENT_ID holds the site's OAuth client ID (public, not a secret).
 # It does not repeat the tests: it deploys only a commit whose CI (build.yml) passed the
@@ -97,7 +96,7 @@ jobs:
             ! grep -qi 'sentry' dist-web/_headers                                 || { echo "::error::The policy reaches Sentry directly: reports must go through /api/report."; exit 1; }
             echo "Feedback and error reports: on"
           else
-            # Not an error: the site goes out with reports by email (supporto@), as the desktop app does.
+            # Not an error: the site goes out with reports by email (supporto@).
             echo "::warning::EL_SBOBINATOR_SENTRY_DSN is not set: the site is published with reports by email."
           fi
 
