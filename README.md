@@ -2,7 +2,6 @@
 
 <p align="center">
   <a href="https://elsbobinator.com"><img src="https://img.shields.io/badge/Apri-elsbobinator.com-2ea44f?style=flat-square" alt="Apri elsbobinator.com" /></a>
-  <a href="https://github.com/vimuw/El-Sbobinator/releases/tag/v2.7.3"><img src="https://img.shields.io/badge/Desktop-v2.7.3%20(riserva)-lightgrey?style=flat-square" alt="Versione desktop 2.7.3 di riserva" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License: MIT" /></a>
 </p>
 
@@ -18,13 +17,9 @@ App web gratuita che trasforma lezioni audio e video in dispense di studio trami
 
 > [!TIP]
 > ### [**Apri El Sbobinator → elsbobinator.com**](https://elsbobinator.com)
-> È la versione **mantenuta**: riceve aggiornamenti e correzioni. Funziona dal browser su computer, tablet e telefono, senza installare nulla, e si aggiorna da sola.
+> Funziona dal browser su computer, tablet e telefono, senza installare nulla, e si aggiorna da sola.
 
 **Requisiti**: un browser aggiornato (Chrome, Edge o Safari), una connessione a internet e una chiave API Google Gemini personale (vedi [Guida Rapida](#guida-rapida)).
-
-> [!NOTE]
-> **Versione desktop 2.7.3 (riserva)**: usala solo se la versione web ti dà problemi. Non riceve più aggiornamenti.
-> Scarica per [**Windows (.exe)**](https://github.com/vimuw/El-Sbobinator/releases/download/v2.7.3/El-Sbobinator-Setup-v2.7.3.exe) · [**macOS (.dmg)**](https://github.com/vimuw/El-Sbobinator/releases/download/v2.7.3/El-Sbobinator-v2.7.3.dmg) · dettagli in [Versione desktop (riserva)](#versione-desktop-riserva).
 
 ---
 
@@ -74,56 +69,6 @@ Al termine dell'elaborazione apri la lezione nell'editor per riascoltare l'audio
 - **Segnalazioni ed errori**: Allo sviluppatore arrivano quello che mandi con "Segnala un problema" o per email e i report automatici degli errori (senza i testi delle sbobine), che puoi spegnere in Impostazioni → Assistenza.
 
 Tutti i dettagli sono nell'[**informativa sulla privacy**](https://elsbobinator.com/privacy).
-
----
-
-## Versione desktop (riserva)
-
-La versione desktop **2.7.3** per Windows e macOS resta disponibile come riserva, da usare solo se la versione web ti dà problemi. Non riceve più aggiornamenti. Su Mac consigliamo la versione web, perché l'app desktop dà ancora problemi su alcuni sistemi macOS.
-
-| Sistema Operativo | Pacchetto | Installazione |
-| :--- | :--- | :--- |
-| **Windows 10/11** | [**El-Sbobinator-Setup-v2.7.3.exe**](https://github.com/vimuw/El-Sbobinator/releases/download/v2.7.3/El-Sbobinator-Setup-v2.7.3.exe) | Avvia l'installer e segui la procedura guidata. |
-| **macOS** | [**El-Sbobinator-v2.7.3.dmg**](https://github.com/vimuw/El-Sbobinator/releases/download/v2.7.3/El-Sbobinator-v2.7.3.dmg) | Apri il file `.dmg` e trascina *El Sbobinator* in **Applicazioni**. |
-
-È un'app separata dal sito: le sbobine fatte con una versione non compaiono nell'altra. Il codice sorgente della versione desktop è nella branch [`desktop-2.7`](https://github.com/vimuw/El-Sbobinator/tree/desktop-2.7).
-
-<details>
-<summary><strong>Windows: avviso SmartScreen ("PC protetto da Windows")</strong></summary>
-
-Windows può mostrare questo avviso quando l'app scaricata non è ancora riconosciuta come affidabile. Se hai scaricato El Sbobinator dalla pagina ufficiale delle release:
-1. Nella schermata blu, clicca su **Ulteriori informazioni**.
-2. Clicca sul pulsante **Esegui comunque**.
-
-</details>
-
-<details>
-<summary><strong>Windows: schermata bianca o vuota all'avvio</strong></summary>
-
-Verifica che [WebView2 Runtime](https://go.microsoft.com/fwlink/p/?LinkId=2124703) sia installato; se manca, installalo e riavvia l'app. Il componente è preinstallato su Windows 11 e presente sulla maggior parte dei dispositivi Windows 10.
-
-</details>
-
-<details>
-<summary><strong>macOS: sviluppatore non verificato o app non verificabile</strong></summary>
-
-Se hai scaricato El Sbobinator dalla pagina ufficiale delle release:
-1. Apri **Impostazioni di Sistema** → **Privacy e Sicurezza**.
-2. Scorri in basso fino alla sezione **Sicurezza**.
-3. Accanto all'avviso di blocco per *El Sbobinator*, clicca su **Apri comunque** e conferma con la password o Touch ID.
-
-</details>
-
-<details>
-<summary><strong>macOS: "App danneggiata"</strong></summary>
-
-Il messaggio può indicare file alterati o incompleti: prima scarica di nuovo il pacchetto dalla pagina ufficiale delle release. Se il pacchetto integro resta bloccato dalla quarantena, apri il **Terminale** ed esegui:
-
-```bash
-xattr -cr "/Applications/El Sbobinator.app"
-```
-
-</details>
 
 ---
 

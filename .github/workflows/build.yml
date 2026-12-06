@@ -1,8 +1,7 @@
 name: CI
 
 # Checks every pull request and push for the web site. The site is deployed by
-# web-release.yml on web-v* tags. The desktop app (2.7.3) is no longer built here: its
-# source stays on the desktop-2.7 branch and its installers on the v2.7.3 release.
+# web-release.yml on web-v* tags.
 
 on:
   push:
