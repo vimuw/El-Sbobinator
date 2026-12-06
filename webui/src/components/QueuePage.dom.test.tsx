@@ -73,7 +73,7 @@ describe('QueuePage Component', () => {
 
   it('renders welcome dashboard when queue is empty and idle', () => {
     render(<QueuePage {...defaultProps} />);
-    expect(screen.getByText(/Progetto Open-Source/i)).toBeTruthy();
+    expect(screen.getByText(/Codice sorgente/i)).toBeTruthy();
   });
 
   it('renders loading view when apiReady is false', () => {
@@ -577,8 +577,8 @@ describe('QueuePage Component', () => {
 
   it('keeps the footer links whole for screen readers while a phone shows short labels', () => {
     render(<QueuePage {...defaultProps} />);
-    const github = screen.getByRole('link', { name: 'Progetto Open-Source — GitHub' });
-    expect(github.querySelector('.footer-label-long')?.textContent).toBe('Progetto Open-Source — GitHub');
+    const github = screen.getByRole('link', { name: 'Codice sorgente — GitHub' });
+    expect(github.querySelector('.footer-label-long')?.textContent).toBe('Codice sorgente — GitHub');
     expect(github.querySelector('.footer-label-short')?.textContent).toBe('GitHub');
     expect(github.closest('footer')?.className).toContain('app-footer-links');
   });

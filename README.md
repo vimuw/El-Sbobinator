@@ -2,7 +2,7 @@
 
 <p align="center">
   <a href="https://elsbobinator.com"><img src="https://img.shields.io/badge/Apri-elsbobinator.com-2ea44f?style=flat-square" alt="Apri elsbobinator.com" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License: MIT" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square" alt="License: PolyForm Noncommercial 1.0.0" /></a>
 </p>
 
 App web gratuita che trasforma lezioni audio e video in dispense di studio tramite Google Gemini. Si usa dal browser, su computer, tablet e telefono, senza installare niente.
@@ -82,4 +82,6 @@ Per i termini completi, le condizioni vincolanti e l'esclusione di responsabilit
 
 ## Licenza
 
-Distribuito con licenza **MIT**. Per i dettagli completi, consultare il file [`LICENSE`](LICENSE).
+Distribuito con licenza [**PolyForm Noncommercial 1.0.0**](LICENSE): il codice sorgente è pubblico e utilizzabile gratuitamente per scopi **non commerciali** (studio, uso personale, ricerca ed enti non profit). Qualsiasi uso commerciale o vendita del software, anche modificato, non è consentito. Per i dettagli completi, consultare il file [`LICENSE`](LICENSE).
+
+Required Notice: Copyright (c) 2026 vimuw (https://elsbobinator.com)

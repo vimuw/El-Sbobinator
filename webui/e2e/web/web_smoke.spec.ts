@@ -178,7 +178,7 @@ for (const viewport of [{ width: 810, height: 1080 }, { width: 810, height: 700 
       page.getByRole('button', { name: 'Apri impostazioni' }),
       page.getByRole('button', { name: 'Apri notifiche' }),
       page.getByRole('button', { name: 'Segnala un problema' }),
-      page.getByRole('link', { name: 'Progetto Open-Source — GitHub' }),
+      page.getByRole('link', { name: 'Codice sorgente — GitHub' }),
     ]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();

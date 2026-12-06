@@ -1,6 +1,6 @@
 # Disclaimer e Condizioni di Utilizzo
 
-*El Sbobinator* è un'applicazione open source distribuita gratuitamente sotto licenza MIT: si usa come app web su [elsbobinator.com](https://elsbobinator.com). Questo documento fornisce informazioni sui limiti di responsabilità, sul funzionamento dell'applicazione e sull'uso dei servizi terzi integrati.
+*El Sbobinator* è un'applicazione web a codice sorgente pubblico, distribuita gratuitamente per uso non commerciale sotto licenza [PolyForm Noncommercial 1.0.0](LICENSE) su [elsbobinator.com](https://elsbobinator.com). Questo documento fornisce informazioni sui limiti di responsabilità, sul funzionamento dell'applicazione e sull'uso dei servizi terzi integrati.
 
 ---
 
@@ -31,7 +31,7 @@ La trascrizione e la rielaborazione sono generate automaticamente da modelli di 
 ---
 
 ### 5. Esclusione di Garanzie e Limitazione di Responsabilità
-Nei limiti consentiti dalla legge applicabile, il software è fornito "così com'è" (*AS IS*), secondo l'esclusione di garanzie e la limitazione di responsabilità contenute nella [licenza MIT](LICENSE). Restano ferme le responsabilità che non possono essere escluse per legge, incluse quelle per dolo o colpa grave e quelle derivanti da obblighi di ordine pubblico.
+Nei limiti consentiti dalla legge applicabile, il software è fornito "così com'è" (*AS IS*), secondo l'esclusione di garanzie e la limitazione di responsabilità contenute nella [licenza PolyForm Noncommercial 1.0.0](LICENSE). Restano ferme le responsabilità che non possono essere escluse per legge, incluse quelle per dolo o colpa grave e quelle derivanti da obblighi di ordine pubblico.
 
 ---
 

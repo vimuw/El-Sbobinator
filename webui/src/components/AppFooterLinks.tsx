@@ -12,10 +12,10 @@ export function AppFooterLinks() {
         href="#"
         onClick={e => { e.preventDefault(); window.pywebview?.api?.open_url?.(GITHUB_URL); }}
         className="footer-link"
-        aria-label="Progetto Open-Source — GitHub"
+        aria-label="Codice sorgente — GitHub"
       >
         <GithubIcon className="w-3.5 h-3.5" />
-        <span className="footer-label-long">Progetto Open-Source — GitHub</span>
+        <span className="footer-label-long">Codice sorgente — GitHub</span>
         <span className="footer-label-short" aria-hidden="true">GitHub</span>
       </a>
       <PrivacyLink />
