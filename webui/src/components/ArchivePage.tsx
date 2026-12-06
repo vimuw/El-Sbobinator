@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import {
-  ArrowRight, AudioLines, Eye, FileSearch, FileText,
-  Loader2, Pencil, RefreshCw, Search, X,
+  ArrowRight, AudioLines, Eye, FileText, Pencil, RefreshCw, X,
 } from 'lucide-react';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { loadAllEditorSessions } from '../editorSessions';
@@ -33,11 +32,11 @@ import { DraggableSessionCard } from './archive/SessionCard';
 import { FolderDetailView } from './archive/FolderDetailView';
 import { DeleteFolderConfirmModal, DeleteMultipleSessionsConfirmModal, FolderModal } from './archive/FolderModals';
 import { ArchiveSelectionBar } from './archive/ArchiveSelectionBar';
+import { ArchiveSearchBar } from './archive/ArchiveSearchBar';
 import { FullTextResultList } from './archive/FullTextResults';
 
 import { useArchiveSearch } from '../hooks/useArchiveSearch';
 import { useArchiveSelection } from '../hooks/useArchiveSelection';
-import { useStickyStuck } from '../hooks/useStickyStuck';
 
 export type { ArchivePageProps, SortOption, FolderModalState, DeleteFolderConfirmState, DeleteMultipleSessionsConfirmState };
 export { SortMenu } from './archive/SortMenu';
@@ -52,7 +51,6 @@ export {
   DEFAULT_FOLDER_COLOR,
   FOLDER_COLORS,
 } from './archive/FolderModals';
-import { DURATION } from '../motion';
 export { ArchiveSelectionBar } from './archive/ArchiveSelectionBar';
 export { FullTextResultList } from './archive/FullTextResults';
 
@@ -62,7 +60,6 @@ export function ArchivePage({
   onRetryFailedRevisionBlocks, onRenameSession,
   showKeptAudioRequest, onShowKeptAudioHandled,
 }: ArchivePageProps) {
-  const [toolbarRef, toolbarStuck] = useStickyStuck();
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [folderModal, setFolderModal] = useState<FolderModalState | null>(null);
   const [deleteFolderConfirm, setDeleteFolderConfirm] = useState<DeleteFolderConfirmState | null>(null);
@@ -441,88 +438,51 @@ export function ArchivePage({
         <ArchiveSectionHeading>Tutte le sbobine</ArchiveSectionHeading>
 
         {/* Search + Sort + Actions */}
-        <div ref={toolbarRef} data-stuck={toolbarStuck} className="archive-sticky-toolbar flex flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <div className="search-pill-wrap">
-              {isSearching
-                ? <Loader2 className="search-pill-icon w-3.5 h-3.5 animate-spin" />
-                : <Search className="search-pill-icon w-3.5 h-3.5" />}
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                placeholder={fullTextMode ? 'Cerca nel contenuto...' : 'Cerca per nome...'}
-                className="search-pill-input"
+        <ArchiveSearchBar
+          search={search}
+          onSearchChange={setSearch}
+          searchFocused={searchFocused}
+          onSearchFocus={() => setSearchFocused(true)}
+          onSearchBlur={() => setSearchFocused(false)}
+          searchInputRef={searchInputRef}
+          fullTextMode={fullTextMode}
+          onToggleFullText={() => { setFullTextMode(m => !m); setAudioOnly(false); }}
+          isSearching={isSearching}
+          nameResultCount={allSortedSessions.length}
+          showNameCount={!audioOnly}
+          ftResultCount={ftResults ? ftResults.length : null}
+          ftTotal={ftTotal}
+          ftError={ftError}
+          trailingControls={(
+            <>
+              <SortMenu
+                sort={fullTextMode ? ftSort : sort}
+                onSortChange={s => {
+                  if (fullTextMode) {
+                    setFtSort(s);
+                  } else {
+                    setSort(s);
+                  }
+                }}
+                options={fullTextMode ? FULL_TEXT_SORT_OPTIONS : sortOptions}
               />
-              <AnimatePresence>
-                {search.trim().length > 0 ? (
-                  <motion.button
-                    key="clear"
-                    initial={{ opacity: 0, scale: 0.7 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.7 }}
-                    transition={{ duration: DURATION.fast }}
-                    onClick={() => { setSearch(''); searchInputRef.current?.focus(); }}
-                    className="search-pill-clear"
-                    aria-label="Cancella ricerca"
+              <div className="ml-auto flex items-center gap-2 shrink-0">
+                {onRefresh && (
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    disabled={isRefreshing}
+                    className="filter-chip w-9 p-0 flex items-center justify-center shrink-0 group/refresh"
+                    title="Aggiorna archivio"
+                    aria-label="Aggiorna archivio"
                   >
-                    <X className="w-3 h-3" />
-                  </motion.button>
-                ) : !searchFocused ? (
-                  <motion.span
-                    key="hint"
-                    className="search-pill-hint"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: DURATION.fast }}
-                  >
-                    <kbd>/</kbd>
-                  </motion.span>
-                ) : null}
-              </AnimatePresence>
-            </div>
-            <button
-              type="button"
-              // The typed text stays: switching mode searches the same words by name or in the content.
-              onClick={() => { setFullTextMode(m => !m); setAudioOnly(false); }}
-              className="filter-chip w-9 p-0 flex items-center justify-center group/ft"
-              style={fullTextMode ? { color: 'var(--accent-text)', borderColor: 'var(--accent-text)', background: 'var(--accent-subtle)' } : undefined}
-              title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
-              aria-label="Testo completo"
-            >
-              <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
-            </button>
-            <SortMenu
-              sort={fullTextMode ? ftSort : sort}
-              onSortChange={s => {
-                if (fullTextMode) {
-                  setFtSort(s);
-                } else {
-                  setSort(s);
-                }
-              }}
-              options={fullTextMode ? FULL_TEXT_SORT_OPTIONS : sortOptions}
-            />
-            <div className="ml-auto flex items-center gap-2 shrink-0">
-              {onRefresh && (
-                <button
-                  type="button"
-                  onClick={handleRefresh}
-                  disabled={isRefreshing}
-                  className="filter-chip w-9 p-0 flex items-center justify-center shrink-0 group/refresh"
-                  title="Aggiorna archivio"
-                  aria-label="Aggiorna archivio"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100'}`} />
-                </button>
-              )}
-            </div>
-          </div>
-          {!fullTextMode && audioOnly && (
+                    <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : 'opacity-80 group-hover/refresh:opacity-100'}`} />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          belowInput={!fullTextMode && audioOnly ? (
             <div className="flex">
               <span className="kept-audio-filter" data-testid="kept-audio-summary">
                 <AudioLines className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -536,33 +496,8 @@ export function ArchivePage({
                 </button>
               </span>
             </div>
-          )}
-          {!fullTextMode && !audioOnly && search.trim().length > 0 && (
-            <span className="search-results-count">
-              {allSortedSessions.length === 0
-                ? 'Nessun risultato'
-                : allSortedSessions.length === 1
-                  ? '1 risultato'
-                  : `${allSortedSessions.length} risultati`}
-            </span>
-          )}
-          {fullTextMode && ftResults !== null && !isSearching && (
-            <span className="search-results-count">
-              {ftError
-                ? ftError
-                : ftResults.length === 0
-                  ? `Nessun risultato per «${search.trim()}»`
-                  : ftTotal !== null && ftTotal > ftResults.length
-                    ? `${ftResults.length}+ sbobine trovate`
-                    : ftResults.length === 1
-                      ? '1 sbobina corrisponde'
-                      : `${ftResults.length} sbobine corrispondono`}
-            </span>
-          )}
-          {fullTextMode && search.trim().length > 0 && search.trim().length < 3 && (
-            <span className="search-results-count">Digita almeno 3 caratteri</span>
-          )}
-        </div>
+          ) : undefined}
+        />
 
         <div className="flex flex-col gap-3">
           {!fullTextMode && sessionPageData.length === 0 && sessions.length === 0 && (

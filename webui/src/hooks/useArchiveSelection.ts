@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { normalizeSessionPath } from '../utils';
 import type { DeleteMultipleSessionsConfirmState } from '../components/archive/types';
+import { useSessionSelection } from './useSessionSelection';
 
 export interface UseArchiveSelectionOptions {
   sessions: ArchiveSession[];
@@ -20,17 +21,17 @@ export function useArchiveSelection({
   onDeleteMultipleSessions,
   setDeleteMultipleConfirm,
 }: UseArchiveSelectionOptions) {
-  const [selectedSessionDirs, setSelectedSessionDirs] = useState<Set<string>>(new Set());
-  const prevManualSelectionRef = useRef<Set<string> | null>(null);
-
-  useEffect(() => {
-    if (selectedSessionDirs.size === 0) return;
-    const existingDirs = new Set(sessions.map((s) => normalizeSessionPath(s.session_dir)));
-    setSelectedSessionDirs((prev) => {
-      const filtered = new Set([...prev].filter((d) => existingDirs.has(normalizeSessionPath(d))));
-      return filtered.size === prev.size ? prev : filtered;
-    });
-  }, [sessions, selectedSessionDirs.size]);
+  const {
+    selectedSessionDirs,
+    setSelectedSessionDirs,
+    toggleSelectSession,
+    selectAllSessions,
+    handleDeselectOrRestore,
+    clearSelection,
+  } = useSessionSelection({
+    visibleSessions: sessionPageData,
+    validSessions: sessions,
+  });
 
   const assignToFolder = useCallback(
     (sessionDir: string, folderId: string) => {
@@ -59,42 +60,6 @@ export function useArchiveSelection({
     },
     [folders, onFoldersChange]
   );
-
-  const toggleSelectSession = useCallback((dir: string) => {
-    setSelectedSessionDirs((prev) => {
-      const next = new Set(prev);
-      if (next.has(dir)) next.delete(dir);
-      else next.add(dir);
-      prevManualSelectionRef.current = next.size > 0 ? new Set(next) : null;
-      return next;
-    });
-  }, []);
-
-  const selectAllSessions = useCallback(() => {
-    if (selectedSessionDirs.size < sessionPageData.length && selectedSessionDirs.size > 0) {
-      prevManualSelectionRef.current = new Set(selectedSessionDirs);
-    }
-    setSelectedSessionDirs(new Set(sessionPageData.map((s) => s.session_dir)));
-  }, [sessionPageData, selectedSessionDirs]);
-
-  const handleDeselectOrRestore = useCallback(() => {
-    if (
-      prevManualSelectionRef.current &&
-      prevManualSelectionRef.current.size > 0 &&
-      prevManualSelectionRef.current.size < sessionPageData.length
-    ) {
-      setSelectedSessionDirs(new Set(prevManualSelectionRef.current));
-      prevManualSelectionRef.current = null;
-    } else {
-      setSelectedSessionDirs(new Set());
-      prevManualSelectionRef.current = null;
-    }
-  }, [sessionPageData.length]);
-
-  const clearSelection = useCallback(() => {
-    setSelectedSessionDirs(new Set());
-    prevManualSelectionRef.current = null;
-  }, []);
 
   const bulkAssignToFolder = useCallback(
     (folderId: string, customDirs?: string[]) => {

@@ -679,6 +679,72 @@ describe('ArchivePage', () => {
     expect((screen.getByPlaceholderText('Cerca per nome...') as HTMLInputElement).value).toBe('epitelio');
   });
 
+  it('keeps the typed search and runs scoped full-text search when toggling full text inside a collection', async () => {
+    const inCollection = makeSession('s1', 'Istologia 1');
+    const outsideCollection = makeSession('s2', 'Anatomia 1');
+    const folder: ArchiveFolder = {
+      id: 'f1',
+      name: 'Primo anno',
+      color: '#4D96FF',
+      session_dirs: [inCollection.session_dir],
+    };
+    const mockSearchSessions = vi.fn().mockResolvedValue({
+      ok: true,
+      results: [
+        {
+          session_dir: inCollection.session_dir,
+          name: inCollection.name,
+          html_path: inCollection.html_path,
+          completed_at_iso: inCollection.completed_at_iso,
+          snippets: [{ before: 'tessuto ', match: 'epitelio', after: ' semplice' }],
+          match_count: 2,
+        },
+        {
+          session_dir: outsideCollection.session_dir,
+          name: outsideCollection.name,
+          html_path: outsideCollection.html_path,
+          completed_at_iso: outsideCollection.completed_at_iso,
+          snippets: [{ before: 'altro ', match: 'epitelio', after: ' fuori' }],
+          match_count: 1,
+        },
+      ],
+      total: 2,
+    });
+    const prevPywebview = window.pywebview;
+    (window as unknown as { pywebview: { api: { search_sessions: unknown } } }).pywebview = {
+      api: { search_sessions: mockSearchSessions },
+    };
+
+    try {
+      renderArchive({ sessions: [inCollection, outsideCollection], folders: [folder] });
+
+      fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Primo anno'));
+      expect(screen.getByRole('heading', { name: 'Primo anno' })).toBeTruthy();
+
+      act(() => {
+        fireEvent.change(screen.getByPlaceholderText('Cerca per nome...'), { target: { value: 'epitelio' } });
+      });
+      act(() => {
+        fireEvent.click(screen.getByTitle('Testo completo (Ricerca nel contenuto)'));
+      });
+
+      expect((screen.getByPlaceholderText('Cerca nel contenuto...') as HTMLInputElement).value).toBe('epitelio');
+      await waitFor(() => {
+        expect(mockSearchSessions).toHaveBeenCalledWith('epitelio', 100);
+        expect(screen.getByText('1 sbobina corrisponde')).toBeTruthy();
+      });
+      expect(screen.getByText('Istologia 1')).toBeTruthy();
+      expect(screen.queryByText('Anatomia 1')).toBeNull();
+
+      act(() => {
+        fireEvent.click(screen.getByTitle('Testo completo (Attivo - Clicca per disattivare)'));
+      });
+      expect((screen.getByPlaceholderText('Cerca per nome...') as HTMLInputElement).value).toBe('epitelio');
+    } finally {
+      window.pywebview = prevPywebview;
+    }
+  });
+
 });
 
 describe('ArchivePage without .sbobina packages', () => {

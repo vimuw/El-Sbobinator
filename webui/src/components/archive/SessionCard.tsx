@@ -1,6 +1,6 @@
-import { Fragment, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import {
-  AlertTriangle, AudioLines, Check, ChevronLeft, ChevronRight,
+  AlertTriangle, AudioLines, Check,
   Eye, FileText, Folder, Pencil, RotateCcw, Trash2, X,
 } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
@@ -94,6 +94,125 @@ function KeptAudioBadge({ bytes }: { bytes?: number }) {
   );
 }
 
+interface SessionCardFrameProps {
+  session: ArchiveSession;
+  editorSessionsMap?: Record<string, EditorSession>;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  onOpen: () => void;
+  onRetryFailedRevisionBlocks?: ArchivePageProps['onRetryFailedRevisionBlocks'];
+  folderIndicator?: ReactNode;
+  leadingIcon: (hasRevisionWarnings: boolean) => ReactNode;
+  kebabItems: KebabMenuItem[];
+  rootRef?: Ref<HTMLDivElement>;
+  rootProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'style' | 'onClick' | 'onKeyDown'>;
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  extraClassName?: string;
+  extraStyle?: CSSProperties;
+}
+
+function SessionCardFrame({
+  session,
+  editorSessionsMap,
+  selected,
+  onToggleSelect,
+  onOpen,
+  onRetryFailedRevisionBlocks,
+  folderIndicator,
+  leadingIcon,
+  kebabItems,
+  rootRef,
+  rootProps,
+  onKeyDown,
+  extraClassName,
+  extraStyle,
+}: SessionCardFrameProps) {
+  const ts = session.completed_at_iso ? new Date(session.completed_at_iso).getTime() : 0;
+  const openedAtMs = getOpenedAtMs(session, editorSessionsMap ?? loadAllEditorSessions());
+  const [isRetryingBlocks, setIsRetryingBlocks] = useState(false);
+  const failedBlockCount = session.revision_failed_blocks?.length ?? 0;
+  const hasRevisionWarnings = session.completion_status === 'completed_with_warnings' || failedBlockCount > 0;
+  const canRetryBlocks = failedBlockCount > 0 && Boolean(onRetryFailedRevisionBlocks);
+
+  const handleRetryBlocks = async (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (!canRetryBlocks || !onRetryFailedRevisionBlocks || isRetryingBlocks) return;
+    setIsRetryingBlocks(true);
+    try {
+      await settleRevisionRetry(onRetryFailedRevisionBlocks(session.session_dir));
+    } finally {
+      setIsRetryingBlocks(false);
+    }
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      {...rootProps}
+      onClick={onOpen}
+      onKeyDown={onKeyDown}
+      className={`archive-session-card flex items-center justify-between gap-3 px-4 py-3 ${extraClassName ? `${extraClassName} ` : ''}group/card ${selected ? 'is-selected' : ''} ${hasRevisionWarnings && !selected ? 'is-warning' : ''}`.trim()}
+      style={{
+        ...extraStyle,
+        ...(hasRevisionWarnings && !selected ? { borderColor: 'var(--warning-ring)' } : {}),
+      }}
+    >
+      <div className="flex items-center gap-3 min-w-0 flex-1">
+        {onToggleSelect && (
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              onToggleSelect();
+            }}
+            className={`touch-hit relative w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+              selected
+                ? 'bg-[var(--accent-text)] text-[var(--btn-primary-text)]'
+                : 'border border-[var(--border-strong)] bg-[var(--bg-input)] hover:border-[var(--accent-text)] opacity-70 group-hover/card:opacity-100'
+            }`}
+            aria-label={selected ? `Deseleziona ${session.name}` : `Seleziona ${session.name}`}
+            title={selected ? 'Deseleziona' : 'Seleziona'}
+          >
+            {selected && <Check className="w-3 h-3 stroke-[3]" />}
+          </button>
+        )}
+        {leadingIcon(hasRevisionWarnings)}
+
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={session.name} /></p>
+          <SessionCardMeta
+            completedAtMs={ts}
+            openedAtMs={openedAtMs}
+            model={session.effective_model}
+            folderIndicator={folderIndicator}
+            hasRevisionWarnings={hasRevisionWarnings}
+            failedBlockCount={failedBlockCount}
+          />
+        </div>
+      </div>
+
+      <KeptAudioBadge bytes={session.kept_audio_bytes} />
+      <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+        {canRetryBlocks && (
+          <button
+            type="button"
+            onClick={handleRetryBlocks}
+            disabled={isRetryingBlocks}
+            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
+            style={{ opacity: isRetryingBlocks ? 0.65 : 1 }}
+            title="Riprova solo i blocchi inclusi senza revisione"
+            aria-label="Riprova revisione"
+          >
+            <RotateCcw className={`w-4 h-4${isRetryingBlocks ? ' animate-spin' : ''}`} />
+            <span className="sr-only">{isRetryingBlocks ? 'Riprovo…' : 'Riprova revisione'}</span>
+          </button>
+        )}
+        <KebabMenu items={kebabItems} />
+      </div>
+    </div>
+  );
+}
+
 export interface DraggableSessionCardProps {
   session: ArchiveSession;
   allFolders: ArchiveFolder[];
@@ -125,24 +244,6 @@ export function DraggableSessionCard({
   onRenameSession,
   onMove,
 }: DraggableSessionCardProps) {
-  const ts = session.completed_at_iso ? new Date(session.completed_at_iso).getTime() : 0;
-  const openedAtMs = getOpenedAtMs(session, editorSessionsMap ?? loadAllEditorSessions());
-  const [isRetryingBlocks, setIsRetryingBlocks] = useState(false);
-  const failedBlockCount = session.revision_failed_blocks?.length ?? 0;
-  const hasRevisionWarnings = session.completion_status === 'completed_with_warnings' || failedBlockCount > 0;
-  const canRetryBlocks = failedBlockCount > 0 && Boolean(onRetryFailedRevisionBlocks);
-
-  const handleRetryBlocks = async (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (!canRetryBlocks || !onRetryFailedRevisionBlocks || isRetryingBlocks) return;
-    setIsRetryingBlocks(true);
-    try {
-      await settleRevisionRetry(onRetryFailedRevisionBlocks(session.session_dir));
-    } finally {
-      setIsRetryingBlocks(false);
-    }
-  };
-
   const folderChildren: KebabMenuItem[] = [
     ...(currentFolder ? [{
       label: `Rimuovi da "${currentFolder.name}"`,
@@ -188,74 +289,26 @@ export function DraggableSessionCard({
   const open = () => onPreview(session.html_path, session.name, session.input_path, undefined, session.session_dir);
 
   return (
-    <div
-      role="link"
-      tabIndex={0}
-      aria-label={session.name}
-      onClick={open}
+    <SessionCardFrame
+      session={session}
+      editorSessionsMap={editorSessionsMap}
+      selected={selected}
+      onToggleSelect={onToggleSelect}
+      onOpen={open}
+      onRetryFailedRevisionBlocks={onRetryFailedRevisionBlocks}
+      folderIndicator={currentFolder && <FolderIndicatorChip folder={currentFolder} folders={allFolders} />}
+      leadingIcon={hasRevisionWarnings => (
+        <FileText className={`session-card-icon w-4 h-4 shrink-0${hasRevisionWarnings ? ' is-warning' : ''}`} aria-hidden="true" />
+      )}
+      kebabItems={kebabItems}
+      rootProps={{ role: 'link', tabIndex: 0, 'aria-label': session.name }}
+      extraClassName="cursor-pointer"
       onKeyDown={event => {
         if (event.target !== event.currentTarget || event.key !== 'Enter') return;
         event.preventDefault();
         open();
       }}
-      className={`archive-session-card flex items-center justify-between gap-3 px-4 py-3 cursor-pointer group/card ${selected ? 'is-selected' : ''} ${hasRevisionWarnings && !selected ? 'is-warning' : ''}`.trim()}
-      style={{
-        ...(hasRevisionWarnings && !selected ? { borderColor: 'var(--warning-ring)' } : {}),
-      }}
-    >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        {onToggleSelect && (
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onToggleSelect();
-            }}
-            className={`touch-hit relative w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
-              selected
-                ? 'bg-[var(--accent-text)] text-[var(--btn-primary-text)]'
-                : 'border border-[var(--border-strong)] bg-[var(--bg-input)] hover:border-[var(--accent-text)] opacity-70 group-hover/card:opacity-100'
-            }`}
-            aria-label={selected ? `Deseleziona ${session.name}` : `Seleziona ${session.name}`}
-            title={selected ? 'Deseleziona' : 'Seleziona'}
-          >
-            {selected && <Check className="w-3 h-3 stroke-[3]" />}
-          </button>
-        )}
-        <FileText className={`session-card-icon w-4 h-4 shrink-0${hasRevisionWarnings ? ' is-warning' : ''}`} aria-hidden="true" />
-
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={session.name} /></p>
-          <SessionCardMeta
-            completedAtMs={ts}
-            openedAtMs={openedAtMs}
-            model={session.effective_model}
-            folderIndicator={currentFolder && <FolderIndicatorChip folder={currentFolder} folders={allFolders} />}
-            hasRevisionWarnings={hasRevisionWarnings}
-            failedBlockCount={failedBlockCount}
-          />
-        </div>
-      </div>
-
-      <KeptAudioBadge bytes={session.kept_audio_bytes} />
-      <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-        {canRetryBlocks && (
-          <button
-            type="button"
-            onClick={handleRetryBlocks}
-            disabled={isRetryingBlocks}
-            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
-            style={{ opacity: isRetryingBlocks ? 0.65 : 1 }}
-            title="Riprova solo i blocchi inclusi senza revisione"
-            aria-label="Riprova revisione"
-          >
-            <RotateCcw className={`w-4 h-4${isRetryingBlocks ? ' animate-spin' : ''}`} />
-            <span className="sr-only">{isRetryingBlocks ? 'Riprovo…' : 'Riprova revisione'}</span>
-          </button>
-        )}
-        <KebabMenu items={kebabItems} />
-      </div>
-    </div>
+    />
   );
 }
 
@@ -322,10 +375,6 @@ export interface SortableSessionCardProps {
   onDeleteSession: ArchivePageProps['onDeleteSession'];
   onRetryFailedRevisionBlocks?: ArchivePageProps['onRetryFailedRevisionBlocks'];
   onRenameSession?: (session: ArchiveSession) => void;
-  canMoveToPreviousPage?: boolean;
-  canMoveToNextPage?: boolean;
-  onMoveToPreviousPage?: () => void;
-  onMoveToNextPage?: () => void;
   onMove?: () => void;
   collectionIndicator?: React.ReactNode;
 }
@@ -342,10 +391,6 @@ export function SortableSessionCard({
   onDeleteSession,
   onRetryFailedRevisionBlocks,
   onRenameSession,
-  canMoveToPreviousPage,
-  canMoveToNextPage,
-  onMoveToPreviousPage,
-  onMoveToNextPage,
   onMove,
   collectionIndicator,
 }: SortableSessionCardProps) {
@@ -357,24 +402,6 @@ export function SortableSessionCard({
     transition,
     isDragging,
   } = useSortable({ id: session.session_dir, disabled });
-
-  const ts = session.completed_at_iso ? new Date(session.completed_at_iso).getTime() : 0;
-  const openedAtMs = getOpenedAtMs(session, editorSessionsMap ?? loadAllEditorSessions());
-  const [isRetryingBlocks, setIsRetryingBlocks] = useState(false);
-  const failedBlockCount = session.revision_failed_blocks?.length ?? 0;
-  const hasRevisionWarnings = session.completion_status === 'completed_with_warnings' || failedBlockCount > 0;
-  const canRetryBlocks = failedBlockCount > 0 && Boolean(onRetryFailedRevisionBlocks);
-
-  const handleRetryBlocks = async (event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (!canRetryBlocks || !onRetryFailedRevisionBlocks || isRetryingBlocks) return;
-    setIsRetryingBlocks(true);
-    try {
-      await settleRevisionRetry(onRetryFailedRevisionBlocks(session.session_dir));
-    } finally {
-      setIsRetryingBlocks(false);
-    }
-  };
 
   const open = () => onPreview(session.html_path, session.name, session.input_path, undefined, session.session_dir);
 
@@ -396,52 +423,18 @@ export function SortableSessionCard({
     },
   ];
 
+  const sortableListeners = !disabled ? listeners : undefined;
+
   return (
-    <div
-      ref={setNodeRef}
-      {...attributes}
-      {...(!disabled ? listeners : {})}
-      onClick={open}
-      // Enter opens the sbobina, as on a folder card; Space still picks the card up to reorder it.
-      // Mid-drag, Enter is the drop: dnd-kit handles it from the document, so the card stays shut.
-      onKeyDown={event => {
-        if (event.target !== event.currentTarget) return;
-        if (event.key === 'Enter') {
-          if (isDragging) return;
-          event.preventDefault();
-          open();
-        }
-        else if (!disabled) listeners?.onKeyDown?.(event);
-      }}
-      className={`archive-session-card flex items-center justify-between gap-3 px-4 py-3 group/card ${selected ? 'is-selected' : ''} ${hasRevisionWarnings && !selected ? 'is-warning' : ''}`.trim()}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.4 : 1,
-        touchAction: disabled ? undefined : 'none',
-        cursor: isDragging ? 'grabbing' : disabled ? 'pointer' : 'grab',
-        borderColor: hasRevisionWarnings && !selected ? 'var(--warning-ring)' : undefined,
-      }}
-    >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
-        {onToggleSelect && (
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onToggleSelect();
-            }}
-            className={`touch-hit relative w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
-              selected
-                ? 'bg-[var(--accent-text)] text-[var(--btn-primary-text)]'
-                : 'border border-[var(--border-strong)] bg-[var(--bg-input)] hover:border-[var(--accent-text)] opacity-70 group-hover/card:opacity-100'
-            }`}
-            aria-label={selected ? `Deseleziona ${session.name}` : `Seleziona ${session.name}`}
-            title={selected ? 'Deseleziona' : 'Seleziona'}
-          >
-            {selected && <Check className="w-3 h-3 stroke-[3]" />}
-          </button>
-        )}
+    <SessionCardFrame
+      session={session}
+      editorSessionsMap={editorSessionsMap}
+      selected={selected}
+      onToggleSelect={onToggleSelect}
+      onOpen={open}
+      onRetryFailedRevisionBlocks={onRetryFailedRevisionBlocks}
+      folderIndicator={collectionIndicator}
+      leadingIcon={hasRevisionWarnings => (
         <div className="relative flex items-center justify-center shrink-0">
           <FileText className={`session-card-icon w-4 h-4${hasRevisionWarnings ? ' is-warning' : ''}`} aria-hidden="true" />
           <span
@@ -453,62 +446,29 @@ export function SortableSessionCard({
             } as React.CSSProperties}
           />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={session.name} /></p>
-          <SessionCardMeta
-            completedAtMs={ts}
-            openedAtMs={openedAtMs}
-            model={session.effective_model}
-            folderIndicator={collectionIndicator}
-            hasRevisionWarnings={hasRevisionWarnings}
-            failedBlockCount={failedBlockCount}
-          />
-        </div>
-      </div>
-      <KeptAudioBadge bytes={session.kept_audio_bytes} />
-      <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
-        {canRetryBlocks && (
-          <button
-            type="button"
-            onClick={handleRetryBlocks}
-            disabled={isRetryingBlocks}
-            className="icon-button compact-icon-button text-[var(--warning-text)] hover:bg-[var(--warning-subtle)]"
-            style={{ opacity: isRetryingBlocks ? 0.65 : 1 }}
-            title="Riprova solo i blocchi inclusi senza revisione"
-            aria-label="Riprova revisione"
-          >
-            <RotateCcw className={`w-4 h-4${isRetryingBlocks ? ' animate-spin' : ''}`} />
-            <span className="sr-only">{isRetryingBlocks ? 'Riprovo…' : 'Riprova revisione'}</span>
-          </button>
-        )}
-        {(onMoveToPreviousPage || onMoveToNextPage) && (
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onMoveToPreviousPage}
-              disabled={!canMoveToPreviousPage}
-              className="icon-button compact-icon-button"
-              style={{ color: 'var(--text-muted)' }}
-              title="Sposta alla pagina precedente"
-              aria-label={`Sposta ${session.name} alla pagina precedente`}
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onMoveToNextPage}
-              disabled={!canMoveToNextPage}
-              className="icon-button compact-icon-button"
-              style={{ color: 'var(--text-muted)' }}
-              title="Sposta alla pagina successiva"
-              aria-label={`Sposta ${session.name} alla pagina successiva`}
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-        <KebabMenu items={kebabItems} />
-      </div>
-    </div>
+      )}
+      kebabItems={kebabItems}
+      rootRef={setNodeRef}
+      rootProps={{ ...attributes, ...sortableListeners }}
+      extraStyle={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.4 : 1,
+        touchAction: disabled ? undefined : 'none',
+        cursor: isDragging ? 'grabbing' : disabled ? 'pointer' : 'grab',
+      }}
+      // Enter opens the sbobina, as on a folder card; Space still picks the card up to reorder it.
+      // Mid-drag, Enter is the drop: dnd-kit handles it from the document, so the card stays shut.
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter') {
+          if (isDragging) return;
+          event.preventDefault();
+          open();
+        } else if (!disabled) {
+          listeners?.onKeyDown?.(event);
+        }
+      }}
+    />
   );
 }
