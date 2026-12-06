@@ -41,7 +41,7 @@ let urls: Map<string, Blob>;
 
 function host(media?: WebMediaStore, createAudio: (file: Blob) => AudioSource & { dispose(): void } = fakeAudio) {
   const events: Array<{ name: BridgeEventName; payload: unknown }> = [];
-  const api = createWebPywebviewApi((name, payload) => { events.push({ name, payload }); }, {
+  const api = createWebPywebviewApi((name, ...args) => { events.push({ name, payload: args[0] }); }, {
     database,
     media,
     createAudio,

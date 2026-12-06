@@ -1,39 +1,43 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ArchiveSession, SearchSessionResult } from '../bridge';
+import { useCallback, useMemo, useState } from 'react';
+import type { ArchiveSession } from '../bridge';
 import { normalizeSessionPath } from '../utils';
 import { getOpenedAtMs, keptAudioBytes, type SortOption } from '../components/archive/types';
+import { FULL_TEXT_SEARCH_DEBOUNCE_MS, useFullTextSearch } from './useFullTextSearch';
+
+export { FULL_TEXT_SEARCH_DEBOUNCE_MS };
 
 export interface UseArchiveSearchOptions {
   sessions: ArchiveSession[];
   editorSessionsMap: Record<string, { openedAt?: number; savedAt?: number }>;
 }
 
-// Long enough to skip the intermediate keystrokes of a typed word.
-export const FULL_TEXT_SEARCH_DEBOUNCE_MS = 200;
-
 export function useArchiveSearch({
   sessions,
   editorSessionsMap,
 }: UseArchiveSearchOptions) {
-  const [search, setSearch] = useState('');
+  const {
+    search,
+    setSearch,
+    searchFocused,
+    setSearchFocused,
+    searchInputRef,
+    fullTextMode,
+    setFullTextMode,
+    rawFtResults,
+    ftTotal,
+    isSearching,
+    ftError,
+  } = useFullTextSearch();
+
   const [sort, setSort] = useState<SortOption>('newest');
   // Web: only the sbobine that keep their audio in this browser (the name search still applies).
   const [audioOnly, setAudioOnly] = useState(false);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  const [fullTextMode, setFullTextMode] = useState(false);
   const [ftSort, setFtSort] = useState<SortOption>('relevance');
-  const [rawFtResults, setFtResults] = useState<SearchSessionResult[] | null>(null);
+
   const ftResults = useMemo(() => {
     const names = new Map(sessions.map(session => [normalizeSessionPath(session.session_dir), session.name]));
     return rawFtResults?.map(result => ({ ...result, name: names.get(normalizeSessionPath(result.session_dir)) ?? result.name })) ?? null;
   }, [rawFtResults, sessions]);
-  const [ftTotal, setFtTotal] = useState<number | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [ftError, setFtError] = useState<string | null>(null);
-  const ftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const searchGenRef = useRef(0);
 
   const sortSessions = useCallback(
     (arr: ArchiveSession[]) => {
@@ -86,58 +90,6 @@ export function useArchiveSearch({
       return tb - ta;
     });
   }, [ftResults, ftSort, editorSessionsMap]);
-
-  useEffect(() => {
-    if (ftDebounceRef.current) clearTimeout(ftDebounceRef.current);
-    const q = search.trim();
-    if (!fullTextMode || q.length < 3) {
-      searchGenRef.current++;
-      setFtResults(null);
-      setFtTotal(null);
-      setFtError(null);
-      setIsSearching(false);
-      return;
-    }
-    setIsSearching(true);
-    setFtError(null);
-    const gen = ++searchGenRef.current;
-    ftDebounceRef.current = setTimeout(async () => {
-      try {
-        const res = await window.pywebview?.api?.search_sessions?.(q, 100);
-        if (searchGenRef.current !== gen) return;
-        if (res?.ok) {
-          setFtResults(res.results ?? []);
-          setFtTotal(res.total ?? res.results?.length ?? 0);
-        } else {
-          setFtError(res?.error ?? 'Errore durante la ricerca');
-          setFtResults([]);
-          setFtTotal(null);
-        }
-      } catch {
-        if (searchGenRef.current !== gen) return;
-        setFtError('Errore durante la ricerca');
-        setFtResults([]);
-        setFtTotal(null);
-      } finally {
-        if (searchGenRef.current === gen) setIsSearching(false);
-      }
-    }, FULL_TEXT_SEARCH_DEBOUNCE_MS);
-    return () => {
-      if (ftDebounceRef.current) clearTimeout(ftDebounceRef.current);
-    };
-  }, [fullTextMode, search]);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== '/') return;
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return;
-      e.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, []);
 
   return {
     search,

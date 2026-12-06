@@ -5,6 +5,7 @@ import { GeminiHttpError } from './pipeline/gemini';
 import { FileMismatchError, defaultSettings, type AudioSource } from './pipeline/run';
 import { fileIdentity, newSession, sameFile, type CheckpointStore, type SessionState } from './pipeline/session';
 import { LOST_FILE_MESSAGE, UNSUPPORTED_FORMAT_MESSAGE, consoleFailureLine, failurePayload, runWebFile, type WebRunOptions } from './webRun';
+import { errorLabel } from '../utils';
 
 type Reply = { status?: number; json: unknown };
 const okText = (text: string): Reply => ({ json: { candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] } });
@@ -65,7 +66,7 @@ function setup(overrides: Partial<WebRunOptions> = {}, initial: SessionState[] =
     file,
     keys: ['KEY-1'],
     model: 'gemini-3.6-flash',
-    emit: (name, payload) => { events.push([name, payload]); },
+    emit: (name, ...args) => { events.push([name, args[0]]); },
     controller,
     store,
     createAudio: () => audio,
@@ -112,47 +113,77 @@ describe('failurePayload', () => {
     expect(failurePayload(new QuotaDailyLimitError('api_key_prompt_timeout'), null, base).error_detail).toBe('api_key_prompt_timeout');
   });
 
-  it('numbers the failed chunk and marks a circuit breaker pause as retryable', () => {
+  it('numbers the failed chunk and marks a circuit breaker pause as retryable with structured cause and progress', () => {
     const payload = failurePayload(new CircuitBreakerExhaustedError('503'), state('phase1', 2), base, Date.UTC(2026, 0, 1));
-    expect(payload).toMatchObject({ error: 'phase1_chunk_failed_3', retryable: true, retry_reason: 'circuit_breaker_paused', recommended_retry_at: '2026-01-01T00:30:00.000Z' });
-    expect(failurePayload(new CircuitBreakerExhaustedError('503'), state('phase2'), base).error).toBe('processing_failed');
+    expect(payload).toMatchObject({
+      error: 'phase1_chunk_failed_3',
+      retryable: true,
+      retry_reason: 'circuit_breaker_paused',
+      pause_cause: 'busy',
+      has_progress: true,
+      recommended_retry_at: '2026-01-01T00:30:00.000Z',
+    });
+    expect(failurePayload(new CircuitBreakerExhaustedError('503'), state('phase1'), base)).toMatchObject({
+      pause_cause: 'busy',
+      has_progress: false,
+    });
+    expect(failurePayload(new CircuitBreakerExhaustedError('503'), state('phase2'), base)).toMatchObject({
+      error: 'processing_failed',
+      pause_cause: 'busy',
+      has_progress: true,
+    });
   });
 
   it('keeps the busy wording for a server that never answers, and the saved progress after block 1', () => {
     const busy = failurePayload(new CircuitBreakerExhaustedError('503 unavailable the model is overloaded'), state('phase1', 2), base);
     expect(busy.error_detail).toBe('CircuitBreakerExhaustedError: Gemini non risponde dopo vari tentativi (server occupato). Progressi salvati.');
+    expect(busy.pause_cause).toBe('busy');
     const minute = failurePayload(new CircuitBreakerExhaustedError('429 resource_exhausted requests per minute'), state('phase2'), base);
     expect(minute.error_detail).toBe('CircuitBreakerExhaustedError: Limite di richieste al minuto di Gemini ancora attivo dopo l’attesa. Progressi salvati.');
+    expect(minute.pause_cause).toBe('minute');
   });
 
   it('says Gemini did not answer in time for a breaker that gave up on timeouts, not a busy server', () => {
     // Regression: every attempt timing out was worded "server occupato", while the console said "non ha risposto in tempo".
     const timeout = new CircuitBreakerExhaustedError('networkerror: timeout: signal timed out');
     const phase1 = failurePayload(timeout, state('phase1', 2), base);
-    expect(phase1).toMatchObject({ error: 'phase1_chunk_failed_3', retryable: true, retry_reason: 'circuit_breaker_paused' });
+    expect(phase1).toMatchObject({ error: 'phase1_chunk_failed_3', retryable: true, retry_reason: 'circuit_breaker_paused', pause_cause: 'timeout', has_progress: true });
     expect(phase1.error_detail).toBe('CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi. Progressi salvati.');
-    expect(failurePayload(timeout, state('phase1'), base).error_detail).toBe('CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi.');
+    expect(failurePayload(timeout, state('phase1'), base)).toMatchObject({
+      pause_cause: 'timeout',
+      has_progress: false,
+      error_detail: 'CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi.',
+    });
     expect(failurePayload(new CircuitBreakerExhaustedError('504 deadline_exceeded deadline exceeded'), state('phase2'), base))
-      .toMatchObject({ error: 'processing_failed', error_detail: 'CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi. Progressi salvati.' });
+      .toMatchObject({ error: 'processing_failed', pause_cause: 'timeout', has_progress: true, error_detail: 'CircuitBreakerExhaustedError: Gemini non ha risposto in tempo, anche dopo vari tentativi. Progressi salvati.' });
   });
 
-  it('gives readable text for key, degenerate, mismatch and storage errors', () => {
+  it('gives structured codes and readable labels for key, degenerate, mismatch and storage errors', () => {
     expect(failurePayload(new InvalidKeyError('bad'), null, base).error).toContain('Chiave API non valida');
     expect(failurePayload(new DegenerateOutputError('loop'), state('phase1'), base).error).toBe('phase1_degenerate_output');
-    expect(failurePayload(new FileMismatchError('Non è lo stesso audio.'), state('phase1'), base).error).toBe('Non è lo stesso audio.');
-    expect(failurePayload(new DOMException('full', 'QuotaExceededError'), state('phase1'), base).error).toContain('Spazio del browser esaurito');
-    expect(failurePayload(new DOMException('gone', 'NotFoundError'), state('phase1', 1), base)).toEqual({ ...base, error: LOST_FILE_MESSAGE });
+    const mismatch = failurePayload(new FileMismatchError('Non è lo stesso audio.'), state('phase1'), base);
+    expect(mismatch).toEqual({ ...base, error: 'file_mismatch', error_detail: 'Non è lo stesso audio.' });
+    expect(errorLabel(mismatch.error, mismatch.error_detail)).toBe('Non è lo stesso audio.');
+    const storageFull = failurePayload(new DOMException('full', 'QuotaExceededError'), state('phase1'), base);
+    expect(storageFull).toEqual({ ...base, error: 'storage_full' });
+    expect(errorLabel(storageFull.error)).toContain('Spazio del browser esaurito');
+    const lost = failurePayload(new DOMException('gone', 'NotFoundError'), state('phase1', 1), base);
+    expect(lost).toEqual({ ...base, error: 'lost_file' });
+    expect(errorLabel(lost.error)).toBe(LOST_FILE_MESSAGE);
     // Not a block failure: the cut rejects the file before any request, and resuming cannot help.
     const unsupported = Object.assign(new Error('Formato non riconosciuto'), { name: 'UnsupportedFormatError' });
-    expect(failurePayload(unsupported, state('phase1'), base)).toEqual({ ...base, error: UNSUPPORTED_FORMAT_MESSAGE, error_detail: 'UnsupportedFormatError: Formato non riconosciuto' });
+    const unsupportedPayload = failurePayload(unsupported, state('phase1'), base);
+    expect(unsupportedPayload).toEqual({ ...base, error: 'unsupported_format', error_detail: 'UnsupportedFormatError: Formato non riconosciuto' });
+    expect(errorLabel(unsupportedPayload.error, unsupportedPayload.error_detail)).toBe(UNSUPPORTED_FORMAT_MESSAGE);
     // Regression: an interrupted M4A (no moov) was told its content is "non è audio MP3 né AAC" and to
     // convert it, which a damaged file does not survive. The text must name that case too.
     const damaged = Object.assign(new Error('Nessuna traccia audio nel file'), { name: 'UnsupportedFormatError' });
     const damagedPayload = failurePayload(damaged, state('phase1'), base);
-    expect(damagedPayload).toEqual({ ...base, error: UNSUPPORTED_FORMAT_MESSAGE, error_detail: 'UnsupportedFormatError: Nessuna traccia audio nel file' });
-    expect(damagedPayload.error).toMatch(/^Audio non leggibile: /);
-    expect(damagedPayload.error).toMatch(/incompleta o danneggiata/);
-    expect(damagedPayload.error).not.toMatch(/non è audio/);
+    expect(damagedPayload).toEqual({ ...base, error: 'unsupported_format', error_detail: 'UnsupportedFormatError: Nessuna traccia audio nel file' });
+    const damagedLabel = errorLabel(damagedPayload.error, damagedPayload.error_detail);
+    expect(damagedLabel).toMatch(/^Audio non leggibile: /);
+    expect(damagedLabel).toMatch(/incompleta o danneggiata/);
+    expect(damagedLabel).not.toMatch(/non è audio/);
     expect(failurePayload(new Error('boom'), state('phase2'), base)).toMatchObject({ error: 'processing_failed', error_detail: 'Error: boom' });
     expect(failurePayload(new Error('boom'), state('phase1', 1), base).error).toBe('phase1_chunk_failed_2');
   });

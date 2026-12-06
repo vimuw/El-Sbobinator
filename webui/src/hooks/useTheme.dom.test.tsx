@@ -1,7 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTheme } from './useTheme';
-import type { PywebviewApi } from '../bridge';
 
 const THEME_KEY = 'el-sbobinator.theme.v1';
 
@@ -156,26 +155,6 @@ describe('useTheme', () => {
       expect(result.current.themeMode).toBe('light');
     } finally {
       Storage.prototype.setItem = originalSetItem;
-    }
-  });
-
-  it('calls pywebview API if available', async () => {
-    const saveThemeMock = vi.fn();
-    const originalPyWebview = window.pywebview;
-    window.pywebview = {
-      api: {
-        save_theme_preference: saveThemeMock as unknown as PywebviewApi["save_theme_preference"],
-      },
-    };
-
-    try {
-      const { result } = renderHook(() => useTheme());
-      await act(async () => {
-        result.current.setThemeMode('light');
-      });
-      expect(saveThemeMock).toHaveBeenCalledWith('light');
-    } finally {
-      window.pywebview = originalPyWebview;
     }
   });
 });

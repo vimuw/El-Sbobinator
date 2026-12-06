@@ -12,6 +12,7 @@
 //  - Anything else: wait `retrySleepSec` (30 s phase 1, 20 s phase 2), up to 4 attempts.
 
 import { phaseText } from '../../phaseLabels';
+import type { BreakerPauseCause } from '../../utils';
 import { GeminiHttpError, NetworkError, isAbortError } from './gemini';
 
 export class QuotaDailyLimitError extends Error {
@@ -33,6 +34,13 @@ export const isModelAccessError = (error: unknown): error is ModelNotFoundError 
   error instanceof ModelNotFoundError && error.message.includes('model');
 export class CircuitBreakerExhaustedError extends Error {
   name = 'CircuitBreakerExhaustedError';
+  readonly pauseCause: BreakerPauseCause;
+
+  constructor(message: string, pauseCause?: BreakerPauseCause) {
+    super(message);
+    const text = message.toLowerCase();
+    this.pauseCause = pauseCause ?? (isQuotaRelated(text, null) ? 'minute' : timedOut(text) ? 'timeout' : 'busy');
+  }
 }
 export class CancelledError extends Error {
   name = 'CancelledError';
@@ -108,9 +116,7 @@ const timedOut = (text: string) => ['timeout', 'timed out', 'deadline exceeded']
 
 /** A breaker that gave up because the requests timed out (ours or Gemini's deadline), not on a busy server or a quota. */
 export function isTimeoutBreaker(error: unknown): boolean {
-  if (!(error instanceof CircuitBreakerExhaustedError)) return false;
-  const text = errorText(error);
-  return !isQuotaRelated(text, null) && timedOut(text);
+  return error instanceof CircuitBreakerExhaustedError && error.pauseCause === 'timeout';
 }
 
 /** Why a request failed in the end, in Italian for the console: no class name, no raw JSON body. */
@@ -118,8 +124,8 @@ export function failureReason(error: unknown): string {
   const text = errorText(error);
   const attempts = MODEL_UNAVAILABLE_RETRY_DELAYS.length + 1;
   if (error instanceof CircuitBreakerExhaustedError) {
-    if (isQuotaRelated(text, null)) return 'limite di richieste al minuto di Gemini ancora attivo dopo l’attesa';
-    if (isTimeoutBreaker(error)) return `Gemini non ha risposto in tempo, anche dopo ${attempts} tentativi`;
+    if (error.pauseCause === 'minute') return 'limite di richieste al minuto di Gemini ancora attivo dopo l’attesa';
+    if (error.pauseCause === 'timeout') return `Gemini non ha risposto in tempo, anche dopo ${attempts} tentativi`;
     return `server Gemini occupato anche dopo ${attempts} tentativi`;
   }
   if (error instanceof NetworkError) return timedOut(text) ? 'Gemini non ha risposto in tempo' : 'connessione a Gemini non riuscita';
@@ -212,7 +218,9 @@ export async function retryWithQuota<T>(fn: (call: number) => Promise<T>, env: R
       if (error instanceof NetworkError && env.isOffline()) continue;
 
       if (!isQuotaRelated(text, code) && isTransient(text, code, error)) {
-        if (busyRetries >= MODEL_UNAVAILABLE_RETRY_DELAYS.length) throw new CircuitBreakerExhaustedError(text);
+        if (busyRetries >= MODEL_UNAVAILABLE_RETRY_DELAYS.length) {
+          throw new CircuitBreakerExhaustedError(text, timedOut(text) ? 'timeout' : 'busy');
+        }
         const wait = jitter(MODEL_UNAVAILABLE_RETRY_DELAYS[busyRetries]);
         busyRetries += 1;
         await pause(wait, phaseText.serverBusy(Math.floor(wait), busyRetries + 1, MODEL_UNAVAILABLE_RETRY_DELAYS.length + 1));
@@ -222,7 +230,7 @@ export async function retryWithQuota<T>(fn: (call: number) => Promise<T>, env: R
       if (isQuotaRelated(text, code)) {
         if (isDailyOrKeyExhausted(text, code)) throw new QuotaDailyLimitError(text);
         if (rateLimitProbed) {
-          if (isMinuteScopedRateLimit(text, code)) throw new CircuitBreakerExhaustedError(text);
+          if (isMinuteScopedRateLimit(text, code)) throw new CircuitBreakerExhaustedError(text, 'minute');
           throw new QuotaDailyLimitError(text);
         }
         rateLimitProbed = true;

@@ -60,7 +60,7 @@ const noSleep = async (_secs: number, signal: AbortSignal) => {
 
 function host(chunks = 2) {
   const events: Array<{ name: BridgeEventName; payload: unknown }> = [];
-  const api = createWebPywebviewApi((name, payload) => { events.push({ name, payload }); }, {
+  const api = createWebPywebviewApi((name, ...args) => { events.push({ name, payload: args[0] }); }, {
     database,
     createAudio: () => fakeAudio(chunks),
     createPage: page,
@@ -112,6 +112,7 @@ describe('web host with the real pipeline', () => {
 
     window.history.replaceState(null, '', '/?simulazione=1');
     await initWebHost();
+    window.elSbobinatorBridge = { processDone: vi.fn() } as unknown as Window['elSbobinatorBridge'];
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const [file] = await window.pywebview!.api.upload_browser_files!([new File(['a'], 'Demo.mp3')]);
     expect(await window.pywebview!.api.start_processing!([file], KEY, true, 'gemini-3.8-flash')).toEqual({ ok: true });
@@ -119,13 +120,14 @@ describe('web host with the real pipeline', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(await window.pywebview!.api.get_completed_sessions!()).toMatchObject({ total: 1 });
     // The run ends after the archive (its audio copy is removed last): no event may arrive after this test.
-    await vi.waitFor(async () => expect((await window.pywebview!.api.is_processing_active!()).active).toBe(false));
+    await vi.waitFor(() => expect(window.elSbobinatorBridge?.processDone).toHaveBeenCalledTimes(1));
   });
 
   it('?simulazione=rapida runs the simulated steps without their pauses; ?simulazione=1 keeps them', async () => {
     const { fetchMock } = mockGemini([]);
     vi.stubGlobal('indexedDB', database);
-    window.elSbobinatorBridge = {} as Window['elSbobinatorBridge'];
+    const processDone = vi.fn();
+    window.elSbobinatorBridge = { processDone } as unknown as Window['elSbobinatorBridge'];
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const runFor = async (search: string, name: string, ms: number) => {
       window.history.replaceState(null, '', search);
@@ -138,11 +140,11 @@ describe('web host with the real pipeline', () => {
     await runFor('/?simulazione=1', 'Lenta.mp3', 100);
     expect(await window.pywebview!.api.get_completed_sessions!()).toMatchObject({ total: 0 });
     await vi.runAllTimersAsync();
-    await vi.waitFor(async () => expect((await window.pywebview!.api.is_processing_active!()).active).toBe(false));
+    await vi.waitFor(() => expect(processDone).toHaveBeenCalledTimes(1));
     expect(await window.pywebview!.api.get_completed_sessions!()).toMatchObject({ total: 1 });
 
     await runFor('/?simulazione=rapida', 'Rapida.mp3', 100);
-    await vi.waitFor(async () => expect((await window.pywebview!.api.is_processing_active!()).active).toBe(false));
+    await vi.waitFor(() => expect(processDone).toHaveBeenCalledTimes(2));
     expect(await window.pywebview!.api.get_completed_sessions!()).toMatchObject({ total: 2 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -162,7 +164,6 @@ describe('web host with the real pipeline', () => {
     expect(done.completion_status).toBe('completed');
     expect((await api.read_html_content!(done.html_path)).content).toContain('<h1>Fisiologia</h1>');
     expect(named('updateWorkDone')).toContainEqual({ kind: 'chunks', done: 2, total: 2, audio_sec: expect.any(Number) });
-    expect((await api.is_processing_active!()).active).toBe(false);
   });
 
   it('keeps the edited sbobina, its folders and its last opening across a reload, and deletes it with its checkpoint', async () => {
@@ -293,7 +294,9 @@ describe('web host with the real pipeline', () => {
     const { api } = host();
     const gone: FileDescriptor = { id: 'x', name: 'a.mp3', path: 'local://gone/a.mp3', size: 1 };
     expect(await api.start_processing!([gone], KEY, true, 'gemini-3.8-flash')).toMatchObject({ ok: false, error: expect.stringContaining('selezionalo di nuovo') });
-    expect((await api.is_processing_active!()).active).toBe(false);
+    const leave = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(false);
   });
 
   it('after a reload, the same file picked again resumes from the checkpoint', async () => {
@@ -429,6 +432,33 @@ describe('web host with the real pipeline', () => {
       expect(done.revision_failed_blocks).toEqual([1]);
       return { ...run, done };
     }
+
+    it('asks before leaving the page while a retry is in flight and releases the guard once it settles', async () => {
+      const dispatchLeave = () => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const { api, done } = await finishedWithWarnings();
+      expect(dispatchLeave()).toBe(false);
+
+      let releaseFetch!: () => void;
+      const fetchGate = new Promise<void>(resolve => { releaseFetch = resolve; });
+      let calls = 0;
+      vi.stubGlobal('fetch', vi.fn(async () => {
+        calls += 1;
+        await fetchGate;
+        return new Response(JSON.stringify(okText('## Rivisto\n\nOra rivisto.').json));
+      }));
+
+      const pending = api.retry_failed_revision_blocks!(done.session_dir);
+      await vi.waitFor(() => expect(calls).toBe(1));
+      expect(dispatchLeave()).toBe(true);
+
+      releaseFetch();
+      expect(await pending).toMatchObject({ ok: true, retried_blocks: [1], remaining_failed_blocks: [] });
+      expect(dispatchLeave()).toBe(false);
+    });
 
     it('revises the failed section again and updates the archive', async () => {
       const { api, done } = await finishedWithWarnings();

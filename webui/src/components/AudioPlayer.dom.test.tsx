@@ -722,14 +722,6 @@ describe('AudioPlayer', () => {
     expect(onChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('keeps the desktop audio menu: replace or remove the linked audio', () => {
-    render(<AudioPlayer src="/audio/test.mp3" onRelink={vi.fn()} onRemoveAudio={vi.fn()} />);
-    fireEvent.click(screen.getByLabelText('Opzioni audio collegato'));
-    expect(screen.getByText('Sostituisci file audio...')).toBeTruthy();
-    expect(screen.getByText('Rimuovi audio collegato')).toBeTruthy();
-    expect(screen.queryByRole('switch')).toBeNull();
-  });
-
   it('shows minutes and seconds initially, and hours only for lectures that last them', () => {
     render(<AudioPlayer src="/audio/test.mp3" />);
     expect(screen.getByText('00:00 / 00:00')).toBeTruthy();
@@ -828,7 +820,7 @@ describe('AudioPlayer', () => {
   });
 
   it('frames the speed panel and linked-audio menu with the shared menu rules', () => {
-    render(<AudioPlayer src="/audio/test.mp3" onRelink={vi.fn()} onRemoveAudio={vi.fn()} />);
+    render(<AudioPlayer src="/audio/test.mp3" onRelink={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Velocità di riproduzione: 1x' }));
     const speedPanel = screen.getByRole('dialog', { name: 'Velocità di riproduzione' });
@@ -1222,63 +1214,6 @@ describe('AudioPlayer', () => {
     expect(item2.disabled).toBe(false);
     expect(consoleErrorSpy).toHaveBeenCalled();
     consoleErrorSpy.mockRestore();
-  });
-
-  it('portals the remove-audio confirmation outside the player dock', async () => {
-    const { container } = render(<AudioPlayer src="/audio/test.mp3" onRemoveAudio={vi.fn()} />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('Opzioni audio collegato'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByText('Rimuovi audio collegato'));
-    });
-
-    const dialog = screen.getByRole('alertdialog');
-    expect(container.contains(dialog)).toBe(false);
-    expect(document.body.contains(dialog)).toBe(true);
-  });
-
-  it('opens audio options menu and calls onRemoveAudio when confirmed in modal', async () => {
-    const onRemoveAudio = vi.fn().mockResolvedValue(undefined);
-    render(<AudioPlayer src="/audio/test.mp3" onRemoveAudio={onRemoveAudio} />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('Opzioni audio collegato'));
-    });
-    expect(screen.getByText('Rimuovi audio collegato')).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.click(screen.getByText('Rimuovi audio collegato'));
-    });
-
-    expect(screen.getByText("Rimuovere l'audio collegato?")).toBeTruthy();
-    expect(screen.getByText(/La copia audio interna verrà eliminata dalla sbobina/)).toBeTruthy();
-
-    const modal = screen.getByText("Rimuovere l'audio collegato?").closest('.modal-card') as HTMLElement;
-    const confirmBtn = within(modal).getByRole('button', { name: 'Rimuovi audio' });
-    await act(async () => {
-      fireEvent.click(confirmBtn);
-    });
-    expect(onRemoveAudio).toHaveBeenCalledTimes(1);
-  });
-
-  it('cancels removal when Annulla is clicked in modal', async () => {
-    const onRemoveAudio = vi.fn().mockResolvedValue(undefined);
-    render(<AudioPlayer src="/audio/test.mp3" onRemoveAudio={onRemoveAudio} />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByLabelText('Opzioni audio collegato'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByText('Rimuovi audio collegato'));
-    });
-
-    expect(screen.getByText("Rimuovere l'audio collegato?")).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Annulla' }));
-    });
-    expect(onRemoveAudio).not.toHaveBeenCalled();
   });
 
   it('calls onRelink from the options menu', async () => {

@@ -36,11 +36,10 @@ export interface ApiKeySectionProps {
   isLoadingUsage?: boolean;
   onRefreshUsage?: () => void;
   preferredModel?: string;
-  onAskDeleteKey?: (target: DeleteKeyTarget) => void;
   statusSummary?: React.ReactNode;
 }
 
-export interface DeleteKeyTarget {
+interface DeleteKeyTarget {
   type: 'primary' | 'fallback';
   index?: number;
   label: string;
@@ -56,7 +55,6 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
   isLoadingUsage = false,
   onRefreshUsage,
   preferredModel,
-  onAskDeleteKey,
   statusSummary,
 }) => {
   const [newKeyInput, setNewKeyInput] = useState('');
@@ -65,14 +63,6 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
   const visibilitySwap = useChangedSinceMount(showNewKeyInput) ? ' icon-swap-in' : '';
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteKeyTarget | null>(null);
-
-  const requestDeleteKey = (target: DeleteKeyTarget) => {
-    if (onAskDeleteKey) {
-      onAskDeleteKey(target);
-    } else {
-      setDeleteTarget(target);
-    }
-  };
 
   const cleanedFallbackKeys = useMemo(
     () => fallbackKeys.map(k => k.trim()).filter(Boolean),
@@ -468,7 +458,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
       icon: <Trash2 className="w-3.5 h-3.5" />,
       danger: true,
       onClick: () =>
-        requestDeleteKey({
+        setDeleteTarget({
           type: 'primary',
           label: 'Chiave Principale',
           maskedKey: primaryMaskedDisplay,
@@ -565,7 +555,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
               icon: <Trash2 className="w-3.5 h-3.5" />,
               danger: true,
               onClick: () =>
-                requestDeleteKey({
+                setDeleteTarget({
                   type: 'fallback',
                   index: idx,
                   label,
@@ -707,24 +697,21 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
         preferredModel={preferredModel}
       />
 
-      {/* 5. Delete Confirmation Dialog (fallback for standalone rendering) */}
-      {!onAskDeleteKey && (
-        <ConfirmActionModal
-          isOpen={Boolean(deleteTarget)}
-          title="Rimuovi chiave API"
-          description={
-            deleteTarget?.type === 'primary'
-              ? cleanedFallbackKeys.length > 0
-                ? `Sei sicuro di voler rimuovere la Chiave Principale (${deleteTarget.maskedKey})? La Chiave Riserva 1 verrà promossa automaticamente a nuova chiave principale.`
-                : `Sei sicuro di voler rimuovere la Chiave Principale (${deleteTarget?.maskedKey})? Non sarà più possibile eseguire trascrizioni fino all'inserimento di una nuova chiave.`
-              : `Sei sicuro di voler rimuovere ${deleteTarget?.label || 'questa chiave di riserva'} (${deleteTarget?.maskedKey})?`
-          }
-          confirmLabel="Rimuovi"
-          cancelLabel="Annulla"
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={handleConfirmDelete}
-        />
-      )}
+      <ConfirmActionModal
+        isOpen={Boolean(deleteTarget)}
+        title="Rimuovi chiave API"
+        description={
+          deleteTarget?.type === 'primary'
+            ? cleanedFallbackKeys.length > 0
+              ? `Sei sicuro di voler rimuovere la Chiave Principale (${deleteTarget.maskedKey})? La Chiave Riserva 1 verrà promossa automaticamente a nuova chiave principale.`
+              : `Sei sicuro di voler rimuovere la Chiave Principale (${deleteTarget?.maskedKey})? Non sarà più possibile eseguire trascrizioni fino all'inserimento di una nuova chiave.`
+            : `Sei sicuro di voler rimuovere ${deleteTarget?.label || 'questa chiave di riserva'} (${deleteTarget?.maskedKey})?`
+        }
+        confirmLabel="Rimuovi"
+        cancelLabel="Annulla"
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 });

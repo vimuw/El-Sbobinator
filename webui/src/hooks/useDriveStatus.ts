@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DriveExportResult, DriveStatus } from '../bridge';
+import { hasDriveSync } from '../hostCapabilities';
 import { loadStorageChoice, saveStorageChoice, type WebStorageChoice } from '../components/modals/settings/webStorageChoice';
 import { readDriveStatus, webStorageSnapshot } from '../components/modals/settings/webStorageSnapshot';
 
@@ -31,7 +32,7 @@ export function useDriveStatus(pollMs = 2000): DriveController {
   const [storedChoice, setStoredChoice] = useState<WebStorageChoice | null>(() => loadStorageChoice());
   const busyRef = useRef<DriveAction | null>(null);
   const mountedRef = useRef(true);
-  const available = Boolean(window.pywebview?.api?.get_drive_status);
+  const available = hasDriveSync();
 
   const refresh = useCallback(async () => {
     const next = await readDriveStatus();

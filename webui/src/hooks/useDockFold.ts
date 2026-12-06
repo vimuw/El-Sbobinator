@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCoarsePointer } from '../hostCapabilities';
 
 // The editor's audio dock uses one unified centered-pill design across desktop, tablet and phone,
 // sharing a single persisted `pinned` preference across AudioPlayer, AudioDockLoading and
@@ -63,24 +64,6 @@ function subscribeFold(listener: () => void): () => void {
 /** Whether the audio dock is pinned open, for the editor around it. */
 export function useDockFoldState(): FoldState {
   return useSyncExternalStore(subscribeFold, getFoldState, getFoldState);
-}
-
-const COARSE_POINTER_QUERY = '(pointer: coarse)';
-
-function coarsePointerQuery(): MediaQueryList | null {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(COARSE_POINTER_QUERY)
-    : null;
-}
-
-function useCoarsePointer(): boolean {
-  const subscribe = useCallback((callback: () => void) => {
-    const query = coarsePointerQuery();
-    if (!query) return () => {};
-    query.addEventListener?.('change', callback);
-    return () => query.removeEventListener?.('change', callback);
-  }, []);
-  return useSyncExternalStore(subscribe, () => coarsePointerQuery()?.matches ?? false, () => false);
 }
 
 const SWIPE_MIN_PX = 40;

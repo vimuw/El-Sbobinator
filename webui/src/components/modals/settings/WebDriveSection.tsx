@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Check, Cloud, CloudSync, EyeOff, FolderUp, Loader2, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Check, Cloud, CloudSync, FolderUp, Loader2, LogOut, RefreshCw, Trash2, X } from 'lucide-react';
 import type { DriveExportResult } from '../../../bridge';
 import { DRIVE_HEALTH_LABEL, DRIVE_WAITING_FOR_RUN, driveHealth, formatLastSync, type DriveController, type DriveHealth } from '../../../hooks/useDriveStatus';
 import { InlineConfirm, SettingsCallout, SettingsCardLabel, SettingsMoreInfo, SettingsPanel, SettingsRow, StatusBadge, type StatusBadgeTone } from './SettingsLayout';
+import { DRIVE_LINK_REASONS } from './webDriveCopy';
 import { ExternalLinkIcon } from '../../ExternalLinkIcon';
 
 // Web previews with Drive sync only, sharing one useDriveStatus. Impostazioni → Google Drive is
@@ -33,17 +34,6 @@ export function DriveAvatar({ email, size = 32 }: { email: string | null; size?:
     </span>
   );
 }
-
-// Why to link, the same here and in the sidebar's Google Drive menu, which has no way to these
-// settings and so says all they say before linking.
-export const DRIVE_LINK_REASONS: Array<[React.ElementType, string]> = [
-  [MonitorSmartphone, 'le ritrovi sugli altri dispositivi'],
-  [ShieldCheck, 'se il browser le cancella, restano su Drive'],
-  [EyeOff, 'in una cartella nascosta che vede solo l’app'],
-];
-
-/** What the sync leaves out, in the sidebar menu; "Cosa va su Drive" says it at length. */
-export const DRIVE_STAYS_HERE = 'audio e chiavi API restano in questo browser';
 
 // What the sync carries, in view rather than folded, beside the account it applies to. Unlinked,
 // the reasons above already name the hidden folder: the first line does not say it again.

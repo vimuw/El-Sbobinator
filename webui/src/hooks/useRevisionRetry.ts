@@ -5,6 +5,7 @@ import { type ConfirmActionState } from './useConfirmModal';
 import { type AddNotificationOptions, type NotificationCategory, type NotificationType } from './useNotifications';
 import { reportClientError } from '../diagnostics';
 import { phaseText } from '../phaseLabels';
+import { normalizeSessionPath } from '../utils';
 
 /** A retry that failed after the hook told the user why, in a notification. */
 export class RevisionRetryError extends Error {
@@ -25,7 +26,6 @@ export function settleRevisionRetry(retry: Promise<void>, source = 'Revision ret
 export interface UseRevisionRetryOptions {
   filesRef: React.MutableRefObject<FileItem[]>;
   archiveSessionsRef: React.MutableRefObject<ArchiveSession[]>;
-  normalizeSessionDir: (dir: string) => string;
   dispatch: React.Dispatch<ProcessingAction>;
   setArchiveSessions: React.Dispatch<React.SetStateAction<ArchiveSession[]>>;
   refreshArchiveSessions: () => Promise<void>;
@@ -42,7 +42,6 @@ export interface UseRevisionRetryOptions {
 export function useRevisionRetry({
   filesRef,
   archiveSessionsRef,
-  normalizeSessionDir,
   dispatch,
   setArchiveSessions,
   refreshArchiveSessions,
@@ -54,7 +53,7 @@ export function useRevisionRetry({
   const handleRetryFailedRevisionBlocks = useCallback(async (sessionDir: string, _fileId?: string) => {
     if (!sessionDir) throw new Error('Sessione non disponibile.');
     if (!_fileId) {
-      const session = archiveSessionsRef.current.find(s => normalizeSessionDir(s.session_dir) === normalizeSessionDir(sessionDir));
+      const session = archiveSessionsRef.current.find(s => normalizeSessionPath(s.session_dir) === normalizeSessionPath(sessionDir));
       if (session) {
         setConfirmAction({ type: 'retry-archive-session', session });
       }
@@ -98,7 +97,7 @@ export function useRevisionRetry({
         effectiveModel: res.effective_model,
       });
       setArchiveSessions(prev => prev.map(session =>
-        normalizeSessionDir(session.session_dir) === normalizeSessionDir(normalizedSessionDir)
+        normalizeSessionPath(session.session_dir) === normalizeSessionPath(normalizedSessionDir)
           ? {
               ...session,
               html_path: res.html_path ?? session.html_path,
@@ -127,12 +126,12 @@ export function useRevisionRetry({
       dispatch({ type: 'bridge/update_phase', text: '' });
       dispatch({ type: 'bridge/update_progress', value: 0 });
     }
-  }, [addNotification, archiveSessionsRef, dispatch, filesRef, normalizeSessionDir, refreshArchiveSessions, setArchiveSessions, setConfirmAction]);
+  }, [addNotification, archiveSessionsRef, dispatch, filesRef, refreshArchiveSessions, setArchiveSessions, setConfirmAction]);
 
   const handleRevisionWarning = useCallback((data: FileDonePayload) => {
     const count = data.revision_failed_blocks?.length ?? 0;
     if (count <= 0) return;
-    const key = normalizeSessionDir(data.output_dir || data.id);
+    const key = normalizeSessionPath(data.output_dir || data.id);
     if (key && warnedRevisionSessionsRef.current.has(key)) return;
     if (key) warnedRevisionSessionsRef.current.add(key);
     addNotification(
@@ -146,7 +145,7 @@ export function useRevisionRetry({
         actionData: { sessionDir: data.output_dir, fileId: data.id },
       },
     );
-  }, [addNotification, normalizeSessionDir]);
+  }, [addNotification]);
 
   return {
     handleRetryFailedRevisionBlocks,

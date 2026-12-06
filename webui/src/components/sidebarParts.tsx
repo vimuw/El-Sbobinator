@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence, type Variants } from 'motion/react';
 import { DURATION } from '../motion';
+import { POPOVER_CARET_HEIGHT } from './sidebarCaret';
 
 // Pieces shared by the sidebar's own buttons and by the account button beside them.
 
@@ -60,8 +61,6 @@ export function SidebarTooltip({
 // The pointer of a panel opened from a sidebar button: 12×18px on the panel's left edge, its tip
 // at `centerFromBottom` px above the panel's bottom. Fill and stroke match the panel frame
 // (--bg-floating, --border-floating), the fill running past the edge to cover the frame's border.
-export const POPOVER_CARET_HEIGHT = 18;
-
 export function PopoverCaret({ centerFromBottom, variants }: { centerFromBottom: number; variants?: Variants }) {
   return (
     <motion.div
@@ -83,16 +82,4 @@ export function PopoverCaret({ centerFromBottom, variants }: { centerFromBottom:
       </svg>
     </motion.div>
   );
-}
-
-/**
- * How far above the bottom of a panel pinned `panelBottom` px from the viewport's bottom the
- * middle of `anchor` sits, kept `margin` px clear of the panel's rounded corners.
- */
-export function caretCenterFromBottom(anchor: Element | null, panelBottom: number, fallback: number, margin = 20): number {
-  if (!anchor) return fallback;
-  const rect = anchor.getBoundingClientRect();
-  if (rect.height === 0) return fallback;
-  const center = window.innerHeight - panelBottom - (rect.top + rect.height / 2);
-  return Math.max(margin, Math.round(center));
 }

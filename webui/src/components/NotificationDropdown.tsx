@@ -8,7 +8,8 @@ import {
 } from 'lucide-react';
 import { NotificationItem } from './notifications/NotificationItem';
 import { DURATION, enterTransition, popoverItemVariants, popoverVariants } from '../motion';
-import { PopoverCaret, caretCenterFromBottom } from './sidebarParts';
+import { PopoverCaret } from './sidebarParts';
+import { caretCenterFromBottom } from './sidebarCaret';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 export interface NotificationAction {

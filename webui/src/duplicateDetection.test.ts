@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FileItem } from './appState';
 import type { ArchiveSession } from './bridge';
-import { buildArchiveLookup, filterArchiveSessionsByInputPath, getArchiveMatchesForFile } from './duplicateDetection';
+import { buildArchiveLookup, filterArchiveSessionsByInputPath, filterArchiveSessionsForReplacement, getArchiveMatchesForFile } from './duplicateDetection';
 
 function makeArchiveSession(overrides: Partial<ArchiveSession> = {}): ArchiveSession {
   return {
@@ -182,5 +182,29 @@ describe('duplicateDetection', () => {
     expect(getArchiveMatchesForFile(web({ duration: 1200 }), lookup)).toEqual([]);
     // Desktop keeps requiring path or full name+size+duration metadata.
     expect(getArchiveMatchesForFile(web({ path: 'D:/audio/Lezione 3.mp3' }), lookup)).toEqual([]);
+  });
+
+  it('web: filterArchiveSessionsForReplacement matches prior local://<old-uuid> sessions by name and size', () => {
+    const oldSession = makeArchiveSession({
+      session_dir: 'web-session://old',
+      input_path: 'local://old-uuid/Lezione 3.mp3',
+      input_name: 'Lezione 3.mp3',
+      input_size: 48_123_456,
+    });
+    const otherSize = makeArchiveSession({
+      session_dir: 'web-session://other',
+      input_path: 'local://other-uuid/Lezione 3.mp3',
+      input_name: 'Lezione 3.mp3',
+      input_size: 999,
+    });
+    const rePicked = makeFile({
+      name: 'Lezione 3.mp3',
+      path: 'local://new-uuid/Lezione 3.mp3',
+      size: 48_123_456,
+    });
+
+    expect(filterArchiveSessionsForReplacement(rePicked, [oldSession, otherSize])).toEqual([oldSession]);
+    // Non-web paths still require an exact input_path match.
+    expect(filterArchiveSessionsForReplacement(makeFile({ path: 'D:/new/Lezione 3.mp3', name: 'Lezione 3.mp3', size: 48_123_456 }), [oldSession])).toEqual([]);
   });
 });

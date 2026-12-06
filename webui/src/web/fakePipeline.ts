@@ -1,5 +1,5 @@
 import type { FileDescriptor } from '../appState';
-import type { ArchiveSession, BridgeCallbacks } from '../bridge';
+import type { ArchiveSession, BridgeEventName, EmitBridgeEvent } from '../bridge';
 import { PROGRESS_SPAN, phaseText } from '../phaseLabels';
 import { buildSampleDocument } from './sampleDocument';
 
@@ -7,8 +7,7 @@ import { buildSampleDocument } from './sampleDocument';
 // intake → phase 1 chunks → phase 2 → export → done with the same events and phase texts as the
 // desktop pipeline, and saves a sample document. M1 replaces it with the real browser pipeline.
 
-export type BridgeEventName = keyof BridgeCallbacks;
-export type EmitBridgeEvent = (name: BridgeEventName, payload?: unknown) => void;
+export type { BridgeEventName, EmitBridgeEvent };
 
 export interface FakeRunOptions {
   file: FileDescriptor;

@@ -79,9 +79,10 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
 
   const label = errorLabel(outcome.error, outcome.errorDetail);
   if (outcome.retryReason === 'circuit_breaker_paused') {
-    const cause = breakerPauseCause(outcome.errorDetail);
-    // Stopped on block 1 of phase 1 the detail has no "Progressi salvati": nothing transcribed yet.
-    const retry = `${outcome.errorDetail?.includes('Progressi salvati') ? 'I blocchi già fatti sono salvati: riprova' : 'Riprova'} ${BREAKER_RETRY_WHEN[cause]}.`;
+    const cause = outcome.pauseCause ?? breakerPauseCause(outcome.errorDetail);
+    const hasProgress = outcome.hasProgress ?? Boolean(outcome.errorDetail?.includes('Progressi salvati'));
+    // Stopped on block 1 of phase 1 nothing was transcribed yet.
+    const retry = `${hasProgress ? 'I blocchi già fatti sono salvati: riprova' : 'Riprova'} ${BREAKER_RETRY_WHEN[cause]}.`;
     const message = `${BREAKER_PAUSE_REASON[cause]} ${retry}`;
     // The free tier's per-minute limit, still on after the wait Google asked for: not an overload.
     if (cause === 'minute') {
@@ -119,15 +120,18 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
     };
   }
   // Retrying cannot help: the queue holds a file the browser cannot read or cut, or a different audio.
-  if (LOST_FILE.test(error) || OTHER_FILE.test(error) || UNSUPPORTED_FORMAT.test(error)) {
+  const isLostFile = error === 'lost_file' || LOST_FILE.test(error);
+  const isUnsupportedFormat = error === 'unsupported_format' || UNSUPPORTED_FORMAT.test(error);
+  const isFileMismatch = error === 'file_mismatch' || OTHER_FILE.test(error);
+  if (isLostFile || isFileMismatch || isUnsupportedFormat) {
     return {
       tone: 'error',
       icon: <FileX className={ICON} />,
-      title: LOST_FILE.test(error) ? 'File audio non più leggibile' : UNSUPPORTED_FORMAT.test(error) ? 'Audio non leggibile' : 'Non è lo stesso file audio',
+      title: isLostFile ? 'File audio non più leggibile' : isUnsupportedFormat ? 'Audio non leggibile' : 'Non è lo stesso file audio',
       message: withAction(label, ['Rimuovilo dalla coda'], () => actions.onRemove(outcome.fileId), 'Rimuovilo dalla coda'),
     };
   }
-  if (STORAGE_FULL.test(error)) {
+  if (error === 'storage_full' || STORAGE_FULL.test(error)) {
     return {
       tone: 'error',
       icon: <HardDrive className={ICON} />,

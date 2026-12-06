@@ -5,8 +5,7 @@ import { AppFooterLinks } from './components/AppFooterLinks';
 import { fade } from './motion';
 import { MovedAddressBanner } from './components/MovedAddressBanner';
 import { hasMovedAddressNotice } from './movedAddress';
-import { type ElSbobinatorBridge, type PywebviewApi } from './bridge';
-import { createInitialProcessingState, doneFileTitle, processingReducer } from './appState';
+import { createInitialProcessingState, doneFileTitle, processingReducer, resetFilesForRetry } from './appState';
 import { GEMINI_KEY_PATTERN, normalizeSessionPath } from './utils';
 import { STORAGE_KEYS } from './storageKeys';
 import { useConsole } from './hooks/useConsole';
@@ -42,13 +41,6 @@ const EditorFullPage = EditorFullPageChunk.Component;
 const SettingsModal = React.lazy(() => import('./components/modals/SettingsModal').then(m => ({ default: m.SettingsModal })));
 const archivePagePromise = import('./components/ArchivePage');
 const ArchivePage = React.lazy(() => archivePagePromise.then(m => ({ default: m.ArchivePage })));
-
-declare global {
-  interface Window {
-    pywebview?: { api?: PywebviewApi };
-    elSbobinatorBridge?: ElSbobinatorBridge;
-  }
-}
 
 export default function App() {
   const [{ files, structuralVersion, appState, currentPhase, currentModel, activeProgress, workTotals, workDone, processingWarnings, runOutcome }, dispatch] = useReducer(
@@ -127,33 +119,17 @@ export default function App() {
   const autoContinueRef = useRef(autoContinue);
   const editorControllerRef = useRef<EditorSaveController | null>(null);
 
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      const isBusy = appStateRef.current === 'processing' || filesRef.current.some(f => f.isRetryingBlocks);
-      if (isBusy && !(window as unknown as { __elSbobinatorQuitting?: boolean }).__elSbobinatorQuitting) {
-        e.preventDefault();
-        e.returnValue = '';
-        return '';
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, []);
-
   const {
     archiveSessions,
     setArchiveSessions,
     archiveTotal,
-    setArchiveTotal,
     isArchiveLoaded,
     folders,
     archiveSessionsRef,
-    foldersRef,
     pendingArchiveReplacementsRef,
-    normalizeSessionDir,
     refreshArchiveSessions,
+    deleteArchiveSessions,
     handleRenameSession,
-    handleLoadAll,
     handleOpenFailed,
     handleFoldersChange,
     reloadArchive,
@@ -163,7 +139,6 @@ export default function App() {
   } = useArchiveSync({
     files,
     dispatch,
-    activePage,
     setActivePage,
     appState,
     apiReady,
@@ -186,7 +161,6 @@ export default function App() {
   const {
     duplicatePrompt,
     isDragging,
-    enqueueUniqueFiles,
     handleDuplicateAddAgain,
     handleDuplicateDismiss,
     handleBrowseClick,
@@ -197,8 +171,6 @@ export default function App() {
     filesRef,
     archiveSessionsRef,
     pendingArchiveReplacementsRef,
-    setArchiveSessions,
-    setArchiveTotal,
     dispatch,
     appState,
     appStateRef,
@@ -218,13 +190,9 @@ export default function App() {
   } = useConfirmModal({
     dispatch,
     filesRef,
-    foldersRef,
-    onFoldersChange: handleFoldersChange,
-    setArchiveSessions,
-    setArchiveTotal,
+    deleteArchiveSessions,
     refreshArchiveSessions,
     executeRetryFromArchive,
-    normalizeSessionDir,
     appendConsole,
     onFileRemovedFromBatch: useCallback(() => onFileRemovedFromBatchRef.current(), []),
   });
@@ -235,7 +203,6 @@ export default function App() {
   } = useRevisionRetry({
     filesRef,
     archiveSessionsRef,
-    normalizeSessionDir,
     dispatch,
     setArchiveSessions,
     refreshArchiveSessions,
@@ -403,7 +370,6 @@ export default function App() {
     appendConsole,
     filesRef,
     appStateRef,
-    enqueueUniqueFiles,
     setRegeneratePrompt,
     setAskNewKeyPrompt,
     autoContinueRef,
@@ -431,72 +397,20 @@ export default function App() {
 
   const handleQueueRetry = useCallback((id: string) => {
     dispatch({ type: 'queue/retry_one', id });
-    filesRef.current = filesRef.current.map(f =>
-      f.id === id && (f.status === 'error' || f.status === 'paused')
-        ? {
-            ...f,
-            status: 'queued',
-            progress: 0,
-            phase: 0,
-            phaseText: undefined,
-            errorText: undefined,
-            errorDetail: undefined,
-            forceRetry: f.status === 'paused',
-            retryable: undefined,
-            retryReason: undefined,
-            recommendedRetryAt: undefined,
-            resumeSession: undefined,
-          }
-        : f
-    );
+    filesRef.current = resetFilesForRetry(filesRef.current, id);
     void startProcessingRef.current();
   }, [dispatch]);
 
   const handleQueueResumeAll = useCallback(() => {
     dispatch({ type: 'queue/retry_failed' });
-    filesRef.current = filesRef.current.map(f =>
-      f.status === 'error' || f.status === 'paused'
-        ? {
-            ...f,
-            status: 'queued',
-            progress: 0,
-            phase: 0,
-            phaseText: undefined,
-            errorText: undefined,
-            errorDetail: undefined,
-            forceRetry: f.status === 'paused',
-            retryable: undefined,
-            retryReason: undefined,
-            recommendedRetryAt: undefined,
-            resumeSession: undefined,
-          }
-        : f
-    );
+    filesRef.current = resetFilesForRetry(filesRef.current);
     void startProcessingRef.current();
   }, [dispatch]);
 
   const handleQueueStart = useCallback(() => {
-    const hasFailed = filesRef.current.some(f => f.status === 'error' || f.status === 'paused');
-    if (hasFailed) {
+    if (filesRef.current.some(f => f.status === 'error' || f.status === 'paused')) {
       dispatch({ type: 'queue/retry_failed' });
-      filesRef.current = filesRef.current.map(f =>
-        f.status === 'error' || f.status === 'paused'
-          ? {
-              ...f,
-              status: 'queued',
-              progress: 0,
-              phase: 0,
-              phaseText: undefined,
-              errorText: undefined,
-              errorDetail: undefined,
-              forceRetry: f.status === 'paused',
-              retryable: undefined,
-              retryReason: undefined,
-              recommendedRetryAt: undefined,
-              resumeSession: undefined,
-            }
-          : f
-      );
+      filesRef.current = resetFilesForRetry(filesRef.current);
     }
     void startProcessingRef.current();
   }, [dispatch]);
@@ -634,7 +548,6 @@ export default function App() {
                   onDeleteMultipleSessions={(sessionsList) => setConfirmAction({ type: 'delete-multiple-archive-sessions', sessions: sessionsList })}
                   onRefresh={refreshArchiveSessions}
                   onRenameSession={handleRenameSession}
-                  onLoadAll={handleLoadAll}
                   onRetryFailedRevisionBlocks={handleRetryFailedRevisionBlocks}
                   showKeptAudioRequest={showKeptAudioRequest}
                   onShowKeptAudioHandled={handleShowKeptAudioHandled}

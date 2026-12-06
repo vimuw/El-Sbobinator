@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import type { FileItem, ProcessingAction } from '../appState';
-import { filterArchiveSessionsByInputPath } from '../duplicateDetection';
+import { filterArchiveSessionsForReplacement } from '../duplicateDetection';
 import { getFolderPresentation } from '../archiveFolders';
 import type { ActivePage } from '../components/NavSidebar';
+import { STORAGE_KEYS } from '../storageKeys';
+import { normalizeSessionPath } from '../utils';
+import type { AddNotificationOptions, NotificationCategory, NotificationType } from './useNotifications';
 import { settleRevisionRetry } from './useRevisionRetry';
 
 export type PendingArchiveReplacement = {
   fileName: string;
   inputPath?: string;
+  fileSize?: number;
   sessions: ArchiveSession[];
 };
+
+export interface DeleteArchiveSessionsOptions {
+  errorContext?: string;
+  removeFromQueue?: boolean;
+}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -19,7 +28,6 @@ function getErrorMessage(error: unknown): string {
 interface UseArchiveSyncOptions {
   files: FileItem[];
   dispatch: React.Dispatch<ProcessingAction>;
-  activePage: ActivePage;
   setActivePage: (page: ActivePage) => void;
   appState: string;
   apiReady: boolean;
@@ -27,14 +35,9 @@ interface UseArchiveSyncOptions {
   addNotification: (
     title: string,
     message: string,
-    type: 'info' | 'warning' | 'error' | 'success',
-    category: 'update' | 'system' | 'processing',
-    options?: {
-      persistent?: boolean;
-      dedupeKey?: string;
-      actionType?: 'retry_failed_revision_blocks' | 'install_update' | 'open_github' | 'open_settings';
-      actionData?: unknown;
-    },
+    type: NotificationType,
+    category: NotificationCategory,
+    options?: AddNotificationOptions,
   ) => void;
   handleRetryFailedRevisionBlocks: (sessionDir: string, fileId?: string) => Promise<void>;
 }
@@ -42,7 +45,6 @@ interface UseArchiveSyncOptions {
 export function useArchiveSync({
   files,
   dispatch,
-  activePage,
   setActivePage,
   appState,
   apiReady,
@@ -56,8 +58,6 @@ export function useArchiveSync({
   const [folders, setFolders] = useState<ArchiveFolder[]>([]);
   const folderSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
-  const archiveLimitRef = useRef(0);
-  const prevSessionDirsRef = useRef<Map<string, string>>(new Map());
   const archiveSessionsRef = useRef<ArchiveSession[]>(archiveSessions);
   const foldersRef = useRef<ArchiveFolder[]>(folders);
   const filesRef = useRef<FileItem[]>(files);
@@ -72,30 +72,25 @@ export function useArchiveSync({
     appStateRef.current = appState;
   });
 
-  const normalizeSessionDir = useCallback((value?: string) =>
-    String(value || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(), []);
-
-  const refreshArchiveSessions = useCallback(async (limitOverride?: number) => {
-    const lim = limitOverride !== undefined ? limitOverride : archiveLimitRef.current;
+  const refreshArchiveSessions = useCallback(async () => {
     try {
-      const result = await window.pywebview?.api?.get_completed_sessions?.(lim <= 0 ? 0 : lim);
+      const result = await window.pywebview?.api?.get_completed_sessions?.(0);
       if (result?.ok && result.sessions) {
         setArchiveSessions(result.sessions);
         setArchiveTotal(result.total ?? result.sessions.length);
-        prevSessionDirsRef.current = new Map(result.sessions.map((s: ArchiveSession) => [normalizeSessionDir(s.session_dir), s.name]));
         try {
-          localStorage.setItem('el-sbobinator.has_sessions.v1', String(result.sessions.length > 0));
+          localStorage.setItem(STORAGE_KEYS.HAS_SESSIONS_V1, String(result.sessions.length > 0));
         } catch (_) {}
       }
     } catch (_) {} finally {
       setIsArchiveLoaded(true);
     }
-  }, [normalizeSessionDir]);
+  }, []);
 
   useEffect(() => {
     if (isArchiveLoaded) {
       try {
-        localStorage.setItem('el-sbobinator.has_sessions.v1', String(archiveSessions.length > 0));
+        localStorage.setItem(STORAGE_KEYS.HAS_SESSIONS_V1, String(archiveSessions.length > 0));
       } catch (_) {}
     }
   }, [archiveSessions, isArchiveLoaded]);
@@ -106,17 +101,11 @@ export function useArchiveSync({
     const result = await api.rename_session(sessionDir, name);
     if (!result?.ok) throw new Error(result?.error || 'Rinomina non riuscita.');
     const title = result.name ?? name.trim();
-    const key = normalizeSessionDir(sessionDir);
-    setArchiveSessions(prev => prev.map(session => normalizeSessionDir(session.session_dir) === key ? { ...session, name: title } : session));
-    prevSessionDirsRef.current.set(key, title);
+    const key = normalizeSessionPath(sessionDir);
+    setArchiveSessions(prev => prev.map(session => normalizeSessionPath(session.session_dir) === key ? { ...session, name: title } : session));
     dispatch({ type: 'queue/rename_session', sessionDir, title });
     return title;
-  }, [dispatch, normalizeSessionDir]);
-
-  const handleLoadAll = useCallback(() => {
-    archiveLimitRef.current = 0;
-    void refreshArchiveSessions(0);
-  }, [refreshArchiveSessions]);
+  }, [dispatch]);
 
   const handleOpenFailed = useCallback((_htmlPath: string, sessionDir: string) => {
     addNotification(
@@ -126,11 +115,11 @@ export function useArchiveSync({
       'system',
     );
     if (sessionDir) {
-      setArchiveSessions(prev => prev.filter(s => s.session_dir !== sessionDir));
+      const target = normalizeSessionPath(sessionDir);
+      setArchiveSessions(prev => prev.filter(s => normalizeSessionPath(s.session_dir) !== target));
       setArchiveTotal(prev => Math.max(0, prev - 1));
-      prevSessionDirsRef.current.delete(normalizeSessionDir(sessionDir));
     }
-  }, [addNotification, normalizeSessionDir]);
+  }, [addNotification]);
 
   const handleFoldersChange = useCallback(async (next: ArchiveFolder[]) => {
     foldersRef.current = next;
@@ -147,6 +136,62 @@ export function useArchiveSync({
     await save;
   }, [addNotification]);
 
+  const deleteArchiveSessions = useCallback(async (
+    sessionDirs: string[],
+    options: DeleteArchiveSessionsOptions = {},
+  ): Promise<string[]> => {
+    const uniqueDirs: string[] = [];
+    const seen = new Set<string>();
+    for (const dir of sessionDirs) {
+      const norm = normalizeSessionPath(dir);
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      uniqueDirs.push(dir);
+    }
+    if (uniqueDirs.length === 0) return [];
+
+    const errorContext = options.errorContext ?? (uniqueDirs.length === 1 ? 'sessione' : 'sessioni');
+    const deleted: string[] = [];
+
+    await Promise.all(uniqueDirs.map(async dir => {
+      try {
+        const res = await window.pywebview?.api?.delete_session?.(dir);
+        if (res?.ok) {
+          deleted.push(dir);
+        } else {
+          appendConsole(`❌ Errore eliminazione ${errorContext}: ${res?.error ?? 'errore sconosciuto'}`);
+        }
+      } catch (error) {
+        appendConsole(`❌ Errore eliminazione ${errorContext}: ${getErrorMessage(error)}`);
+      }
+    }));
+
+    if (deleted.length > 0) {
+      const deletedNorm = new Set(deleted.map(normalizeSessionPath));
+      setArchiveSessions(prev => prev.filter(s => !deletedNorm.has(normalizeSessionPath(s.session_dir))));
+      setArchiveTotal(prev => Math.max(0, prev - deleted.length));
+      if (options.removeFromQueue !== false) {
+        dispatch({ type: 'queue/remove_sessions', sessionDirs: deleted });
+      }
+      const hasFolderRef = foldersRef.current.some(folder =>
+        folder.session_dirs.some(d => deletedNorm.has(normalizeSessionPath(d))),
+      );
+      if (hasFolderRef) {
+        const updated = foldersRef.current.map(folder => ({
+          ...folder,
+          session_dirs: folder.session_dirs.filter(d => !deletedNorm.has(normalizeSessionPath(d))),
+        }));
+        void handleFoldersChange(updated);
+      }
+    }
+
+    if (deleted.length !== uniqueDirs.length) {
+      await refreshArchiveSessions();
+    }
+
+    return deleted;
+  }, [appendConsole, dispatch, handleFoldersChange, refreshArchiveSessions]);
+
   // Re-reads the archive and its folders: a backup import or a Drive sync changed them.
   const reloadArchive = useCallback(async () => {
     await refreshArchiveSessions();
@@ -162,51 +207,31 @@ export function useArchiveSync({
     const pendingReplacement = pendingArchiveReplacementsRef.current.get(fileId);
     if (!pendingReplacement || archiveReplacementCleanupInFlightRef.current.has(fileId)) return;
     archiveReplacementCleanupInFlightRef.current.add(fileId);
-    const deletedSessionDirs: string[] = [];
     const currentFile = filesRef.current.find(file => file.id === fileId);
-    const deletableSessions = filterArchiveSessionsByInputPath(
-      pendingReplacement.inputPath || currentFile?.path,
+    const deletableSessions = filterArchiveSessionsForReplacement(
+      {
+        name: pendingReplacement.fileName,
+        path: pendingReplacement.inputPath || currentFile?.path,
+        size: pendingReplacement.fileSize ?? currentFile?.size ?? 0,
+      },
       pendingReplacement.sessions,
     );
     const rawNewDir = currentFile?.outputDir
       || (currentFile?.outputHtml ? String(currentFile.outputHtml).replace(/[^/\\]+$/, '').replace(/[/\\]+$/, '') : undefined);
-    const newOutputDirNorm = rawNewDir ? String(rawNewDir).replace(/[/\\]+$/, '').toLowerCase() : null;
+    const newOutputDirNorm = rawNewDir ? normalizeSessionPath(rawNewDir) : null;
+    const targetDirs = deletableSessions
+      .filter(session => !newOutputDirNorm || normalizeSessionPath(session.session_dir) !== newOutputDirNorm)
+      .map(session => session.session_dir);
     try {
-      for (const session of deletableSessions) {
-        const sessionDirNorm = String(session.session_dir).replace(/[/\\]+$/, '').toLowerCase();
-        if (newOutputDirNorm && sessionDirNorm === newOutputDirNorm) continue;
-        try {
-          const res = await window.pywebview?.api?.delete_session?.(session.session_dir);
-          if (res?.ok) {
-            deletedSessionDirs.push(session.session_dir);
-          } else {
-            appendConsole(`❌ Errore eliminazione sessione archiviata per ${pendingReplacement.fileName}: ${res?.error ?? 'errore sconosciuto'}`);
-          }
-        } catch (error) {
-          appendConsole(`❌ Errore eliminazione sessione archiviata per ${pendingReplacement.fileName}: ${getErrorMessage(error)}`);
-        }
-      }
-      if (deletedSessionDirs.length > 0) {
-        const deletedNorm = new Set(deletedSessionDirs.map(d => normalizeSessionDir(d)));
-        for (const dir of deletedSessionDirs) {
-          prevSessionDirsRef.current.delete(normalizeSessionDir(dir));
-        }
-        setArchiveSessions(prev => prev.filter(s => !deletedNorm.has(normalizeSessionDir(s.session_dir))));
-        setArchiveTotal(prev => Math.max(0, prev - deletedSessionDirs.length));
-        const updated = foldersRef.current.map(folder => ({
-          ...folder,
-          session_dirs: folder.session_dirs.filter(d => !deletedNorm.has(normalizeSessionDir(d))),
-        }));
-        void handleFoldersChange(updated);
-      }
-      if (deletedSessionDirs.length !== deletableSessions.length) {
-        await refreshArchiveSessions();
-      }
+      await deleteArchiveSessions(targetDirs, {
+        errorContext: `sessione archiviata per ${pendingReplacement.fileName}`,
+        removeFromQueue: false,
+      });
     } finally {
       pendingArchiveReplacementsRef.current.delete(fileId);
       archiveReplacementCleanupInFlightRef.current.delete(fileId);
     }
-  }, [appendConsole, refreshArchiveSessions, normalizeSessionDir, handleFoldersChange]);
+  }, [deleteArchiveSessions]);
 
   useEffect(() => {
     const currentFileIds = new Set(files.map(f => f.id));
@@ -232,44 +257,9 @@ export function useArchiveSync({
     }).catch(() => {});
   }, [apiReady, refreshArchiveSessions]);
 
-  // Polling interval when activePage === 'archive'
-  useEffect(() => {
-    if (activePage !== 'archive') return;
-    prevSessionDirsRef.current = new Map(archiveSessionsRef.current.map(s => [normalizeSessionDir(s.session_dir), s.name]));
-    const intervalId = setInterval(async () => {
-      try {
-        const lim = archiveLimitRef.current;
-        const result = await window.pywebview?.api?.get_completed_sessions?.(lim <= 0 ? 0 : lim);
-        if (!result?.ok || !result.sessions) return;
-        const newSessions: ArchiveSession[] = result.sessions;
-        const newDirs = new Set<string>(newSessions.map(s => normalizeSessionDir(s.session_dir)));
-        if (newSessions.length > 0 || prevSessionDirsRef.current.size <= 2) {
-          for (const [dir, name] of prevSessionDirsRef.current.entries()) {
-            if (!newDirs.has(dir)) {
-              addNotification(
-                'Sessione cancellata',
-                `La sessione "${name}" è stata cancellata e la sbobina non è più disponibile.`,
-                'warning',
-                'system',
-                { dedupeKey: `session-deleted:${dir}` },
-              );
-            }
-          }
-        }
-        setArchiveSessions(newSessions);
-        setArchiveTotal(result.total ?? newSessions.length);
-        prevSessionDirsRef.current = new Map(newSessions.map(s => [normalizeSessionDir(s.session_dir), s.name]));
-      } catch (_) {}
-    }, 30_000);
-    return () => {
-      clearInterval(intervalId);
-      archiveLimitRef.current = 0;
-    };
-  }, [activePage, addNotification, normalizeSessionDir]);
-
   const executeRetryFromArchive = useCallback(async (session: ArchiveSession) => {
-    const normDir = normalizeSessionDir(session.session_dir);
-    const existing = filesRef.current.find(f => normalizeSessionDir(f.outputDir) === normDir);
+    const normDir = normalizeSessionPath(session.session_dir);
+    const existing = filesRef.current.find(f => normalizeSessionPath(f.outputDir) === normDir);
 
     if (existing?.isRetryingBlocks) {
       addNotification('Retry in corso', 'Retry già in corso per questa sessione.', 'warning', 'processing');
@@ -309,11 +299,11 @@ export function useArchiveSync({
     } finally {
       dispatch({ type: 'queue/set_retrying_blocks', id: fileId, value: false });
     }
-  }, [handleRetryFailedRevisionBlocks, normalizeSessionDir, addNotification, setActivePage, dispatch]);
+  }, [handleRetryFailedRevisionBlocks, addNotification, setActivePage, dispatch]);
 
   const archiveFiltered = useMemo(() => {
     // Completed files show in Recenti and in the archive; only work still in progress is hidden here.
-    const activeHtmlPaths = new Set(files.filter(f => f.status !== 'done').map(f => normalizeSessionDir(f.outputHtml)).filter(Boolean));
+    const activeHtmlPaths = new Set(files.filter(f => f.status !== 'done').map(f => normalizeSessionPath(f.outputHtml)).filter(Boolean));
     const currentFileIds = new Set(files.map(f => f.id));
     const pendingSessionDirs = new Set<string>();
     const pendingHtmlPaths = new Set<string>();
@@ -322,30 +312,30 @@ export function useArchiveSync({
       if (currentFileIds.has(fileId)) {
         for (const s of replacement.sessions) {
           if (s.session_dir) {
-            pendingSessionDirs.add(normalizeSessionDir(s.session_dir));
+            pendingSessionDirs.add(normalizeSessionPath(s.session_dir));
           }
           if (s.html_path) {
-            pendingHtmlPaths.add(normalizeSessionDir(s.html_path));
+            pendingHtmlPaths.add(normalizeSessionPath(s.html_path));
           }
         }
       }
     }
 
     return archiveSessions.filter(
-      s => !activeHtmlPaths.has(normalizeSessionDir(s.html_path))
-        && !pendingHtmlPaths.has(normalizeSessionDir(s.html_path))
-        && !pendingSessionDirs.has(normalizeSessionDir(s.session_dir)),
+      s => !activeHtmlPaths.has(normalizeSessionPath(s.html_path))
+        && !pendingHtmlPaths.has(normalizeSessionPath(s.html_path))
+        && !pendingSessionDirs.has(normalizeSessionPath(s.session_dir)),
     );
-  }, [archiveSessions, files, normalizeSessionDir]);
+  }, [archiveSessions, files]);
 
   const completedSessionFolderMap = useMemo(() => {
     const map = new Map<string, ArchiveFolder>();
     for (const folder of folders) {
       const displayFolder = getFolderPresentation(folder, folders);
-      for (const dir of folder.session_dirs) map.set(normalizeSessionDir(dir), displayFolder);
+      for (const dir of folder.session_dirs) map.set(normalizeSessionPath(dir), displayFolder);
     }
     return map;
-  }, [folders, normalizeSessionDir]);
+  }, [folders]);
 
   return {
     archiveSessions,
@@ -355,14 +345,12 @@ export function useArchiveSync({
     isArchiveLoaded,
     folders,
     setFolders,
-    archiveLimitRef,
     archiveSessionsRef,
     foldersRef,
     pendingArchiveReplacementsRef,
-    normalizeSessionDir,
     refreshArchiveSessions,
+    deleteArchiveSessions,
     handleRenameSession,
-    handleLoadAll,
     handleOpenFailed,
     handleFoldersChange,
     reloadArchive,

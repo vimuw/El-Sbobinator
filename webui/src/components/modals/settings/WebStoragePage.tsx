@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { hasTrash } from '../../../hostCapabilities';
 import { useDriveStatus } from '../../../hooks/useDriveStatus';
 import { StorageSection } from './StorageSection';
 import { WebBackupSection } from './WebBackupSection';
@@ -33,7 +34,7 @@ export const REVEAL_TIMEOUT_MS = 1500;
 
 export const WebStoragePage: React.FC<WebStoragePageProps> = ({ sessionInfo, isLoadingSessionInfo, onArchiveChanged, onOpenDrive, onShowKeptAudio }) => {
   const drive = useDriveStatus();
-  const hasTrash = Boolean(window.pywebview?.api?.list_trash);
+  const trashAvailable = hasTrash();
   const [backupLoaded, setBackupLoaded] = useState(() => Boolean(webStorageSnapshot().backup));
   const [trashLoaded, setTrashLoaded] = useState(() => Boolean(webStorageSnapshot().trash));
   const [timedOut, setTimedOut] = useState(false);
@@ -47,7 +48,7 @@ export const WebStoragePage: React.FC<WebStoragePageProps> = ({ sessionInfo, isL
   const ready = sessionInfo !== null && !isLoadingSessionInfo
     && (!drive.available || drive.status !== null)
     && backupLoaded
-    && (!hasTrash || trashLoaded);
+    && (!trashAvailable || trashLoaded);
   if (!revealed && (ready || timedOut)) setRevealed(true);
 
   return (
@@ -67,7 +68,7 @@ export const WebStoragePage: React.FC<WebStoragePageProps> = ({ sessionInfo, isL
       <WebBackupSection onArchiveImported={onArchiveChanged} onLoaded={() => setBackupLoaded(true)}>
         {drive.available && <WebDriveExportRow drive={drive} />}
       </WebBackupSection>
-      {hasTrash && <WebTrashSection onArchiveChanged={onArchiveChanged} onLoaded={() => setTrashLoaded(true)} />}
+      {trashAvailable && <WebTrashSection onArchiveChanged={onArchiveChanged} onLoaded={() => setTrashLoaded(true)} />}
     </div>
   );
 };

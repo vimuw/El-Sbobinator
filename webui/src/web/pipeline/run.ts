@@ -30,7 +30,7 @@ import { buildRevisionSections, detectDegenerateOutput, localMacroCleanup, safeO
  * quota-related breaker. A pause, like the daily quota, not a busy server.
  */
 const isMinuteLimitPause = (error: unknown): boolean =>
-  error instanceof CircuitBreakerExhaustedError && isQuotaRelated(errorText(error), null);
+  error instanceof CircuitBreakerExhaustedError && error.pauseCause === 'minute';
 
 // Desktop defaults for new sessions (pipeline_settings.build_default_pipeline_settings and the services).
 export const PIPELINE_DEFAULTS = {

@@ -3,9 +3,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud } from 'lucide-react';
 import type { ApiUsageResult, ModelOption } from '../../bridge';
-import { ConfirmActionModal } from './ConfirmActionModal';
+import { hasDriveSync } from '../../hostCapabilities';
 import { UnsavedChangesHint } from './UnsavedChangesHint';
-import { ApiKeySection, type DeleteKeyTarget } from './settings/ApiKeySection';
+import { ApiKeySection } from './settings/ApiKeySection';
 import { ModelSection } from './settings/ModelSection';
 import { WebStoragePage } from './settings/WebStoragePage';
 import { prefetchWebStorage } from './settings/webStorageSnapshot';
@@ -142,7 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     availableModels,
   } = models;
   // Drive sits right under Generale, so the sync is seen as soon as the settings open.
-  const hasDriveTab = Boolean(window.pywebview?.api?.get_drive_status);
+  const hasDriveTab = hasDriveSync();
   const [activeTab, setActiveTab] = useState<TabType>(initialTab ?? 'general');
   useEffect(() => {
     if (isOpen && initialTab) setActiveTab(initialTab);
@@ -151,7 +151,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [apiUsage, setApiUsage] = useState<ApiUsageResult | null>(null);
   const [isLoadingUsage, setIsLoadingUsage] = useState(false);
-  const [keyDeleteTarget, setKeyDeleteTarget] = useState<DeleteKeyTarget | null>(null);
 
   const isSavingRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -369,27 +368,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [appendConsole, onSettingsSaved, preferredModel, setApiKey, setFallbackKeys]);
 
-  const handleConfirmDeleteKey = useCallback(() => {
-    if (!keyDeleteTarget) return;
-
-    if (keyDeleteTarget.type === 'primary') {
-      const cleaned = fallbackKeys.map(k => k.trim()).filter(Boolean);
-      if (cleaned.length > 0) {
-        const [firstReserve, ...rest] = cleaned;
-        setApiKey(firstReserve);
-        setFallbackKeys(rest);
-      } else {
-        setApiKey('');
-      }
-    } else if (keyDeleteTarget.type === 'fallback' && typeof keyDeleteTarget.index === 'number') {
-      const cleaned = fallbackKeys.map(k => k.trim()).filter(Boolean);
-      const updated = cleaned.filter((_, idx) => idx !== keyDeleteTarget.index);
-      setFallbackKeys(updated);
-    }
-
-    setKeyDeleteTarget(null);
-  }, [fallbackKeys, keyDeleteTarget, setApiKey, setFallbackKeys]);
-
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -403,7 +381,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [isOpen, handleClose]);
 
   return (
-    <>
       <AnimatePresence>
         {isOpen && (
           <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center p-4">
@@ -520,7 +497,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         apiUsage={apiUsage}
                         isLoadingUsage={isLoadingUsage}
                         preferredModel={preferredModel}
-                        onAskDeleteKey={setKeyDeleteTarget}
                         onRefreshUsage={handleRefreshUsage}
                         statusSummary={<ApiStatusSection apiUsage={apiUsage} isLoadingUsage={isLoadingUsage} />}
                       />
@@ -635,23 +611,5 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         )}
       </AnimatePresence>
-
-      {/* Confirmation Dialog Modals */}
-      <ConfirmActionModal
-        isOpen={Boolean(keyDeleteTarget)}
-        title="Rimuovi chiave API"
-        description={
-          keyDeleteTarget?.type === 'primary'
-            ? fallbackKeys.map(k => k.trim()).filter(Boolean).length > 0
-              ? `Sei sicuro di voler rimuovere la Chiave Principale (${keyDeleteTarget.maskedKey})? La Chiave Riserva 1 verrà promossa automaticamente a nuova chiave principale.`
-              : `Sei sicuro di voler rimuovere la Chiave Principale (${keyDeleteTarget?.maskedKey})? Non sarà più possibile eseguire trascrizioni fino all'inserimento di una nuova chiave.`
-            : `Sei sicuro di voler rimuovere ${keyDeleteTarget?.label || 'questa chiave di riserva'} (${keyDeleteTarget?.maskedKey})?`
-        }
-        confirmLabel="Rimuovi"
-        cancelLabel="Annulla"
-        onClose={() => setKeyDeleteTarget(null)}
-        onConfirm={handleConfirmDeleteKey}
-      />
-    </>
   );
 };

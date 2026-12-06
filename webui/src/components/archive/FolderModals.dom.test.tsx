@@ -9,6 +9,7 @@ import {
   FOLDER_COLORS,
 } from './FolderModals';
 import type { ArchiveFolder, ArchiveSession } from '../../bridge';
+import { DEFAULT_CAPABILITIES, setHostCapabilities } from '../../hostCapabilities';
 
 describe('FolderModals and AddSessionsToFolderModal', () => {
   const mockFolder: ArchiveFolder = {
@@ -221,6 +222,27 @@ describe('FolderModals and AddSessionsToFolderModal', () => {
       const confirmBtn = screen.getByRole('button', { name: 'Elimina 2 sbobine' });
       fireEvent.click(confirmBtn);
       expect(handleConfirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses trash copy for the confirm button when permanentDelete is disabled', () => {
+      setHostCapabilities({ permanentDelete: false });
+      try {
+        render(
+          <DeleteMultipleSessionsConfirmModal
+            sessions={[
+              { sessionDir: 'dir-1', name: 'Lezione 1' },
+              { sessionDir: 'dir-2', name: 'Lezione 2' },
+            ]}
+            onClose={vi.fn()}
+            onConfirm={vi.fn()}
+          />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Sposta nel cestino' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Elimina/ })).toBeNull();
+      } finally {
+        setHostCapabilities(DEFAULT_CAPABILITIES);
+      }
     });
   });
 

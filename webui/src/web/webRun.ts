@@ -3,7 +3,7 @@ import type { ArchiveSession } from '../bridge';
 import { profileModel, sanitizeModelName } from '../generationProfile';
 import { INVALID_KEY_MESSAGE, modelUnavailableMessage } from '../keyProblemMessages';
 import { phaseText } from '../phaseLabels';
-import { MINUTE_QUOTA_PAUSE_DETAIL, TIMEOUT_PAUSE_DETAIL, errorLabel, getModelDisplayName, isNetworkError } from '../utils';
+import { LOST_FILE_MESSAGE, MINUTE_QUOTA_PAUSE_DETAIL, TIMEOUT_PAUSE_DETAIL, UNSUPPORTED_FORMAT_MESSAGE, errorLabel, getModelDisplayName, isNetworkError } from '../utils';
 import type { EmitBridgeEvent } from './fakePipeline';
 import { isUnsupportedFormatError } from './chunker/types';
 import { createScreenWakeLock, type ScreenWakeLock } from './pageLifecycle';
@@ -15,12 +15,9 @@ import {
   ModelNotFoundError,
   PermanentError,
   QuotaDailyLimitError,
-  errorText,
   failureReason,
   isLostFileError,
   isModelAccessError,
-  isQuotaRelated,
-  isTimeoutBreaker,
 } from './pipeline/retry';
 import { FileMismatchError, defaultSettings, duration, runPipeline, type AudioSource, type PageState, type PipelineEnv, type PipelineReporter } from './pipeline/run';
 import { webSessionHtmlPath } from './webSessions';
@@ -36,10 +33,7 @@ export const KEEP_PAGE_OPEN_WARNING = {
 export const REGENERATE_TIMEOUT_MS = 120_000;
 export const NEW_KEY_TIMEOUT_MS = 120_000;
 const PAUSE_RECOMMENDATION_MS = 30 * 60_000;
-export const LOST_FILE_MESSAGE = 'Il browser non riesce più a leggere il file audio: è stato spostato, rinominato o modificato dopo averlo scelto. Rimuovilo dalla coda e aggiungilo di nuovo.';
-// Also covers a damaged or incomplete file (an interrupted recording: M4A without its index): the
-// chunker cannot tell it from another format, so the text names both ways out.
-export const UNSUPPORTED_FORMAT_MESSAGE = 'Audio non leggibile: in questo file non c’è audio MP3 o AAC (anche dentro un M4A o MP4) che la versione web riesca a leggere, qualunque sia l’estensione. Se il file si ascolta con un altro programma, convertilo in MP3 o M4A e aggiungilo di nuovo alla coda; se non si apre nemmeno lì, la registrazione è probabilmente incompleta o danneggiata.';
+export { LOST_FILE_MESSAGE, UNSUPPORTED_FORMAT_MESSAGE };
 
 export type RegenerateAnswer = boolean | null | 'timeout';
 
@@ -122,19 +116,20 @@ export function failurePayload(
     return { ...base, error: modelUnavailableMessage(missingModels.map(modelLabel)) };
   }
   if (error instanceof DegenerateOutputError) return { ...base, error: 'phase1_degenerate_output', error_detail: detail(error) };
-  if (error instanceof FileMismatchError) return { ...base, error: error.message };
-  if (isLostFileError(error)) return { ...base, error: LOST_FILE_MESSAGE };
+  if (error instanceof FileMismatchError) return { ...base, error: 'file_mismatch', error_detail: error.message };
+  if (isLostFileError(error)) return { ...base, error: 'lost_file' };
   // Checked before the phase-1 fallback: it fails before any request, so no "block N after 4 attempts".
-  if (isUnsupportedFormatError(error)) return { ...base, error: UNSUPPORTED_FORMAT_MESSAGE, error_detail: detail(error) };
+  if (isUnsupportedFormatError(error)) return { ...base, error: 'unsupported_format', error_detail: detail(error) };
   if (error instanceof PermanentError && stage === 'phase1') return { ...base, error: 'bad_request_phase1', error_detail: detail(error) };
   if (error instanceof CircuitBreakerExhaustedError) {
     // Before the first block there is nothing transcribed to keep: the session only remembers the cut.
-    const saved = stage === 'phase1' && chunk === 1 ? '' : ' Progressi salvati.';
+    const hasSavedProgress = !(stage === 'phase1' && chunk === 1);
+    const saved = hasSavedProgress ? ' Progressi salvati.' : '';
     // The per-minute 429 that outlasts the wait pauses the run too: it is a quota, not a busy server.
     // Nor is a breaker that gave up on timeouts: Gemini did not answer in time, as failureReason says.
-    const reason = isQuotaRelated(errorText(error), null)
+    const reason = error.pauseCause === 'minute'
       ? MINUTE_QUOTA_PAUSE_DETAIL
-      : isTimeoutBreaker(error)
+      : error.pauseCause === 'timeout'
         ? TIMEOUT_PAUSE_DETAIL
         : 'Gemini non risponde dopo vari tentativi (server occupato).';
     return {
@@ -143,11 +138,13 @@ export function failurePayload(
       error_detail: `CircuitBreakerExhaustedError: ${reason}${saved}`,
       retryable: true,
       retry_reason: 'circuit_breaker_paused',
+      pause_cause: error.pauseCause,
+      has_progress: hasSavedProgress,
       recommended_retry_at: new Date(now + PAUSE_RECOMMENDATION_MS).toISOString(),
     };
   }
   if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-    return { ...base, error: 'Spazio del browser esaurito: libera spazio (o elimina sbobine vecchie) e riprendi.' };
+    return { ...base, error: 'storage_full' };
   }
   if (stage === 'phase1') return { ...base, error: `phase1_chunk_failed_${chunk}`, error_detail: detail(error) };
   return { ...base, error: 'processing_failed', error_detail: detail(error) };

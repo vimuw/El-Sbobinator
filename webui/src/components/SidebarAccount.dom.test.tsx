@@ -12,7 +12,7 @@ import { createWebPywebviewApi } from '../web/webHost';
 import { createWebArchive } from '../web/webSessions';
 import { NavSidebar } from './NavSidebar';
 import { CLOUD_CHECK_OUTLINE } from './driveCloudIcons';
-import { DRIVE_LINK_REASONS, DRIVE_STAYS_HERE } from './modals/settings/WebDriveSection';
+import { DRIVE_LINK_REASONS, DRIVE_STAYS_HERE } from './modals/settings/webDriveCopy';
 import { SidebarAccount } from './SidebarAccount';
 
 // The Google account in the sidebar, on the real web host with a fake login and Drive.

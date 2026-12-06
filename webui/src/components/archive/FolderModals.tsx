@@ -360,7 +360,11 @@ export function DeleteMultipleSessionsConfirmModal({
             onClick={onConfirm}
             className="modal-action-button is-danger flex-1"
           >
-            {count === 1 ? 'Elimina definitivamente' : `Elimina ${count} sbobine`}
+            {!getHostCapabilities().permanentDelete
+              ? 'Sposta nel cestino'
+              : count === 1
+                ? 'Elimina definitivamente'
+                : `Elimina ${count} sbobine`}
           </button>
         </div>
       </motion.div>

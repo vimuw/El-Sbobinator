@@ -3,6 +3,7 @@ import { DndContext } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileItem } from '../appState';
+import { LOST_FILE_MESSAGE, STORAGE_FULL_MESSAGE } from '../utils';
 import { CompletedFileCard, QueueFileCard } from './QueueFileCard';
 
 function makeFile(overrides: Partial<FileItem> = {}): FileItem {
@@ -317,6 +318,46 @@ describe('QueueFileCard', () => {
     );
     expect(screen.getByText('1,0 MB')).toBeTruthy();
     expect(screen.getByText('1h 0m')).toBeTruthy();
+  });
+
+  it('shows the localized Italian message in both text and tooltip for structured error codes without errorDetail', () => {
+    const { rerender } = render(
+      <QueueWrapper>
+        <QueueFileCard
+          file={makeFile({ status: 'error', errorText: 'lost_file' })}
+          appState="idle"
+          onRemove={vi.fn()} onRetry={vi.fn()} onPreview={vi.fn()}
+        />
+      </QueueWrapper>,
+    );
+    const lostSpan = screen.getByText(LOST_FILE_MESSAGE);
+    expect(lostSpan.getAttribute('title')).toBe(LOST_FILE_MESSAGE);
+
+    rerender(
+      <QueueWrapper>
+        <QueueFileCard
+          file={makeFile({ status: 'error', errorText: 'storage_full' })}
+          appState="idle"
+          onRemove={vi.fn()} onRetry={vi.fn()} onPreview={vi.fn()}
+        />
+      </QueueWrapper>,
+    );
+    const storageSpan = screen.getByText(STORAGE_FULL_MESSAGE);
+    expect(storageSpan.getAttribute('title')).toBe(STORAGE_FULL_MESSAGE);
+  });
+
+  it('keeps errorDetail in the tooltip when present', () => {
+    render(
+      <QueueWrapper>
+        <QueueFileCard
+          file={makeFile({ status: 'error', errorText: 'phase1_chunk_failed_3', errorDetail: 'FFmpeg error: disk full' })}
+          appState="idle"
+          onRemove={vi.fn()} onRetry={vi.fn()} onPreview={vi.fn()}
+        />
+      </QueueWrapper>,
+    );
+    const errorSpan = screen.getByText(/FFmpeg error: disk full/);
+    expect(errorSpan.getAttribute('title')).toBe('FFmpeg error: disk full');
   });
 });
 

@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { ArchivePage } from './ArchivePage';
+import { ConfirmActionModal } from './modals/ConfirmActionModal';
+import { NotificationDropdown } from './NotificationDropdown';
 
 const motionCache = new Map<string, React.ComponentType<Record<string, unknown>>>();
 vi.mock('motion/react', () => ({
@@ -13,7 +15,20 @@ vi.mock('motion/react', () => ({
         motionCache.set(
           tag,
           React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
-            const { initial: _i, animate: _a, exit: _e, transition: _t, layout: _l, variants: _v, layoutId: _li, whileTap: _wt, whileHover: _wh, ...rest } = props;
+            const {
+              initial: _i,
+              animate: _a,
+              exit: _e,
+              transition: _t,
+              layout: _l,
+              variants: _v,
+              layoutId: _li,
+              whileTap: _wt,
+              whileHover: _wh,
+              onAnimationStart: _as,
+              onAnimationComplete: _ac,
+              ...rest
+            } = props;
             return React.createElement(tag, { ...rest, ref: ref as React.Ref<unknown> });
           })
         );
@@ -677,6 +692,314 @@ describe('ArchivePage', () => {
       fireEvent.click(screen.getByTitle('Testo completo (Attivo - Clicca per disattivare)'));
     });
     expect((screen.getByPlaceholderText('Cerca per nome...') as HTMLInputElement).value).toBe('epitelio');
+  });
+
+  it('keeps the typed search and runs scoped full-text search when toggling full text inside a collection', async () => {
+    const inCollection = makeSession('s1', 'Istologia 1');
+    const outsideCollection = makeSession('s2', 'Anatomia 1');
+    const folder: ArchiveFolder = {
+      id: 'f1',
+      name: 'Primo anno',
+      color: '#4D96FF',
+      session_dirs: [inCollection.session_dir],
+    };
+    const mockSearchSessions = vi.fn().mockResolvedValue({
+      ok: true,
+      results: [
+        {
+          session_dir: inCollection.session_dir,
+          name: inCollection.name,
+          html_path: inCollection.html_path,
+          completed_at_iso: inCollection.completed_at_iso,
+          snippets: [{ before: 'tessuto ', match: 'epitelio', after: ' semplice' }],
+          match_count: 2,
+        },
+        {
+          session_dir: outsideCollection.session_dir,
+          name: outsideCollection.name,
+          html_path: outsideCollection.html_path,
+          completed_at_iso: outsideCollection.completed_at_iso,
+          snippets: [{ before: 'altro ', match: 'epitelio', after: ' fuori' }],
+          match_count: 1,
+        },
+      ],
+      total: 2,
+    });
+    const prevPywebview = window.pywebview;
+    (window as unknown as { pywebview: { api: { search_sessions: unknown } } }).pywebview = {
+      api: { search_sessions: mockSearchSessions },
+    };
+
+    try {
+      renderArchive({ sessions: [inCollection, outsideCollection], folders: [folder] });
+
+      fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Primo anno'));
+      expect(screen.getByRole('heading', { name: 'Primo anno' })).toBeTruthy();
+
+      act(() => {
+        fireEvent.change(screen.getByPlaceholderText('Cerca per nome...'), { target: { value: 'epitelio' } });
+      });
+      act(() => {
+        fireEvent.click(screen.getByTitle('Testo completo (Ricerca nel contenuto)'));
+      });
+
+      expect((screen.getByPlaceholderText('Cerca nel contenuto...') as HTMLInputElement).value).toBe('epitelio');
+      await waitFor(() => {
+        expect(mockSearchSessions).toHaveBeenCalledWith('epitelio', 100);
+        expect(screen.getByText('1 sbobina corrisponde')).toBeTruthy();
+      });
+      expect(screen.getByText('Istologia 1')).toBeTruthy();
+      expect(screen.queryByText('Anatomia 1')).toBeNull();
+
+      act(() => {
+        fireEvent.click(screen.getByTitle('Testo completo (Attivo - Clicca per disattivare)'));
+      });
+      expect((screen.getByPlaceholderText('Cerca per nome...') as HTMLInputElement).value).toBe('epitelio');
+    } finally {
+      window.pywebview = prevPywebview;
+    }
+  });
+
+  it('registers a single / shortcut listener in a non-empty collection and none in an empty one', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const filledFolder: ArchiveFolder = {
+      id: 'f-filled',
+      name: 'Raccolta piena',
+      color: '#4D96FF',
+      session_dirs: [lesson.session_dir],
+    };
+    const emptyFolder: ArchiveFolder = {
+      id: 'f-empty',
+      name: 'Raccolta vuota',
+      color: '#4D96FF',
+      session_dirs: [],
+    };
+
+    renderArchive({ sessions: [lesson], folders: [filledFolder, emptyFolder] });
+
+    // Open non-empty collection: only FolderDetailView's ArchiveSearchBar should handle '/'.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta piena'));
+    const folderInput = screen.getByPlaceholderText('Cerca per nome...');
+    const slashInFilled = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventFilled = vi.spyOn(slashInFilled, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashInFilled);
+    });
+    expect(preventFilled).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(folderInput);
+
+    // Go back and open empty collection: no search bar is mounted, so '/' is not swallowed.
+    fireEvent.click(screen.getByRole('button', { name: 'Torna al livello superiore' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta vuota'));
+    expect(screen.queryByPlaceholderText('Cerca per nome...')).toBeNull();
+    const slashInEmpty = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    act(() => {
+      document.body.dispatchEvent(slashInEmpty);
+    });
+    expect(slashInEmpty.defaultPrevented).toBe(false);
+  });
+
+  it('focuses the root search input on / and Shift+/ (also after returning from a collection) while ignoring Ctrl/Meta/Alt combos', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const folder: ArchiveFolder = {
+      id: 'f1',
+      name: 'Raccolta piena',
+      color: '#4D96FF',
+      session_dirs: [lesson.session_dir],
+    };
+
+    renderArchive({ sessions: [lesson], folders: [folder] });
+
+    const rootInput = screen.getByPlaceholderText('Cerca per nome...');
+
+    // Modified '/' combos must not hijack browser/OS shortcuts or focus the search bar.
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }] as const) {
+      const modifiedSlash = new KeyboardEvent('keydown', {
+        key: '/',
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+      });
+      const preventModified = vi.spyOn(modifiedSlash, 'preventDefault');
+      act(() => {
+        document.body.dispatchEvent(modifiedSlash);
+      });
+      expect(preventModified).not.toHaveBeenCalled();
+      expect(modifiedSlash.defaultPrevented).toBe(false);
+      expect(document.activeElement).not.toBe(rootInput);
+    }
+
+    // Plain '/' focuses the root ArchivePage search input and calls preventDefault once.
+    const slashOnRoot = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventRoot = vi.spyOn(slashOnRoot, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashOnRoot);
+    });
+    expect(preventRoot).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Shift+/ (e.g. Shift+7 on Italian keyboards) must still focus the search input.
+    act(() => {
+      rootInput.blur();
+    });
+    expect(document.activeElement).not.toBe(rootInput);
+    const shiftSlashOnRoot = new KeyboardEvent('keydown', {
+      key: '/',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const preventShiftRoot = vi.spyOn(shiftSlashOnRoot, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(shiftSlashOnRoot);
+    });
+    expect(preventShiftRoot).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Entering a collection still ignores modified '/', and returning to root restores '/' on the root input.
+    fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Raccolta piena'));
+    const folderInput = screen.getByPlaceholderText('Cerca per nome...');
+    const ctrlSlashInFolder = new KeyboardEvent('keydown', {
+      key: '/',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      document.body.dispatchEvent(ctrlSlashInFolder);
+    });
+    expect(ctrlSlashInFolder.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(folderInput);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Torna al livello superiore' }));
+    const restoredRootInput = screen.getByPlaceholderText('Cerca per nome...');
+    if (document.activeElement instanceof HTMLElement) {
+      act(() => {
+        (document.activeElement as HTMLElement).blur();
+      });
+    }
+    const slashAfterReturn = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    const preventAfterReturn = vi.spyOn(slashAfterReturn, 'preventDefault');
+    act(() => {
+      document.body.dispatchEvent(slashAfterReturn);
+    });
+    expect(preventAfterReturn).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(restoredRootInput);
+  });
+
+  it('ignores / behind open modals, editor overlays and dialogs, while keeping / active when NotificationDropdown is closed', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const dispatchSlash = (target: EventTarget = document.body, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', {
+        key: '/',
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      const prevent = vi.spyOn(event, 'preventDefault');
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return { event, prevent };
+    };
+
+    const renderWithOverlays = ({
+      notificationsOpen = false,
+      confirmOpen = false,
+      editorOpen = false,
+    }: {
+      notificationsOpen?: boolean;
+      confirmOpen?: boolean;
+      editorOpen?: boolean;
+    } = {}) => (
+      <>
+        <ArchivePage
+          sessions={[lesson]}
+          folders={[]}
+          onFoldersChange={vi.fn()}
+          onPreview={vi.fn()}
+          onDeleteSession={vi.fn()}
+        />
+        <ConfirmActionModal
+          isOpen={confirmOpen}
+          title="Conferma eliminazione"
+          description="Vuoi eliminare questa sbobina?"
+          confirmLabel="Elimina"
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />
+        <NotificationDropdown
+          isOpen={notificationsOpen}
+          onClose={vi.fn()}
+          notifications={[]}
+          onMarkAsRead={vi.fn()}
+          onMarkAllAsRead={vi.fn()}
+          onDelete={vi.fn()}
+          onClearAll={vi.fn()}
+        />
+        {editorOpen && (
+          <div className="editor-fullpage">
+            <button type="button">Riproduci audio</button>
+          </div>
+        )}
+      </>
+    );
+
+    const { rerender } = render(renderWithOverlays());
+    const rootInput = screen.getByPlaceholderText('Cerca per nome...');
+
+    // NotificationDropdown stays mounted in App.tsx with role="dialog" + inert when closed:
+    // '/' must still focus the archive search input.
+    const closedNotifSlash = dispatchSlash();
+    expect(closedNotifSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Opening NotificationDropdown blocks '/'.
+    act(() => { rootInput.blur(); });
+    rerender(renderWithOverlays({ notificationsOpen: true }));
+    const openNotifSlash = dispatchSlash();
+    expect(openNotifSlash.prevent).not.toHaveBeenCalled();
+    expect(openNotifSlash.event.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(rootInput);
+
+    // ConfirmActionModal blocks '/' even when focus is on a non-editable modal button.
+    rerender(renderWithOverlays({ confirmOpen: true }));
+    const cancelConfirm = screen.getByRole('button', { name: 'Annulla' });
+    cancelConfirm.focus();
+    const confirmSlash = dispatchSlash(cancelConfirm);
+    expect(confirmSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(cancelConfirm);
+
+    // EditorFullPage (.editor-fullpage) blocks '/' and Shift+/ when focus is on a toolbar/player button.
+    rerender(renderWithOverlays({ editorOpen: true }));
+    const playBtn = screen.getByRole('button', { name: 'Riproduci audio' });
+    playBtn.focus();
+    const editorSlash = dispatchSlash(playBtn, { shiftKey: true });
+    expect(editorSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(playBtn);
+
+    // Closing external overlays restores '/'.
+    rerender(renderWithOverlays());
+    const restoredSlash = dispatchSlash();
+    expect(restoredSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Opening a modal without role="dialog" (FolderModal -> .modal-card) also blocks '/'.
+    act(() => { rootInput.blur(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Nuova raccolta' }));
+    const cancelFolder = screen.getByRole('button', { name: 'Annulla' });
+    cancelFolder.focus();
+    const folderModalSlash = dispatchSlash(cancelFolder);
+    expect(folderModalSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(cancelFolder);
+
+    fireEvent.click(cancelFolder);
+    if (document.activeElement instanceof HTMLElement) {
+      act(() => { (document.activeElement as HTMLElement).blur(); });
+    }
+    const afterFolderModalSlash = dispatchSlash();
+    expect(afterFolderModalSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
   });
 
 });

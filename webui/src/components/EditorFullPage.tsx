@@ -2,7 +2,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { motion, AnimatePresence } from 'motion/react';
 import { ArrowLeft, Check, Copy, Download, FileText, ListTree, Loader2, Moon, MoreHorizontal, Search, Sun, TriangleAlert, X, ZoomIn } from 'lucide-react';
 import type { Heading } from './RichTextEditor';
-import { prepareHtmlForClipboardSync } from '../utils';
+import { prepareHtmlForClipboardSync } from '../editorImages';
 import { createNativeClipboardFormats, writeEditorClipboard } from '../editorClipboard';
 import { downloadDocx } from '../docxExport';
 import { prepareHtmlLineSpacing } from '../editorLineSpacing';
@@ -607,7 +607,6 @@ export function EditorFullPage({
                   <AudioDockEmpty
                     key={htmlPath}
                     state={audioLoading ? (audioExpected === 'missing' ? 'missing' : 'none') : audioRelinkNeeded ? 'missing' : 'none'}
-                    audioPicked
                     onRelink={onRelink}
                     pending={audioLoading}
                   />

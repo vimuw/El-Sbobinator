@@ -58,17 +58,6 @@ describe('usePreview', () => {
     act(() => { result.current.closePreview(); });
     expect(release).toHaveBeenCalledTimes(1);
   });
-  it('preserves a custom title ending in an audio extension when removing audio', async () => {
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<h1>Intestazione personale</h1>' }),
-      remove_session_audio: vi.fn().mockResolvedValue({ ok: true, name: 'Titolo personale.mp3' }),
-    });
-    const { result } = renderHook(() => usePreview(makeOptions()));
-    await act(async () => { await result.current.openPreview('/session/Originale_Sbobina.html', 'Titolo personale.mp3', undefined, undefined, '/session'); });
-    await act(async () => { await result.current.removePreviewAudio(); });
-    expect(result.current.preview.title).toBe('Titolo personale.mp3');
-    expect(result.current.preview.content).toContain('Intestazione personale');
-  });
   it('shows audio preparation and ignores a late audio response after closing the editor', async () => {
     let finishAudio!: (value: { ok: boolean; url: string }) => void;
     setPywebview({
@@ -470,110 +459,6 @@ describe('usePreview', () => {
     expect(stream_media_file).toHaveBeenCalledTimes(1); // only the initial openPreview call
   });
 
-  it('removePreviewAudio unlinks audio, resets preview audio state, and restores title', async () => {
-    const dispatch = vi.fn() as unknown as Dispatch<ProcessingAction>;
-    const setArchiveSessions = vi.fn() as unknown as Dispatch<React.SetStateAction<ArchiveSession[]>>;
-    const appendConsole = vi.fn();
-    const remove_session_audio = vi.fn().mockResolvedValue({ ok: true });
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<body>text</body>' }),
-      stream_media_file: vi.fn().mockResolvedValue({ ok: true, url: 'blob:audio' }),
-      remove_session_audio,
-    });
-
-    const { result } = renderHook(() => usePreview(makeOptions({ dispatch, setArchiveSessions, appendConsole })));
-    await act(async () => {
-      await result.current.openPreview('/session/cellule_staminali_Sbobina.html', 'cellule_staminali.mp3', '/audio/old.mp3', 'f1', '/session');
-    });
-
-    expect(result.current.preview.audioSrc).toBe('blob:audio');
-
-    let removeOk: boolean | undefined;
-    await act(async () => {
-      removeOk = await result.current.removePreviewAudio();
-    });
-
-    expect(removeOk).toBe(true);
-    expect(remove_session_audio).toHaveBeenCalledWith('/session');
-    expect(result.current.preview.audioSrc).toBeNull();
-    expect(result.current.preview.sourcePath).toBe('');
-    expect(result.current.preview.audioRelinkNeeded).toBe(false);
-    expect(result.current.preview.title).toBe('cellule_staminali');
-    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'queue/update_source', path: '', name: 'cellule_staminali', size: 0 }));
-    expect(setArchiveSessions).toHaveBeenCalled();
-    expect(appendConsole).toHaveBeenCalledWith('Audio rimosso dalla sbobina.');
-  });
-
-  it('removePreviewAudio keeps the queue card named after the sbobina, not an empty name', async () => {
-    // Regression: the queue entry lost its name and came back as "file-0" after a reload.
-    const dispatch = vi.fn() as unknown as Dispatch<ProcessingAction>;
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<body>text</body>' }),
-      stream_media_file: vi.fn().mockResolvedValue({ ok: true, url: 'blob:audio' }),
-      remove_session_audio: vi.fn().mockResolvedValue({ ok: true, name: 'Lezione di anatomia' }),
-    });
-    const { result } = renderHook(() => usePreview(makeOptions({ dispatch })));
-    await act(async () => {
-      await result.current.openPreview('web-session://a/sbobina.html', 'Lezione di anatomia', 'local://a/registrazione.mp3', 'f1', 'web-session://a');
-    });
-    await act(async () => { await result.current.removePreviewAudio(); });
-
-    const update = (dispatch as unknown as ReturnType<typeof vi.fn>).mock.calls
-      .map(([action]) => action as ProcessingAction)
-      .find(action => action.type === 'queue/update_source');
-    expect(update).toMatchObject({ path: '', name: 'Lezione di anatomia' });
-  });
-
-  it('removePreviewAudio aborts and logs error when remove_session_audio fails', async () => {
-    const dispatch = vi.fn() as unknown as Dispatch<ProcessingAction>;
-    const setArchiveSessions = vi.fn() as unknown as Dispatch<React.SetStateAction<ArchiveSession[]>>;
-    const appendConsole = vi.fn();
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<body>text</body>' }),
-      stream_media_file: vi.fn().mockResolvedValue({ ok: true, url: 'blob:audio' }),
-      remove_session_audio: vi.fn().mockResolvedValue({ ok: false, error: 'Permission denied' }),
-    });
-
-    const { result } = renderHook(() => usePreview(makeOptions({ dispatch, setArchiveSessions, appendConsole })));
-    await act(async () => {
-      await result.current.openPreview('/session/out.html', 'test', '/audio.mp3', 'f1', '/session');
-    });
-
-    let removeOk: boolean | undefined;
-    await act(async () => {
-      removeOk = await result.current.removePreviewAudio();
-    });
-
-    expect(removeOk).toBe(false);
-    expect(appendConsole).toHaveBeenCalledWith(expect.stringContaining('Impossibile rimuovere il link audio'));
-  });
-
-  it('removePreviewAudio strips supported media extensions like .flac and normalizes session path', async () => {
-    let currentArchive = [{ session_dir: 'C:\\session', input_path: '/audio/test.flac' } as ArchiveSession];
-    const setArchiveSessions = vi.fn().mockImplementation((updater) => {
-      currentArchive = typeof updater === 'function' ? updater(currentArchive) : updater;
-    }) as unknown as Dispatch<React.SetStateAction<ArchiveSession[]>>;
-    const appendConsole = vi.fn();
-    const remove_session_audio = vi.fn().mockResolvedValue({ ok: true });
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<body>text</body>' }),
-      stream_media_file: vi.fn().mockResolvedValue({ ok: true, url: 'blob:audio' }),
-      remove_session_audio,
-    });
-
-    const { result } = renderHook(() => usePreview(makeOptions({ setArchiveSessions, appendConsole })));
-    await act(async () => {
-      await result.current.openPreview('C:/session/lezione_Sbobina.html', 'lezione.flac', '/audio/test.flac', 'f1', 'c:/session');
-    });
-
-    await act(async () => {
-      await result.current.removePreviewAudio();
-    });
-
-    expect(result.current.preview.title).toBe('lezione');
-    expect(currentArchive[0].input_path).toBe('');
-  });
-
   it('openPreview on an audio-less session sets audioRelinkNeeded to false when stream_media_file reports has_audio false', async () => {
     const appendConsole = vi.fn();
     setPywebview({
@@ -604,36 +489,5 @@ describe('usePreview', () => {
 
     expect(result.current.preview.audioSrc).toBeNull();
     expect(result.current.preview.audioRelinkNeeded).toBe(true);
-  });
-
-  it('removePreviewAudio clears in-memory audioTime so closing preview does not save stale audio timestamp', async () => {
-    const remove_session_audio = vi.fn().mockResolvedValue({ ok: true });
-    setPywebview({
-      read_html_content: vi.fn().mockResolvedValue({ ok: true, content: '<body>text</body>' }),
-      stream_media_file: vi.fn().mockResolvedValue({ ok: true, url: 'blob:audio' }),
-      remove_session_audio,
-    });
-
-    const { result } = renderHook(() => usePreview(makeOptions({})));
-    await act(async () => {
-      await result.current.openPreview('/session/doc_Sbobina.html', 'doc.mp3', '/audio/doc.mp3', 'f1', '/session');
-    });
-
-    act(() => {
-      result.current.handleAudioStateChange({ currentTime: 120, playbackRate: 1.5, volume: 0.8 });
-    });
-
-    await act(async () => {
-      await result.current.removePreviewAudio();
-    });
-
-    // Close preview to trigger saveEditorSession
-    act(() => {
-      result.current.closePreview();
-    });
-
-    const saved = loadAllEditorSessions();
-    expect(saved['f1']?.audioTime).toBeUndefined();
-    expect(saved['f1']?.playbackRate).toBe(1.5);
   });
 });

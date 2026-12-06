@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useCallback, useMemo, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import {
-  ArrowLeft, FileSearch, FileText,
-  Loader2, Pencil, Plus, Search, Trash2, X, FolderInput,
+  ArrowLeft, FileText, Pencil, Plus, Trash2, FolderInput,
 } from 'lucide-react';
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors,
@@ -11,21 +10,22 @@ import {
 import {
   SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import type { ArchiveFolder, ArchiveSession, SearchSessionResult } from '../../bridge';
+import type { ArchiveFolder, ArchiveSession } from '../../bridge';
 import type { EditorSession } from '../../editorSessions';
-import { useStickyStuck } from '../../hooks/useStickyStuck';
+import { useFullTextSearch } from '../../hooks/useFullTextSearch';
+import { useSessionSelection } from '../../hooks/useSessionSelection';
 import { normalizeSessionPath } from '../../utils';
 import { KebabMenu, type KebabMenuItem } from '../KebabMenu';
 import { FullTextResultList } from './FullTextResults';
 import { FolderSessionCardOverlay, SortableSessionCard } from './SessionCard';
 import { ArchiveSelectionBar } from './ArchiveSelectionBar';
+import { ArchiveSearchBar } from './ArchiveSearchBar';
 import { AddSessionsToFolderModal } from './AddSessionsToFolderModal';
 import { type ArchivePageProps } from './types';
 import { getFolderColor, getFolderSessionDirs } from '../../archiveFolders';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { FolderIndicatorChip } from '../FolderChip';
 import { ArchivePageTitle, ArchiveSectionHeading } from './ArchiveLayout';
-import { DURATION } from '../../motion';
 
 export interface FolderDetailViewProps {
   folder: ArchiveFolder;
@@ -78,20 +78,20 @@ export function FolderDetailView({
   onMove,
   onMoveSessions,
 }: FolderDetailViewProps) {
-  const [toolbarRef, toolbarStuck] = useStickyStuck();
-  const [search, setSearch] = useState('');
-  const [fullTextMode, setFullTextMode] = useState(false);
-  const [ftResults, setFtResults] = useState<SearchSessionResult[] | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
-  const [ftError, setFtError] = useState<string | null>(null);
-  const searchGenRef = useRef(0);
-  const ftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const {
+    search,
+    setSearch,
+    searchFocused: folderSearchFocused,
+    setSearchFocused: setFolderSearchFocused,
+    searchInputRef: folderSearchInputRef,
+    fullTextMode,
+    setFullTextMode,
+    rawFtResults: ftResults,
+    isSearching,
+    ftError,
+  } = useFullTextSearch();
 
   const [showAddModal, setShowAddModal] = useState(false);
-  const [selectedFolderSessionDirs, setSelectedFolderSessionDirs] = useState<Set<string>>(new Set());
-
-  const folderSearchInputRef = useRef<HTMLInputElement>(null);
-  const [folderSearchFocused, setFolderSearchFocused] = useState(false);
 
   const scopedDirs = useMemo(() => getFolderSessionDirs(folder, allFolders ?? [folder]), [folder, allFolders]);
   const folderColor = getFolderColor(folder, allFolders ?? [folder]);
@@ -106,14 +106,13 @@ export function FolderDetailView({
   // (or stays while a search is still typed, so it can be cleared).
   const showSearchToolbar = fullTextMode || search.trim().length > 0 || scopedDirs.some(d => sessionsByDir.has(normalizeSessionPath(d)));
 
-  useEffect(() => {
-    if (selectedFolderSessionDirs.size === 0) return;
-    const existingDirs = new Set(folderSessions.map(s => normalizeSessionPath(s.session_dir)));
-    setSelectedFolderSessionDirs(prev => {
-      const filtered = new Set([...prev].filter(d => existingDirs.has(normalizeSessionPath(d))));
-      return filtered.size === prev.size ? prev : filtered;
-    });
-  }, [folderSessions, selectedFolderSessionDirs.size]);
+  const {
+    selectedSessionDirs: selectedFolderSessionDirs,
+    toggleSelectSession: toggleSelectFolderSession,
+    selectAllSessions: selectAllFolderSessions,
+    handleDeselectOrRestore: handleDeselectOrRestoreFolderSessions,
+    clearSelection: clearSelectFolderSessions,
+  } = useSessionSelection({ visibleSessions: folderSessions });
 
   const filteredFtResults = useMemo(() => {
     if (!ftResults) return null;
@@ -166,92 +165,12 @@ export function FolderDetailView({
     }
   }, [onAddMultipleSessions, onAddSession]);
 
-  const prevManualFolderSelectionRef = useRef<Set<string> | null>(null);
-
-  const toggleSelectFolderSession = useCallback((dir: string) => {
-    setSelectedFolderSessionDirs(prev => {
-      const next = new Set(prev);
-      if (next.has(dir)) next.delete(dir);
-      else next.add(dir);
-      prevManualFolderSelectionRef.current = next.size > 0 ? new Set(next) : null;
-      return next;
-    });
-  }, []);
-
-  const selectAllFolderSessions = useCallback(() => {
-    if (selectedFolderSessionDirs.size < folderSessions.length && selectedFolderSessionDirs.size > 0) {
-      prevManualFolderSelectionRef.current = new Set(selectedFolderSessionDirs);
-    }
-    setSelectedFolderSessionDirs(new Set(folderSessions.map(s => s.session_dir)));
-  }, [folderSessions, selectedFolderSessionDirs]);
-
-  const handleDeselectOrRestoreFolderSessions = useCallback(() => {
-    if (prevManualFolderSelectionRef.current && prevManualFolderSelectionRef.current.size > 0 && prevManualFolderSelectionRef.current.size < folderSessions.length) {
-      setSelectedFolderSessionDirs(new Set(prevManualFolderSelectionRef.current));
-      prevManualFolderSelectionRef.current = null;
-    } else {
-      setSelectedFolderSessionDirs(new Set());
-      prevManualFolderSelectionRef.current = null;
-    }
-  }, [folderSessions.length]);
-
-  const clearSelectFolderSessions = useCallback(() => {
-    setSelectedFolderSessionDirs(new Set());
-    prevManualFolderSelectionRef.current = null;
-  }, []);
-
   const deleteSelectedFolderSessions = onDeleteMultipleSessions ? () => {
     const targets = folderSessions
       .filter(s => selectedFolderSessionDirs.has(s.session_dir))
       .map(s => ({ sessionDir: s.session_dir, name: s.name }));
     onDeleteMultipleSessions(targets);
   } : undefined;
-
-  useEffect(() => {
-    if (ftDebounceRef.current) clearTimeout(ftDebounceRef.current);
-    const q = search.trim();
-    if (!fullTextMode || q.length < 3) {
-      searchGenRef.current++;
-      setFtResults(null);
-      setFtError(null);
-      setIsSearching(false);
-      return;
-    }
-    setIsSearching(true);
-    setFtError(null);
-    const gen = ++searchGenRef.current;
-    ftDebounceRef.current = setTimeout(async () => {
-      try {
-        const res = await window.pywebview?.api?.search_sessions?.(q, 100);
-        if (searchGenRef.current !== gen) return;
-        if (res?.ok) {
-          setFtResults(res.results ?? []);
-        } else {
-          setFtError(res?.error ?? 'Errore durante la ricerca');
-          setFtResults([]);
-        }
-      } catch {
-        if (searchGenRef.current !== gen) return;
-        setFtError('Errore durante la ricerca');
-        setFtResults([]);
-      } finally {
-        if (searchGenRef.current === gen) setIsSearching(false);
-      }
-    }, 400);
-    return () => { if (ftDebounceRef.current) clearTimeout(ftDebounceRef.current); };
-  }, [fullTextMode, search]);
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== '/') return;
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return;
-      e.preventDefault();
-      folderSearchInputRef.current?.focus();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, []);
 
   const headerKebabItems: KebabMenuItem[] = [
     ...(onMove ? [{ label: 'Sposta in…', icon: <FolderInput className="w-3.5 h-3.5" />, onClick: onMove }] : []),
@@ -307,85 +226,22 @@ export function FolderDetailView({
       {collectionGrid}
       <div className="flex flex-col gap-3">
         <ArchiveSectionHeading>Lezioni</ArchiveSectionHeading>
-        {showSearchToolbar && <div ref={toolbarRef} data-stuck={toolbarStuck} className="archive-sticky-toolbar flex flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <div className="search-pill-wrap">
-              {isSearching
-                ? <Loader2 className="search-pill-icon w-3.5 h-3.5 animate-spin" />
-                : <Search className="search-pill-icon w-3.5 h-3.5" />}
-              <input
-                ref={folderSearchInputRef}
-                type="text"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                onFocus={() => setFolderSearchFocused(true)}
-                onBlur={() => setFolderSearchFocused(false)}
-                placeholder={fullTextMode ? 'Cerca nel contenuto...' : 'Cerca per nome...'}
-                className="search-pill-input"
-              />
-              <AnimatePresence>
-                {search.trim().length > 0 ? (
-                  <motion.button
-                    key="clear"
-                    initial={{ opacity: 0, scale: 0.7 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.7 }}
-                    transition={{ duration: DURATION.fast }}
-                    onClick={() => { setSearch(''); folderSearchInputRef.current?.focus(); }}
-                    className="search-pill-clear"
-                    aria-label="Cancella ricerca"
-                  >
-                    <X className="w-3 h-3" />
-                  </motion.button>
-                ) : !folderSearchFocused ? (
-                  <motion.span
-                    key="hint"
-                    className="search-pill-hint"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: DURATION.fast }}
-                  >
-                    <kbd>/</kbd>
-                  </motion.span>
-                ) : null}
-              </AnimatePresence>
-            </div>
-            <button
-              type="button"
-              onClick={() => { setFullTextMode(m => !m); setSearch(''); }}
-              className="filter-chip w-9 p-0 flex items-center justify-center group/ft"
-              style={fullTextMode ? { color: 'var(--accent-text)', borderColor: 'var(--accent-text)', background: 'var(--accent-subtle)' } : undefined}
-              title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
-              aria-label="Testo completo"
-            >
-              <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
-            </button>
-          </div>
-          {!fullTextMode && search.trim().length > 0 && (
-            <span className="search-results-count">
-              {folderSessions.length === 0
-                ? 'Nessun risultato'
-                : folderSessions.length === 1
-                  ? '1 risultato'
-                  : `${folderSessions.length} risultati`}
-            </span>
-          )}
-          {fullTextMode && filteredFtResults !== null && !isSearching && (
-            <span className="search-results-count">
-              {ftError
-                ? ftError
-                : filteredFtResults.length === 0
-                  ? `Nessun risultato per «${search.trim()}»`
-                  : filteredFtResults.length === 1
-                    ? '1 sbobina corrisponde'
-                    : `${filteredFtResults.length} sbobine corrispondono`}
-            </span>
-          )}
-          {fullTextMode && search.trim().length > 0 && search.trim().length < 3 && (
-            <span className="search-results-count">Digita almeno 3 caratteri</span>
-          )}
-        </div>}
+        {showSearchToolbar && (
+          <ArchiveSearchBar
+            search={search}
+            onSearchChange={setSearch}
+            searchFocused={folderSearchFocused}
+            onSearchFocus={() => setFolderSearchFocused(true)}
+            onSearchBlur={() => setFolderSearchFocused(false)}
+            searchInputRef={folderSearchInputRef}
+            fullTextMode={fullTextMode}
+            onToggleFullText={() => setFullTextMode(m => !m)}
+            isSearching={isSearching}
+            nameResultCount={folderSessions.length}
+            ftResultCount={filteredFtResults ? filteredFtResults.length : null}
+            ftError={ftError}
+          />
+        )}
 
         {!fullTextMode ? (
           <DndContext

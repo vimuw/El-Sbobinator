@@ -259,4 +259,37 @@ describe('RunOutcomeBanner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi avviso' }));
     expect(handlers.onDismiss).toHaveBeenCalled();
   });
+
+  it('prefers structured pauseCause, hasProgress and error codes even without matching errorDetail prose', () => {
+    const handlers = actions();
+    const { rerender } = render(
+      <RunOutcomeBanner
+        outcome={stopped({
+          kind: 'paused',
+          error: 'phase1_chunk_failed_2',
+          errorDetail: 'custom detail without legacy marker',
+          retryReason: 'circuit_breaker_paused',
+          pauseCause: 'timeout',
+          hasProgress: true,
+        })}
+        actions={handlers}
+        canRevise
+      />,
+    );
+    expect(screen.getByRole('heading').textContent).toBe('Sbobina in pausa: Gemini non risponde in tempo');
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('I blocchi già fatti sono salvati: riprova tra qualche minuto.');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'lost_file' })} actions={handlers} canRevise />);
+    expect(screen.getByRole('heading').textContent).toBe('File audio non più leggibile');
+    onlyLink('Rimuovilo dalla coda');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'storage_full' })} actions={handlers} canRevise />);
+    expect(screen.getByRole('heading').textContent).toBe('Spazio del browser esaurito');
+    onlyLink('Archiviazione');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'file_mismatch', errorDetail: 'Audio diverso.' })} actions={handlers} canRevise />);
+    expect(screen.getByRole('heading').textContent).toBe('Non è lo stesso file audio');
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('Audio diverso.');
+    onlyLink('Rimuovilo dalla coda');
+  });
 });

@@ -32,13 +32,46 @@ describe('ConfirmActionModal', () => {
     trigger.remove();
   });
 
-  it('closes on Escape', () => {
+  it('closes on Escape without triggering a parent window Escape listener while focused inside', () => {
     const onClose = vi.fn();
-    render(<ConfirmActionModal {...baseProps} onClose={onClose} />);
+    const parentOnKeyDown = vi.fn();
+    window.addEventListener('keydown', parentOnKeyDown);
 
-    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' });
+    try {
+      render(<ConfirmActionModal {...baseProps} onClose={onClose} />);
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+      const active = document.activeElement as HTMLElement;
+      expect(screen.getByRole('alertdialog').contains(active)).toBe(true);
+      fireEvent.keyDown(active, { key: 'Escape' });
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(parentOnKeyDown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', parentOnKeyDown);
+    }
+  });
+
+  it('closes on Escape without triggering a parent window Escape listener after clicking the backdrop', () => {
+    const onClose = vi.fn();
+    const parentOnKeyDown = vi.fn();
+    window.addEventListener('keydown', parentOnKeyDown);
+
+    try {
+      render(<ConfirmActionModal {...baseProps} onClose={onClose} />);
+
+      const backdrop = document.body.querySelector('.modal-overlay') as HTMLElement;
+      expect(backdrop).not.toBeNull();
+      fireEvent.click(backdrop);
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement).toBe(document.body);
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(parentOnKeyDown).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', parentOnKeyDown);
+    }
   });
 
   it('keeps Tab focus inside the dialog', () => {
@@ -87,10 +120,12 @@ describe('ConfirmActionModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('does not call onClose when backdrop overlay is clicked', () => {
+  it('portals into document.body and does not call onClose when backdrop overlay is clicked', () => {
     const onClose = vi.fn();
     const { container } = render(<ConfirmActionModal {...baseProps} onClose={onClose} />);
-    const backdrop = container.querySelector('.modal-overlay') as HTMLElement;
+    expect(container.querySelector('.modal-overlay')).toBeNull();
+    const backdrop = document.body.querySelector('.modal-overlay') as HTMLElement;
+    expect(backdrop).not.toBeNull();
     fireEvent.click(backdrop);
     expect(onClose).not.toHaveBeenCalled();
   });

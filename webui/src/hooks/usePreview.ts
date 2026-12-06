@@ -64,22 +64,23 @@ export function usePreview({ appendConsole, dispatch, setArchiveSessions, onOpen
   // The document the host handed to the editor: released on close (web Drive sync).
   const openPathRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      const sessionKey = currentPreviewSessionKeyRef.current;
-      if (!sessionKey) return;
-      const session = currentEditorSessionRef.current;
-      const hasData =
-        session.audioTime !== undefined
-        || session.playbackRate !== undefined
-        || session.volume !== undefined
-        || session.scrollTop !== undefined
-        || session.audioDock !== undefined;
-      if (hasData) saveEditorSession(sessionKey, session);
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  const saveCurrentEditorSession = useCallback(() => {
+    const sessionKey = currentPreviewSessionKeyRef.current;
+    if (!sessionKey) return;
+    const session = currentEditorSessionRef.current;
+    const hasData =
+      session.audioTime !== undefined
+      || session.playbackRate !== undefined
+      || session.volume !== undefined
+      || session.scrollTop !== undefined
+      || session.audioDock !== undefined;
+    if (hasData) saveEditorSession(sessionKey, session);
   }, []);
+
+  useEffect(() => {
+    window.addEventListener('beforeunload', saveCurrentEditorSession);
+    return () => window.removeEventListener('beforeunload', saveCurrentEditorSession);
+  }, [saveCurrentEditorSession]);
 
   // The dock the audio settled on is kept with the sbobina, so the next opening draws it at once.
   const settleAudioDock = (dock: AudioDockKind) => {
@@ -197,24 +198,14 @@ export function usePreview({ appendConsole, dispatch, setArchiveSessions, onOpen
   const closePreview = useCallback(() => {
     ++previewRequestRef.current;
     ++audioRequestRef.current;
-    const sessionKey = currentPreviewSessionKeyRef.current;
-    if (sessionKey) {
-      const session = currentEditorSessionRef.current;
-      const hasData =
-        session.audioTime !== undefined
-        || session.playbackRate !== undefined
-        || session.volume !== undefined
-        || session.scrollTop !== undefined
-        || session.audioDock !== undefined;
-      if (hasData) saveEditorSession(sessionKey, session);
-    }
+    saveCurrentEditorSession();
     currentEditorSessionRef.current = {};
     currentPreviewSessionKeyRef.current = null;
     const openPath = openPathRef.current;
     openPathRef.current = null;
     if (openPath) void window.pywebview?.api?.release_html_content?.(openPath)?.catch(() => {});
     setPreview(initialPreviewState);
-  }, []);
+  }, [saveCurrentEditorSession]);
 
   const markChangedElsewhere = useCallback((sessionDir: string) => {
     setPreview(prev => (prev.content !== null && prev.sessionDir === sessionDir && !prev.changedElsewhere ? { ...prev, changedElsewhere: true } : prev));
@@ -283,81 +274,6 @@ export function usePreview({ appendConsole, dispatch, setArchiveSessions, onOpen
     return false;
   }, [appendConsole, dispatch, loadPreviewAudio, onArchiveRefresh, preview.fileId, preview.sessionDir, setArchiveSessions]);
 
-  const removePreviewAudio = useCallback(async () => {
-    try {
-      let persistOk = true;
-      let persistedTitle: string | undefined;
-      if (preview.sessionDir) {
-        if (!window.pywebview?.api?.remove_session_audio) {
-          persistOk = false;
-        } else {
-          const res = await window.pywebview.api.remove_session_audio(preview.sessionDir);
-          if (res?.ok) {
-            persistedTitle = res.name || undefined;
-            setArchiveSessions(prev => prev.map(s =>
-              normalizeSessionPath(s.session_dir) === normalizeSessionPath(preview.sessionDir) ? { ...s, input_path: '', ...(persistedTitle ? { name: persistedTitle } : {}) } : s,
-            ));
-            await onArchiveRefresh?.();
-          } else {
-            persistOk = false;
-          }
-        }
-      }
-      if (!persistOk) {
-        appendConsole('❌ Impossibile rimuovere il link audio dalla sessione.');
-        return false;
-      }
-      let nextTitle = persistedTitle ?? preview.title;
-      if (!persistedTitle && preview.path && /\.(mp3|m4a|wav|ogg|flac|aac|opus|mp4|mkv|webm)$/i.test(nextTitle)) {
-        const base = preview.path.split(/[/\\]/).pop() || '';
-        if (base.endsWith('_Sbobina.html')) {
-          nextTitle = base.slice(0, -'_Sbobina.html'.length);
-        } else if (base.endsWith('.html')) {
-          nextTitle = base.slice(0, -'.html'.length);
-        }
-      }
-
-      // The queue card keeps showing the sbobina by its title: an empty name came back as
-      // "file-N" after a reload.
-      if (preview.fileId || preview.sessionDir) {
-        dispatch({
-          type: 'queue/update_source',
-          id: preview.fileId ?? undefined,
-          sessionDir: preview.sessionDir || undefined,
-          path: '',
-          name: nextTitle || undefined,
-          size: 0,
-        });
-      }
-
-      if (currentEditorSessionRef.current) {
-        delete currentEditorSessionRef.current.audioTime;
-        delete currentEditorSessionRef.current.audioDuration;
-        currentEditorSessionRef.current.audioDock = 'none';
-        if (preview.fileId) {
-          saveEditorSession(preview.fileId, currentEditorSessionRef.current);
-        }
-      }
-
-      setPreview(prev => ({
-        ...prev,
-        title: nextTitle,
-        sourcePath: '',
-        audioSrc: null,
-        audioRelinkNeeded: false,
-        audioLoading: false,
-        audioExpected: 'none',
-        audioWarning: '',
-        initAudio: {},
-      }));
-      appendConsole('Audio rimosso dalla sbobina.');
-      return true;
-    } catch (error: unknown) {
-      appendConsole(`❌ Impossibile rimuovere l'audio: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
-  }, [appendConsole, dispatch, onArchiveRefresh, preview.fileId, preview.path, preview.sessionDir, preview.title, setArchiveSessions]);
-
   // Web: "Tieni l'audio in questo browser". The player keeps playing either way; without a copy the
   // file is asked for again after a reload.
   const setPreviewAudioKept = useCallback(async (keep: boolean) => {
@@ -403,7 +319,6 @@ export function usePreview({ appendConsole, dispatch, setArchiveSessions, onOpen
     markChangedElsewhere,
     setPreviewTitle,
     relinkPreviewAudio,
-    removePreviewAudio,
     setPreviewAudioKept,
     handleAudioStateChange,
     handleScrollTopChange,

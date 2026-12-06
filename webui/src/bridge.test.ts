@@ -26,7 +26,6 @@ describe('createBridge', () => {
       onDismissNewKey,
       onBatchDone,
       onFileDone,
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
@@ -46,7 +45,6 @@ describe('createBridge', () => {
     bridge.setCurrentFile({ id: 'abc', index: 0, total: 1 });
     bridge.setWorkTotals({ chunks: 4, macro: 2 });
     bridge.updateWorkDone({ kind: 'chunks', done: 1, total: 4 });
-    bridge.registerStepTime({ kind: 'chunks', seconds: 3.5, done: 1, total: 4 });
     bridge.updateProgress(0.42);
     bridge.fileDone({ id: 'abc', index: 0, output_html: 'out.html', output_dir: 'dist' });
     bridge.processDone({ completed: 1, failed: 0, total: 1 });
@@ -71,7 +69,6 @@ describe('createBridge', () => {
       onDismissNewKey,
       onBatchDone: vi.fn(),
       onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
@@ -94,7 +91,6 @@ describe('createBridge', () => {
       onDismissNewKey: vi.fn(),
       onBatchDone: vi.fn(),
       onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
       onBatchStart,
     });
 
@@ -115,7 +111,6 @@ describe('createBridge', () => {
       onDismissNewKey: vi.fn(),
       onBatchDone: vi.fn(),
       onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
@@ -140,7 +135,6 @@ describe('createBridge', () => {
       onDismissNewKey: vi.fn(),
       onBatchDone: vi.fn(),
       onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
@@ -172,7 +166,6 @@ describe('createBridge', () => {
       onDismissNewKey: vi.fn(),
       onBatchDone,
       onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
@@ -210,39 +203,11 @@ describe('createBridge', () => {
       onBatchDone: vi.fn(),
       onFileDone: vi.fn(),
       onFileFailed,
-      onFilesDropped: vi.fn(),
       onBatchStart: vi.fn(),
     });
 
     bridge.fileFailed({ id: 'abc', index: 0, error: 'Test error' });
 
     expect(onFileFailed).toHaveBeenCalledWith({ id: 'abc', index: 0, error: 'Test error' });
-  });
-
-  it('forwards apiUsageUpdated to onApiUsageUpdated option', () => {
-    const onApiUsageUpdated = vi.fn();
-    const bridge = createBridge({
-      dispatch: vi.fn(),
-      appendConsole: vi.fn(),
-      onRegenerate: vi.fn(),
-      onAskNewKey: vi.fn(),
-      onDismissNewKey: vi.fn(),
-      onBatchDone: vi.fn(),
-      onFileDone: vi.fn(),
-      onFilesDropped: vi.fn(),
-      onBatchStart: vi.fn(),
-      onApiUsageUpdated,
-    });
-
-    const dummyUsage = {
-      quota_date: '2026-09-02',
-      next_reset_info: 'Reset quote: ore 09:00',
-      keys: [],
-      estimated_sbobine_remaining: 3,
-      is_degraded_mode: false,
-    };
-
-    bridge.apiUsageUpdated?.(dummyUsage);
-    expect(onApiUsageUpdated).toHaveBeenCalledWith(dummyUsage);
   });
 });
