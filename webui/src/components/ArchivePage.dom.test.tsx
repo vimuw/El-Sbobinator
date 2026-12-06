@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { describe, expect, it, vi } from 'vitest';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { ArchivePage } from './ArchivePage';
+import { ConfirmActionModal } from './modals/ConfirmActionModal';
+import { NotificationDropdown } from './NotificationDropdown';
 
 const motionCache = new Map<string, React.ComponentType<Record<string, unknown>>>();
 vi.mock('motion/react', () => ({
@@ -13,7 +15,20 @@ vi.mock('motion/react', () => ({
         motionCache.set(
           tag,
           React.forwardRef((props: Record<string, unknown>, ref: unknown) => {
-            const { initial: _i, animate: _a, exit: _e, transition: _t, layout: _l, variants: _v, layoutId: _li, whileTap: _wt, whileHover: _wh, ...rest } = props;
+            const {
+              initial: _i,
+              animate: _a,
+              exit: _e,
+              transition: _t,
+              layout: _l,
+              variants: _v,
+              layoutId: _li,
+              whileTap: _wt,
+              whileHover: _wh,
+              onAnimationStart: _as,
+              onAnimationComplete: _ac,
+              ...rest
+            } = props;
             return React.createElement(tag, { ...rest, ref: ref as React.Ref<unknown> });
           })
         );
@@ -870,6 +885,121 @@ describe('ArchivePage', () => {
     });
     expect(preventAfterReturn).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(restoredRootInput);
+  });
+
+  it('ignores / behind open modals, editor overlays and dialogs, while keeping / active when NotificationDropdown is closed', () => {
+    const lesson = makeSession('s1', 'Istologia 1');
+    const dispatchSlash = (target: EventTarget = document.body, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', {
+        key: '/',
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      const prevent = vi.spyOn(event, 'preventDefault');
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return { event, prevent };
+    };
+
+    const renderWithOverlays = ({
+      notificationsOpen = false,
+      confirmOpen = false,
+      editorOpen = false,
+    }: {
+      notificationsOpen?: boolean;
+      confirmOpen?: boolean;
+      editorOpen?: boolean;
+    } = {}) => (
+      <>
+        <ArchivePage
+          sessions={[lesson]}
+          folders={[]}
+          onFoldersChange={vi.fn()}
+          onPreview={vi.fn()}
+          onDeleteSession={vi.fn()}
+        />
+        <ConfirmActionModal
+          isOpen={confirmOpen}
+          title="Conferma eliminazione"
+          description="Vuoi eliminare questa sbobina?"
+          confirmLabel="Elimina"
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />
+        <NotificationDropdown
+          isOpen={notificationsOpen}
+          onClose={vi.fn()}
+          notifications={[]}
+          onMarkAsRead={vi.fn()}
+          onMarkAllAsRead={vi.fn()}
+          onDelete={vi.fn()}
+          onClearAll={vi.fn()}
+        />
+        {editorOpen && (
+          <div className="editor-fullpage">
+            <button type="button">Riproduci audio</button>
+          </div>
+        )}
+      </>
+    );
+
+    const { rerender } = render(renderWithOverlays());
+    const rootInput = screen.getByPlaceholderText('Cerca per nome...');
+
+    // NotificationDropdown stays mounted in App.tsx with role="dialog" + inert when closed:
+    // '/' must still focus the archive search input.
+    const closedNotifSlash = dispatchSlash();
+    expect(closedNotifSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Opening NotificationDropdown blocks '/'.
+    act(() => { rootInput.blur(); });
+    rerender(renderWithOverlays({ notificationsOpen: true }));
+    const openNotifSlash = dispatchSlash();
+    expect(openNotifSlash.prevent).not.toHaveBeenCalled();
+    expect(openNotifSlash.event.defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(rootInput);
+
+    // ConfirmActionModal blocks '/' even when focus is on a non-editable modal button.
+    rerender(renderWithOverlays({ confirmOpen: true }));
+    const cancelConfirm = screen.getByRole('button', { name: 'Annulla' });
+    cancelConfirm.focus();
+    const confirmSlash = dispatchSlash(cancelConfirm);
+    expect(confirmSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(cancelConfirm);
+
+    // EditorFullPage (.editor-fullpage) blocks '/' and Shift+/ when focus is on a toolbar/player button.
+    rerender(renderWithOverlays({ editorOpen: true }));
+    const playBtn = screen.getByRole('button', { name: 'Riproduci audio' });
+    playBtn.focus();
+    const editorSlash = dispatchSlash(playBtn, { shiftKey: true });
+    expect(editorSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(playBtn);
+
+    // Closing external overlays restores '/'.
+    rerender(renderWithOverlays());
+    const restoredSlash = dispatchSlash();
+    expect(restoredSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
+
+    // Opening a modal without role="dialog" (FolderModal -> .modal-card) also blocks '/'.
+    act(() => { rootInput.blur(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Nuova raccolta' }));
+    const cancelFolder = screen.getByRole('button', { name: 'Annulla' });
+    cancelFolder.focus();
+    const folderModalSlash = dispatchSlash(cancelFolder);
+    expect(folderModalSlash.prevent).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(cancelFolder);
+
+    fireEvent.click(cancelFolder);
+    if (document.activeElement instanceof HTMLElement) {
+      act(() => { (document.activeElement as HTMLElement).blur(); });
+    }
+    const afterFolderModalSlash = dispatchSlash();
+    expect(afterFolderModalSlash.prevent).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(rootInput);
   });
 
 });

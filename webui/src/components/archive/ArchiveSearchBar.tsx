@@ -24,6 +24,23 @@ export interface ArchiveSearchBarProps {
   belowInput?: React.ReactNode;
 }
 
+const BLOCKING_OVERLAY_SELECTOR = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[aria-modal="true"]',
+  '.modal-card',
+  '.editor-fullpage',
+].join(', ');
+
+const INACTIVE_SUBTREE_SELECTOR = '[inert], [hidden], [aria-hidden="true"]';
+
+function hasActiveOverlay(): boolean {
+  for (const el of document.querySelectorAll(BLOCKING_OVERLAY_SELECTOR)) {
+    if (!el.closest(INACTIVE_SUBTREE_SELECTOR)) return true;
+  }
+  return false;
+}
+
 export function ArchiveSearchBar({
   search,
   onSearchChange,
@@ -47,13 +64,13 @@ export function ArchiveSearchBar({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (!target) return;
       const tag = target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return;
       const input = searchInputRef.current;
-      if (!input) return;
+      if (!input || input.closest(INACTIVE_SUBTREE_SELECTOR) || hasActiveOverlay()) return;
       e.preventDefault();
       input.focus();
     };
