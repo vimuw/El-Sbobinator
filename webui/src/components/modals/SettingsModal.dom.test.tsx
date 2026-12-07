@@ -569,6 +569,75 @@ describe('SettingsModal — main-section interactions', () => {
   });
 });
 
+describe('SettingsModal — keyboard in the dialogs it opens', () => {
+  afterEach(() => {
+    setHostCapabilities(DEFAULT_CAPABILITIES);
+  });
+
+  /** Fires Tab like a browser: returns whether a handler took the key (prevented its default move). */
+  const pressTab = (target: Element, shiftKey = false) => !fireEvent.keyDown(target, { key: 'Tab', shiftKey });
+
+  it('leaves Tab inside "Rimuovi chiave API", so "Rimuovi" stays reachable', () => {
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni chiave principale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi chiave' }));
+
+    const confirm = screen.getByRole('alertdialog', { name: 'Rimuovi chiave API' });
+    const cancel = within(confirm).getByRole('button', { name: 'Annulla' });
+    const remove = within(confirm).getByRole('button', { name: 'Rimuovi' });
+    expect(document.activeElement).toBe(cancel);
+
+    // Between the confirm's own controls the browser moves the focus: nobody takes the key.
+    expect(pressTab(cancel)).toBe(false);
+    expect(document.activeElement).toBe(cancel);
+
+    // At the confirm's edges its own trap wraps, and the Settings card behind keeps out.
+    remove.focus();
+    expect(pressTab(remove)).toBe(true);
+    expect(confirm.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Chiudi finestra' }));
+  });
+
+  it('leaves Tab inside "Segnala un problema" opened from Assistenza', async () => {
+    setHostCapabilities({ ...DEFAULT_CAPABILITIES, reportByEmail: false });
+    render(<SettingsModal {...makeProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Assistenza/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Segnala un problema' }));
+    });
+
+    const feedback = screen.getByTestId('feedback-dialog');
+    const message = feedback.querySelector<HTMLElement>('[data-autofocus]')!;
+    expect(document.activeElement).toBe(message);
+
+    expect(pressTab(message)).toBe(false);
+    expect(document.activeElement).toBe(message);
+
+    // "Annulla" is the last enabled control while "Invia" waits for a message: the form wraps it.
+    const cancel = within(feedback).getByRole('button', { name: 'Annulla' });
+    cancel.focus();
+    expect(pressTab(cancel)).toBe(true);
+    expect(feedback.contains(document.activeElement)).toBe(true);
+  });
+
+  it('traps Tab in the Settings card again once the confirm has closed', () => {
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890' })} />);
+    const settings = screen.getByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni chiave principale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi chiave' }));
+    const confirm = screen.getByRole('alertdialog', { name: 'Rimuovi chiave API' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Annulla' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    onTestFinished(() => outside.remove());
+    outside.focus();
+    expect(pressTab(outside)).toBe(true);
+    expect(settings.contains(document.activeElement)).toBe(true);
+  });
+});
+
 describe('SettingsModal — model section', () => {
   it('shows the 3.6 Flash default badge and the "Più lento" note of the slower models', async () => {
     const models = [

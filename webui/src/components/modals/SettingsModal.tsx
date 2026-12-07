@@ -1,5 +1,5 @@
 import { reportClientError } from '../../diagnostics';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud, Sun, Moon } from 'lucide-react';
 import type { ApiUsageResult, ModelOption } from '../../bridge';
@@ -18,6 +18,7 @@ import { SettingsDivider, SettingsPageHeader, SettingsSectionHeading, StatusBadg
 
 import { useSettingsStorage } from '../../hooks/useSettingsStorage';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { APP_VERSION, GITHUB_RELEASES_URL, WEB_PREVIEW_BUILD, WEB_PRIVACY_PATH } from '../../branding';
 import { largeModalCard, modalBackdrop } from '../../motion';
 
@@ -94,7 +95,12 @@ const TAB_HEADERS: Record<TabType, { title: string; description: string }> = {
 // frames on a slow machine. Starting the entrance on mount would spend that time off-screen and
 // show the card already half-faded in, so it waits in its initial pose until a frame has been
 // painted. Only this wrapper re-renders when it starts: the children keep their identity.
-const SettingsCard: React.FC<{ className: string; children: React.ReactNode }> = ({ className, children }) => {
+const SettingsCard: React.FC<{
+  className: string;
+  dialogRef: React.RefObject<HTMLDivElement | null>;
+  labelledBy: string;
+  children: React.ReactNode;
+}> = ({ className, dialogRef, labelledBy, children }) => {
   const [hasPainted, setHasPainted] = useState(false);
   useEffect(() => {
     let nextFrame = 0;
@@ -108,6 +114,11 @@ const SettingsCard: React.FC<{ className: string; children: React.ReactNode }> =
   }, []);
   return (
     <motion.div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      tabIndex={-1}
       initial={largeModalCard.initial}
       animate={hasPainted ? largeModalCard.animate : largeModalCard.initial}
       exit={largeModalCard.exit}
@@ -164,7 +175,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const settingsSnapshotRef = useRef<SettingsSnapshot | null>(null);
   const wasOpenRef = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  useDialogFocusTrap(dialogRef, isOpen);
 
   const updateMoreBelow = useCallback(() => {
     const el = contentRef.current;
@@ -412,6 +426,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
 
             <SettingsCard
+              dialogRef={dialogRef}
+              labelledBy={titleId}
               className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md md:max-w-4xl h-[85vh] md:h-[80vh] overflow-hidden flex flex-col md:flex-row`}
             >
               <nav
@@ -421,7 +437,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 <div className="hidden md:flex items-center gap-2 px-3 py-2.5 mb-3 border-b border-[var(--border-subtle)]">
                   <Settings className="w-5 h-5 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
-                  <span role="heading" aria-level={2} className="font-semibold text-base text-[var(--text-primary)]">
+                  <span id={titleId} role="heading" aria-level={2} className="font-semibold text-base text-[var(--text-primary)]">
                     Impostazioni
                   </span>
                 </div>

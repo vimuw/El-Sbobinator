@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Key, X } from 'lucide-react';
 import { GEMINI_KEY_PATTERN } from '../../utils';
@@ -11,6 +11,7 @@ interface NewKeyModalProps {
 
 export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
   const [newKeyInput, setNewKeyInput] = useState('');
+  const titleId = useId();
   // Progress stays in the browser and the typed key serves this run only.
 
   useEffect(() => {
@@ -58,12 +59,15 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
           />
           <motion.div
             {...modalCard}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             <div className="modal-header">
               <div className="flex items-center gap-3 min-w-0">
                 <Key className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-                <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">Esaurimento quota</h2>
+                <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">Esaurimento quota</h2>
               </div>
               <button
                 onClick={handleClose}

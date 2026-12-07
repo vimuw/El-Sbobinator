@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, Info, X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
@@ -21,6 +21,7 @@ interface DuplicateFileModalProps {
 }
 
 export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateFileModalProps) {
+  const titleId = useId();
   useEffect(() => {
     if (!prompt) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -43,12 +44,16 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
           />
           <motion.div
             {...modalCard}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             {prompt.kind === 'in-queue' ? (
-              <InQueueVariant filenames={prompt.filenames} onDismiss={onDismiss} />
+              <InQueueVariant titleId={titleId} filenames={prompt.filenames} onDismiss={onDismiss} />
             ) : (
               <AlreadyProcessedVariant
+                titleId={titleId}
                 matches={prompt.matches}
                 alsoInQueue={prompt.alsoInQueue}
                 onDismiss={onDismiss}
@@ -62,14 +67,14 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
   );
 }
 
-function InQueueVariant({ filenames, onDismiss }: { filenames: string[]; onDismiss: () => void }) {
+function InQueueVariant({ titleId, filenames, onDismiss }: { titleId: string; filenames: string[]; onDismiss: () => void }) {
   const count = filenames.length;
   return (
     <>
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
           <Info className="w-5 h-5 shrink-0 text-[var(--text-muted)]" />
-          <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
             {count === 1 ? '1 file già in coda' : `${count} file già in coda`}
           </h2>
         </div>
@@ -107,11 +112,13 @@ function InQueueVariant({ filenames, onDismiss }: { filenames: string[]; onDismi
 }
 
 function AlreadyProcessedVariant({
+  titleId,
   matches,
   alsoInQueue,
   onDismiss,
   onAddAgain,
 }: {
+  titleId: string;
   matches: AlreadyProcessedMatch[];
   alsoInQueue?: string[];
   onDismiss: () => void;
@@ -139,7 +146,7 @@ function AlreadyProcessedVariant({
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
           <AlertCircle className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-          <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
             {subtitle}
           </h2>
         </div>

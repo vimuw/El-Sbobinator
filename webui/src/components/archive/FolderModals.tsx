@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Trash2, X } from 'lucide-react';
 import type { ArchiveFolder } from '../../bridge';
@@ -7,6 +7,7 @@ import { getFolderColor, NEUTRAL_FOLDER_COLOR } from '../../archiveFolders';
 import { modalBackdrop, modalCard } from '../../motion';
 import { getHostCapabilities } from '../../hostCapabilities';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 
 interface FolderModalProps {
@@ -23,6 +24,9 @@ export function FolderModal({ state, onClose, onSave, folders = [] }: FolderModa
   const parent = folders.find(folder => folder.id === parentId);
   const previewColor = color || (parent ? getFolderColor(parent, folders) : NEUTRAL_FOLDER_COLOR);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialogFocusTrap(dialogRef, true, { autoFocus: false });
 
   useEffect(() => {
     setName(state.type === 'edit' ? state.folder.name : '');
@@ -63,6 +67,11 @@ export function FolderModal({ state, onClose, onSave, folders = [] }: FolderModa
         data-testid="folder-modal-backdrop"
       />
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         {...modalCard}
         className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col`}
         onClick={e => e.stopPropagation()}
@@ -71,7 +80,7 @@ export function FolderModal({ state, onClose, onSave, folders = [] }: FolderModa
         <div className="modal-header">
           <div className="flex items-center gap-3 min-w-0">
             <span className="folder-color-dot" style={{ '--folder-color': previewColor } as React.CSSProperties} />
-            <h2 className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
               {state.type === 'create' ? 'Nuova raccolta' : 'Modifica raccolta'}
             </h2>
           </div>
@@ -179,6 +188,9 @@ export function DeleteFolderConfirmModal({
   childCount = 0,
 }: DeleteFolderConfirmModalProps) {
   const sessionCount = folder.session_dirs.length;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialogFocusTrap(dialogRef, true);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -198,6 +210,11 @@ export function DeleteFolderConfirmModal({
         className="modal-overlay absolute inset-0"
       />
       <motion.div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         {...modalCard}
         className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
@@ -205,7 +222,7 @@ export function DeleteFolderConfirmModal({
         <div className="modal-header">
           <div className="flex items-center gap-3 min-w-0">
             <Trash2 className="w-5 h-5 shrink-0" style={{ color: 'var(--error-text)' }} aria-hidden="true" />
-            <h2 className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
               Eliminare questa raccolta?
             </h2>
           </div>
@@ -274,6 +291,9 @@ export function DeleteMultipleSessionsConfirmModal({
   const count = sessions.length;
   const previewList = sessions.slice(0, 5);
   const remainingCount = count - previewList.length;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialogFocusTrap(dialogRef, true);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -293,6 +313,11 @@ export function DeleteMultipleSessionsConfirmModal({
         className="modal-overlay absolute inset-0"
       />
       <motion.div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         {...modalCard}
         className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}
@@ -300,7 +325,7 @@ export function DeleteMultipleSessionsConfirmModal({
         <div className="modal-header">
           <div className="flex items-center gap-3 min-w-0">
             <Trash2 className="w-5 h-5 shrink-0" style={{ color: 'var(--error-text)' }} aria-hidden="true" />
-            <h2 className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
               {count === 1 ? 'Eliminare questa sbobina?' : `Eliminare ${count} sbobine?`}
             </h2>
           </div>

@@ -34,6 +34,7 @@ import { ConfirmActionModal } from './components/modals/ConfirmActionModal';
 import { DuplicateFileModal } from './components/modals/DuplicateFileModal';
 import { NavSidebar, type ActivePage } from './components/NavSidebar';
 import { NotificationDropdown } from './components/NotificationDropdown';
+import { MountSignal } from './components/MountSignal';
 import { usePhoneLayout } from './hooks/usePhoneLayout';
 import { EditorFullPageChunk } from './editorPreload';
 import type { SettingsTab } from './components/modals/SettingsModal';
@@ -455,10 +456,24 @@ export default function App() {
     if (f.status === 'done') void refreshArchiveSessions();
   }, [refreshArchiveSessions]);
 
+  // The page behind turns inert only once the lazy overlay is in the page: going inert while its
+  // chunk still loads drops the focus to <body>, and Impostazioni's focus trap would then return
+  // the focus there on close instead of to the control that opened it.
+  const [isSettingsMounted, setIsSettingsMounted] = useState(false);
+  const [isPreviewMounted, setIsPreviewMounted] = useState(false);
+  const markSettingsMounted = useCallback(() => setIsSettingsMounted(true), []);
+  const markPreviewMounted = useCallback(() => setIsPreviewMounted(true), []);
+  const isFullscreenOverlayOpen = (isSettingsOpen && isSettingsMounted) || (preview.content !== null && isPreviewMounted);
+
   // Full motion even when Windows "Animation effects" is off: the workflow relies on it.
   return (
     <MotionConfig reducedMotion="never">
     <div className="app-shell overflow-hidden font-sans flex flex-row bg-[var(--bg-base)] text-[var(--text-secondary)]">
+      <div
+        className="app-shell-backdrop flex flex-row flex-1 min-w-0 h-full overflow-hidden"
+        inert={isFullscreenOverlayOpen || undefined}
+        aria-hidden={isFullscreenOverlayOpen || undefined}
+      >
       <NavSidebar
         activePage={activePage}
         setActivePage={setActivePage}
@@ -573,6 +588,7 @@ export default function App() {
           </motion.main>
         )}
       </div>
+      </div>
 
       <RegenerateModal
         prompt={regeneratePrompt}
@@ -639,6 +655,7 @@ export default function App() {
               setMode: setThemeMode,
             }}
           />
+          <MountSignal onMount={markSettingsMounted} />
         </React.Suspense>
       )}
       {shouldRenderPreview && (
@@ -674,6 +691,7 @@ export default function App() {
             onScrollTopChange={handleScrollTopChange}
             saveControllerRef={editorControllerRef}
           />
+          <MountSignal onMount={markPreviewMounted} />
         </React.Suspense>
       )}
       <NotificationDropdown

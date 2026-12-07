@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { useId, useMemo, useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, FileText, FolderPlus, Plus, Search, X } from 'lucide-react';
 import type { ArchiveFolder, ArchiveSession } from '../../bridge';
@@ -25,6 +25,7 @@ export function AddSessionsToFolderModal({
   const [search, setSearch] = useState('');
   const [selectedDirs, setSelectedDirs] = useState<Set<string>>(new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const timer = setTimeout(() => searchInputRef.current?.focus(), 80);
@@ -94,6 +95,9 @@ export function AddSessionsToFolderModal({
       />
       <motion.div
         {...modalCard}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-lg max-h-[86vh] overflow-hidden flex flex-col`}
         onClick={e => e.stopPropagation()}
       >
@@ -104,7 +108,7 @@ export function AddSessionsToFolderModal({
               className="folder-color-dot"
               style={{ '--folder-color': folder.color || DEFAULT_FOLDER_COLOR } as React.CSSProperties}
             />
-            <h2 className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
               Aggiungi lezioni a <span style={{ color: folder.color || DEFAULT_FOLDER_COLOR }}>{folder.name}</span>
             </h2>
           </div>

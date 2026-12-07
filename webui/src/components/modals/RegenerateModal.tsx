@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, X } from 'lucide-react';
 import { modalBackdrop, modalCard } from '../../motion';
@@ -10,6 +10,7 @@ interface RegenerateModalProps {
 }
 
 export function RegenerateModal({ prompt, onAnswer, onDismiss }: RegenerateModalProps) {
+  const titleId = useId();
   useEffect(() => {
     if (!prompt) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -32,12 +33,15 @@ export function RegenerateModal({ prompt, onAnswer, onDismiss }: RegenerateModal
           />
           <motion.div
             {...modalCard}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             <div className="modal-header">
               <div className="flex items-center gap-3 min-w-0">
                 <AlertCircle className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-                <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+                <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
                   {prompt.mode === 'completed' ? 'Versione già pronta' : 'Ripresa disponibile'}
                 </h2>
               </div>

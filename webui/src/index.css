@@ -7072,7 +7072,8 @@ svg.lucide-cloud {
 /* Phone navigation: the sidebar becomes a bar at the bottom, so every page gets its 54px back.
    Its inline sizes are the desktop ones, hence !important. */
 @media (max-width: 640px) {
-  .app-shell {
+  .app-shell,
+  .app-shell-backdrop {
     flex-direction: column-reverse;
   }
 
