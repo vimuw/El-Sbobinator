@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Key, X } from 'lucide-react';
 import { GEMINI_KEY_PATTERN } from '../../utils';
-import { modalCard } from '../../motion';
+import { modalBackdrop, modalCard } from '../../motion';
 
 interface NewKeyModalProps {
   isOpen: boolean;
@@ -51,14 +51,9 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            {...modalBackdrop}
             className="modal-overlay absolute inset-0"
           />
           <motion.div
@@ -131,7 +126,7 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
               </button>
             </div>
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

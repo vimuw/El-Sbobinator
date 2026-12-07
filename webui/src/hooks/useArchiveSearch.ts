@@ -41,7 +41,7 @@ export function useArchiveSearch({
 
   const sortSessions = useCallback(
     (arr: ArchiveSession[]) => {
-      const q = search.trim().toLowerCase();
+      const q = fullTextMode ? '' : search.trim().toLowerCase();
       const filtered = arr.filter((s) => (!q || s.name.toLowerCase().includes(q)) && (!audioOnly || keptAudioBytes(s) > 0));
       return [...filtered].sort((a, b) => {
         if (sort === 'audio_size') {
@@ -62,7 +62,7 @@ export function useArchiveSearch({
         return tb - ta;
       });
     },
-    [search, sort, audioOnly, editorSessionsMap]
+    [fullTextMode, search, sort, audioOnly, editorSessionsMap]
   );
 
   const allSortedSessions = useMemo(() => sortSessions(sessions), [sessions, sortSessions]);

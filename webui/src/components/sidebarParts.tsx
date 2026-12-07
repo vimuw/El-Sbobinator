@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence, type Variants } from 'motion/react';
-import { DURATION } from '../motion';
+import { DURATION, enterTransition, exitTransition } from '../motion';
 import { POPOVER_CARET_HEIGHT } from './sidebarCaret';
+import { useTooltipGroup } from './TooltipGroup';
 
 // Pieces shared by the sidebar's own buttons and by the account button beside them.
 
@@ -29,15 +30,40 @@ export function SidebarTooltip({
   disabled?: boolean;
   placement?: 'right' | 'top';
 }) {
+  const id = useId();
+  const group = useTooltipGroup();
   const [visible, setVisible] = useState(false);
+  const [enteredWarm, setEnteredWarm] = useState(false);
+
+  useEffect(() => {
+    if (disabled) {
+      setVisible(false);
+      group?.close(id);
+    }
+  }, [disabled, group, id]);
+
+  useEffect(() => () => { group?.close(id); }, [group, id]);
+
+  const enter = enteredWarm ? { duration: 0 } : enterTransition(DURATION.fast);
+  const exit = group?.hasActivePeer(id) ? { duration: 0 } : exitTransition;
+
   return (
     <span
       className="sidebar-tooltip-anchor"
       onMouseEnter={() => {
-        if (!disabled) setVisible(true);
+        if (disabled) return;
+        setEnteredWarm(group?.isWarm(id) ?? false);
+        group?.open(id);
+        setVisible(true);
       }}
-      onMouseLeave={() => setVisible(false)}
-      onClick={() => setVisible(false)}
+      onMouseLeave={() => {
+        group?.close(id);
+        setVisible(false);
+      }}
+      onClick={() => {
+        group?.close(id);
+        setVisible(false);
+      }}
       style={{ position: 'relative', display: 'block' }}
     >
       {children}
@@ -45,10 +71,9 @@ export function SidebarTooltip({
         {visible && !disabled && (
           <motion.span
             className={`sidebar-tooltip ${placement === 'top' ? 'placement-top' : ''}`.trim()}
-            initial={{ opacity: 0, x: -4 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -4 }}
-            transition={{ duration: DURATION.fast }}
+            initial={enteredWarm ? false : { opacity: 0, x: -4 }}
+            animate={{ opacity: 1, x: 0, transition: enter }}
+            exit={{ opacity: 0, x: -4, transition: exit }}
           >
             {label}
           </motion.span>

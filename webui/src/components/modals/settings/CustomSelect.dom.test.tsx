@@ -79,14 +79,13 @@ describe('CustomSelect', () => {
     expect(onChange).toHaveBeenCalledWith('m2');
   });
 
-  it('closes with a short exit instead of vanishing, no longer clickable meanwhile', async () => {
+  it('closes with an interruptible Motion exit before unmounting', async () => {
     render(<CustomSelect value="m1" onChange={vi.fn()} options={options} />);
-    fireEvent.click(screen.getByRole('button', { name: /Model One/i }));
+    const trigger = screen.getByRole('button', { name: /Model One/i });
+    fireEvent.click(trigger);
     const listbox = screen.getByRole('listbox');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(listbox.isConnected).toBe(true);
-    expect(listbox.classList.contains('popover-closing')).toBe(true);
-    expect(listbox.hasAttribute('inert')).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
     await waitFor(() => expect(listbox.isConnected).toBe(false));
   });
 
@@ -145,5 +144,84 @@ describe('CustomSelect', () => {
     fireEvent.click(trigger);
 
     expect(screen.getAllByText('Default').length).toBe(1);
+  });
+
+  describe('keyboard', () => {
+    const enabledOption = (name: RegExp) => screen.getByRole('option', { name });
+
+    it('opens with ArrowDown on the closed trigger and focuses the selected option', async () => {
+      render(<CustomSelect value="m2" onChange={vi.fn()} options={options} />);
+      const trigger = screen.getByRole('button', { name: /Model Two/i });
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      await waitFor(() => expect(document.activeElement).toBe(enabledOption(/Model Two/i)));
+    });
+
+    it('opens with ArrowUp too, on the first option when none is selected', async () => {
+      render(<CustomSelect value="missing" onChange={vi.fn()} options={options} />);
+      const trigger = screen.getAllByRole('button')[0];
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+      await waitFor(() => expect(document.activeElement).toBe(enabledOption(/Model One/i)));
+    });
+
+    it('moves between enabled options with the arrows, wrapping, and jumps with Home and End', () => {
+      render(<CustomSelect value="m1" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: /Model One/i }));
+      const one = enabledOption(/Model One/i);
+      const two = enabledOption(/Model Two/i);
+
+      one.focus();
+      fireEvent.keyDown(one, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(two);
+      // "Disabled Model" is skipped: from the last enabled option the focus wraps to the first.
+      fireEvent.keyDown(two, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(one);
+      fireEvent.keyDown(one, { key: 'ArrowUp' });
+      expect(document.activeElement).toBe(two);
+      fireEvent.keyDown(two, { key: 'Home' });
+      expect(document.activeElement).toBe(one);
+      fireEvent.keyDown(one, { key: 'End' });
+      expect(document.activeElement).toBe(two);
+    });
+
+    it('enters an open menu from the trigger: ArrowDown on the first option, ArrowUp on the last', () => {
+      render(<CustomSelect value="m1" onChange={vi.fn()} options={options} />);
+      const trigger = screen.getByRole('button', { name: /Model One/i });
+      fireEvent.click(trigger);
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'ArrowUp' });
+      expect(document.activeElement).toBe(enabledOption(/Model Two/i));
+
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(enabledOption(/Model One/i));
+    });
+
+    it('closes on Escape from an option, gives the focus back to the trigger and keeps the key from the dialog around it', async () => {
+      const outer = vi.fn();
+      render(
+        <div onKeyDown={outer}>
+          <CustomSelect value="m1" onChange={vi.fn()} options={options} />
+        </div>,
+      );
+      const trigger = screen.getByRole('button', { name: /Model One/i });
+      fireEvent.click(trigger);
+      const one = enabledOption(/Model One/i);
+      one.focus();
+      fireEvent.keyDown(one, { key: 'Escape' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(trigger);
+      expect(outer).not.toHaveBeenCalled();
+    });
+
+    it('ignores the arrows while disabled', () => {
+      render(<CustomSelect value="m1" onChange={vi.fn()} options={options} disabled />);
+      const trigger = screen.getByRole('button', { name: /Model One/i });
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('listbox')).toBeNull();
+    });
   });
 });

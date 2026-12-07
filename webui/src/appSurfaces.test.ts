@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DOCUMENT_FORMATTING } from './documentFormatting';
-import { DURATION, EASE_IN, EASE_OUT } from './motion';
+import { DURATION, EASE_OUT } from './motion';
 
 const theme = readFileSync(new URL('./theme.css', import.meta.url), 'utf8');
 const stylesheet = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -231,8 +231,11 @@ describe('app surfaces', () => {
     }
     // Text in the primary's white sits on the primary's green; the accent green, lighter in the
     // dark theme, fills only icons, which need 3:1.
-    const icons = new Set(['.dropzone-card:hover .dropzone-icon, .dropzone-card:focus-visible .dropzone-icon',
-      '.dropzone-icon-wrap.is-live .dropzone-icon']);
+    const icons = new Set([
+      '.dropzone-card:focus-visible .dropzone-icon',
+      '.dropzone-card:hover .dropzone-icon',
+      '.dropzone-icon-wrap.is-live .dropzone-icon',
+    ]);
     const offenders: string[] = [];
     for (const [, rawSelector, body] of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const selector = rawSelector.trim().replace(/\s+/g, ' ');
@@ -259,6 +262,26 @@ describe('app surfaces', () => {
     // field opened a space wider and pushed the Autosave pill beside it.
     expect(index).toMatch(/\n\.editor-fullpage-title-field::after \{[^}]*content: attr\(data-value\) ' ';/);
     expect(rule('.editor-fullpage-title-button::after')).toMatch(/^\s*content: ' ';\s*white-space: pre;\s*$/);
+  });
+
+  it('draws every editor heading with the document typography that copy, .docx and Docs receive', () => {
+    // The editor shows what the export gets: no interface font, tracking or phone-only size on
+    // H1-H6, at any width.
+    const headingRules = [...index.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => selector.split(',').some(part => /\.tiptap-editor h[1-6](?:\s*$|:)/.test(part.trim())));
+    expect(headingRules.length).toBeGreaterThanOrEqual(7);
+    for (const [, selector, body] of headingRules) {
+      const name = selector.trim().replace(/\s+/g, ' ');
+      const family = body.match(/font-family:\s*([^;]+);/)?.[1];
+      const tracking = body.match(/letter-spacing:\s*([^;]+);/)?.[1];
+      const size = body.match(/font-size:\s*([^;]+);/)?.[1];
+      if (family) expect(family, name).toBe('var(--document-font-family), sans-serif');
+      if (tracking) expect(tracking, name).toBe('normal');
+      if (size) expect(size, name).toMatch(/^var\(--document-h[1-6]-size\)$/);
+    }
+    const shared = index.match(/\.tiptap-editor h1,\s*\.tiptap-editor h2,\s*\.tiptap-editor h3,\s*\.tiptap-editor h4,\s*\.tiptap-editor h5,\s*\.tiptap-editor h6 \{([^}]*)\}/)?.[1];
+    expect(shared).toMatch(/font-family: var\(--document-font-family\), sans-serif;/);
+    expect(shared).toMatch(/letter-spacing: normal;/);
   });
 
   it('writes the editor header\'s tinted Copia documento in a green that reads on its tint, hover included', () => {
@@ -344,8 +367,8 @@ describe('app surfaces', () => {
       '.search-highlight', '.search-highlight-active',
       ':root[data-theme="dark"] .search-highlight', ':root[data-theme="dark"] .search-highlight-active',
       // Drawn over arbitrary content or colours: images, the logo, the progress shimmer.
-      '.editor-image-resize-handle', '.app-logo', '.phase-segment-fill.is-live::after',
-      '.phase-segment-fill.is-live::before', '.phase-segment-fill.is-settled::after',
+      '.editor-image-resize-handle', '.app-logo', '.phase-segment.is-live::after',
+      '.phase-segment.is-live::before', '.phase-segment.is-settled::after',
       // A user's folder colour, mixed towards black or white for legibility.
       '.folder-indicator-chip', '[data-theme="dark"] .folder-indicator-chip',
       // The red slash of the "no colour" swatch, and the white knob every switch shares.
@@ -501,7 +524,7 @@ describe('app surfaces', () => {
       expect(token(lightTheme, `--duration-${name}`), name).toBe(`${Math.round(seconds * 1000)}ms`);
     }
     expect(token(lightTheme, '--ease-out')).toBe(`cubic-bezier(${EASE_OUT.join(', ')})`);
-    expect(token(lightTheme, '--ease-in')).toBe(`cubic-bezier(${EASE_IN.join(', ')})`);
+    expect(token(lightTheme, '--ease-in')).toBeUndefined();
 
     const offenders: string[] = [];
     for (const [, rawSelector, body] of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -626,7 +649,7 @@ describe('app surfaces', () => {
 
   it('keeps the running segment sheen moving across the whole fill', () => {
     // The sheen eased out and then held still for 45% of the beat, so the bar read as stopping halfway.
-    const sheen = rule('.phase-segment-fill.is-live::after')!;
+    const sheen = rule('.phase-segment.is-live::after')!;
     expect(token(sheen, 'animation')).toBe('processing-progress-sheen var(--processing-beat, 2.8s) linear infinite');
     const keyframes = index.match(/@keyframes processing-progress-sheen \{([\s\S]*?)\n\}/)![1];
     const stops = [...keyframes.matchAll(/([\w%, ]+)\{\s*transform: translateX\((-?\d+)%\);\s*\}/g)]
@@ -669,10 +692,19 @@ describe('app surfaces', () => {
 
     // Every control takes the ring from one rule; mouse focus shows none (:focus-visible).
     expect(rule(':focus-visible')).toMatch(/^\s*outline: var\(--focus-ring\);\s*outline-offset: var\(--focus-ring-offset\);\s*$/);
-    // Rules may move the ring inside (inset) where a container clips it, never restyle it.
-    // No ring: the document page, whose caret shows focus, and a radio whose framing choice
-    // card carries the ring. Outlines that are not focus: the active find match, an image resizing.
-    const noRing = new Set(['.tiptap-editor:focus-visible', '.settings-choice input:focus-visible']);
+    expect(token(lightTheme, '--focus-field-halo')).toContain('var(--focus-ring-color)');
+    // Rules may move the ring inside (inset) where a container clips it, or use the shared field
+    // focus halo on bordered text fields / open selects so they never show a double border.
+    const noRing = new Set([
+      '.tiptap-editor:focus-visible',
+      '.settings-choice input:focus-visible',
+      ':is(.app-input, .search-pill-input, .find-bar-input, .find-replace-dialog-input, .link-input):focus-visible',
+      '.custom-select-trigger[aria-expanded="true"]:focus-visible',
+    ]);
+    const fieldHaloSelectors = new Set([
+      '.app-input.is-settings-input.setup-key-input.is-valid:focus',
+      '.app-input.is-settings-input.setup-key-input.is-warning:focus',
+    ]);
     const otherOutlines = new Set(['.search-highlight-active', '.editor-image-resize-preview']);
     const offenders: string[] = [];
     for (const [, rawSelector, body] of [styles, stylesheet('./web/pages/privacy.css')].join('\n').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -689,8 +721,12 @@ describe('app surfaces', () => {
             ? !/^var\(--focus-ring-(?:offset|inset)\)$/.test(declared)
             : name.startsWith('outline-')
               ? !otherOutlines.has(selector)
-              // A box-shadow spread drawn as a ring, or a *-ring halo token, is a second focus style.
-              : focus && ((name === 'box-shadow' && /(?:^|,)\s*0 0 0 [1-9]/.test(declared)) || /var\(--(?!focus-ring)[\w-]*-ring\)/.test(declared));
+              // A box-shadow spread drawn as a ring, or a *-ring halo token, is a second focus style
+              // unless it uses the shared --focus-field-halo token (or validation field halo).
+              : focus && (
+                (name === 'box-shadow' && declared !== 'var(--focus-field-halo)' && !fieldHaloSelectors.has(selector) && /(?:^|,)\s*0 0 0 [1-9]/.test(declared))
+                || /var\(--(?!focus-ring)[\w-]*-ring\)/.test(declared)
+              );
         if (restyled) offenders.push(`${selector} { ${name}: ${declared} }`);
       }
     }
@@ -883,8 +919,8 @@ describe('app surfaces', () => {
     expect(index).not.toContain('folder-add-lessons-plus');
     expect(index).not.toContain('recent-session-arrow');
 
-    // Kebab menus do not stack generic scale(1.1) on top of icons with semantic animations.
-    expect(index).toMatch(/\.kebab-item:hover:not\(:disabled\) svg:not\([^)]*\.lucide-trash-2[^)]*\.lucide-download[^)]*\.lucide-x/);
+    // Kebab menus do not apply generic decorative scale(1.1) to icons on hover.
+    expect(index).not.toMatch(/\.kebab-item:hover[^{]*svg[^{]*\{[^}]*scale\(1\.1\)/);
 
     // Components do not re-introduce inline Tailwind group-hover transform overrides on centrally
     // animated Lucide icons (which caused double animations and missed @media (hover: hover)).
@@ -902,37 +938,36 @@ describe('app surfaces', () => {
     const mascot = stylesheet('./components/MascotSvg.css');
     const brandLogo = stylesheet('./components/BrandLogo.css');
 
-    // Remove every @media (hover: hover) { ... } block (with nested rule blocks) and verify no
-    // unguarded :hover selectors remain in MascotSvg.css or BrandLogo.css.
+    // Remove every @media (hover: hover) [and (pointer: fine)] { ... } block (with nested rule
+    // blocks) and verify no unguarded :hover selectors remain in MascotSvg.css or BrandLogo.css.
     const stripHoverMedia = (css: string) =>
-      css.replace(/@media\s*\(hover:\s*hover\)\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+      css.replace(/@media\s*\(hover:\s*hover\)(?:\s+and\s+\(pointer:\s*fine\))?\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
     expect(stripHoverMedia(mascot)).not.toMatch(/:hover\b/);
     expect(stripHoverMedia(brandLogo)).not.toMatch(/:hover\b/);
 
     // Keyboard focus micro-reactions stay active regardless of pointer hover capability,
-    // and both hover and focus keyframe animations stay suppressed after a click until reset.
+    // using crisp interruptible transitions instead of long hover keyframes.
     expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-sombrero\b/);
-    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
-    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
-    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
-    expect(mascot).toMatch(/\.brand-logo:hover:where\(:not\(\.has-clicked\)\)\s+\.mascot-shades-glint\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-arm-left\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-arm-right\b/);
+    expect(mascot).toMatch(/\.brand-logo:hover\s+\.mascot-sombrero\b/);
+    expect(mascot).not.toContain('mascot-home-glint');
 
-    // Each click-triggered glint uses its own defined @keyframes name distinct from hover's
-    // mascot-glint-sweep and from each other, so clicking while hovered restarts the glint and
-    // never collides with BrandLogo's mascot-react-glint animationend listener.
+    // Each glint animation uses its own defined @keyframes name so click reactions never collide
+    // with BrandLogo's mascot-react-glint animationend listener.
     const glintAnimation = (selector: string) =>
       mascot.match(new RegExp(`${escapeRegExp(selector)}\\s*\\{[^}]*animation:\\s*([\\w-]+)`))?.[1];
-    const hoverGlint = glintAnimation('.brand-logo:hover:where(:not(.has-clicked)) .mascot-shades-glint');
+    const waveGlint = glintAnimation('.brand-logo.is-waving .mascot-shades-glint');
     const toastGlint = glintAnimation('.brand-logo.is-toasting .mascot-shades-glint');
     const fiestaGlint = glintAnimation('.brand-logo.is-fiesta .mascot-shades-glint');
     const reactGlint = glintAnimation('.mascot-svg.is-reacting .mascot-shades-glint');
 
-    expect(hoverGlint).toBe('mascot-glint-sweep');
+    expect(waveGlint).toBe('mascot-glint-sweep');
     expect(reactGlint).toBe('mascot-react-glint');
     expect(toastGlint).toBeTruthy();
     expect(fiestaGlint).toBeTruthy();
-    expect(new Set([hoverGlint, toastGlint, fiestaGlint, reactGlint]).size).toBe(4);
-    for (const keyframe of [hoverGlint, toastGlint, fiestaGlint, reactGlint]) {
+    expect(new Set([waveGlint, toastGlint, fiestaGlint, reactGlint]).size).toBe(4);
+    for (const keyframe of [waveGlint, toastGlint, fiestaGlint, reactGlint]) {
       expect(mascot, `@keyframes ${keyframe}`).toMatch(new RegExp(`@keyframes\\s+${escapeRegExp(keyframe!)}\\s*\\{`));
     }
   });

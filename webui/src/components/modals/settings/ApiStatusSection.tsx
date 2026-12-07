@@ -18,11 +18,11 @@ export function ApiStatusSection({ apiUsage, isLoadingUsage }: ApiStatusSectionP
     : status === 'quota_exhausted' ? 'Quota giornaliera esaurita'
     : status === 'credential_error' ? 'Verifica la chiave API'
     : 'Stato API da verificare';
-  const description = !apiUsage ? 'Premi “Verifica connessione” per riprovare.'
+  const description = !apiUsage ? 'Premi “Verifica” per riprovare.'
     : !hasCredentials ? 'Inserisci una chiave nella sezione qui sotto.'
     : status === 'rate_limited' ? apiUsage.status_message || 'Il limite temporaneo richiede una pausa; il sistema riprova automaticamente.'
     : status === 'quota_exhausted' ? `${apiUsage.next_reset_info || 'Attendi il ripristino della quota.'} Puoi verificare altre chiavi o scegliere un altro modello in questa scheda.`
-    : status === 'credential_error' ? 'Controlla la chiave e i permessi del progetto, poi premi “Verifica connessione”.'
+    : status === 'credential_error' ? 'Controlla la chiave e i permessi del progetto, poi premi “Verifica”.'
     : null;
   const Icon = status === 'rate_limited' ? Clock : AlertCircle;
 

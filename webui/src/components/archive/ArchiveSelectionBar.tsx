@@ -86,7 +86,7 @@ export function ArchiveSelectionBar({
         title={allSelected ? 'Deseleziona tutte le sbobine' : `Seleziona tutte le ${totalCount} sbobine`}
       >
         <span
-          className="px-1.5 py-0.5 rounded-full text-xs font-bold shrink-0 transition-transform duration-200 group-hover/toggle:scale-110"
+          className="px-1.5 py-0.5 rounded-full text-xs font-bold shrink-0"
           style={{
             background: 'var(--accent-subtle)',
             color: 'var(--accent-text)',
@@ -126,11 +126,11 @@ export function ArchiveSelectionBar({
           {isFolderMenuOpen && (
             <motion.div
               ref={folderMenuRef}
-              initial={{ opacity: 0, y: 8, scale: 0.95 }}
+              initial={{ opacity: 0, y: 4, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.95 }}
+              exit={{ opacity: 0, y: 4, scale: 0.95 }}
               transition={enterTransition(DURATION.fast)}
-              className="absolute bottom-full left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mb-3 w-[280px] max-w-[90vw] rounded-[var(--radius-card)] border overflow-hidden z-50 p-2 flex flex-col gap-0.5"
+              className="absolute bottom-full left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mb-3 w-[280px] max-w-[90vw] rounded-[var(--radius-card)] border overflow-hidden z-50 p-2 flex flex-col gap-0.5 origin-bottom sm:origin-bottom-left"
               style={{
                 background: 'var(--bg-floating)',
                 borderColor: 'var(--border-floating)',

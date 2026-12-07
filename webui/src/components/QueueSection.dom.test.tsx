@@ -107,7 +107,7 @@ describe('QueueSection', () => {
 
   it('shows model pill without "Modello:" prefix', () => {
     render(<QueueSection {...makeProps({ pendingFiles: [makeFile()] })} />);
-    expect(screen.getByText('2.5-flash')).toBeTruthy();
+    expect(screen.getByText('Gemini 2.5-flash')).toBeTruthy();
     expect(screen.queryByText(/Modello:/)).toBeNull();
   });
 
@@ -122,7 +122,7 @@ describe('QueueSection', () => {
         })}
       />,
     );
-    expect(screen.getByText('2.5-flash')).toBeTruthy();
+    expect(screen.getByText('Gemini 2.5-flash')).toBeTruthy();
     expect(screen.queryByText('3.5-flash')).toBeNull();
   });
 

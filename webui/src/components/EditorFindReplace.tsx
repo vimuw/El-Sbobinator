@@ -194,11 +194,12 @@ export const FindReplacePanel = ({
 
   if (!expanded) {
     return (
-      <div className="find-bar-float">
+      <div className="find-bar-float" role="search" aria-label="Trova nel documento">
         <input
           ref={findInputRef}
           type="text"
           placeholder="Trova nel documento..."
+          aria-label="Trova nel documento"
           value={findText}
           onChange={e => findInputChange(e.target.value)}
           onKeyDown={e => {
@@ -207,37 +208,38 @@ export const FindReplacePanel = ({
           }}
           className="find-bar-input"
         />
-        <span className="find-bar-count">
+        <span className="find-bar-count" aria-live="polite">
           {findText ? (matchCount > 0 ? `${currentMatch} di ${matchCount}` : 'Nessun risultato') : ''}
         </span>
-        <button type="button" onClick={handlePrev} className="find-bar-btn" title={shortcutLabel('Precedente (Shift+Invio)')} disabled={matchCount === 0}>
-          <ChevronDown size={15} style={{ transform: 'rotate(180deg)' }} />
+        <button type="button" onClick={handlePrev} className="find-bar-btn" title={shortcutLabel('Precedente (Shift+Invio)')} aria-label="Risultato precedente" disabled={matchCount === 0}>
+          <ChevronDown size={15} aria-hidden="true" style={{ transform: 'rotate(180deg)' }} />
         </button>
-        <button type="button" onClick={handleNext} className="find-bar-btn" title="Successivo (Invio)" disabled={matchCount === 0}>
-          <ChevronDown size={15} />
+        <button type="button" onClick={handleNext} className="find-bar-btn" title="Successivo (Invio)" aria-label="Risultato successivo" disabled={matchCount === 0}>
+          <ChevronDown size={15} aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => setExpanded(true)} className="find-bar-btn" title="Trova e sostituisci">
-          <MoreVertical size={15} />
+        <button type="button" onClick={() => setExpanded(true)} className="find-bar-btn" title="Trova e sostituisci" aria-label="Espandi trova e sostituisci">
+          <MoreVertical size={15} aria-hidden="true" />
         </button>
-        <button type="button" onClick={onClose} className="find-bar-btn" title="Chiudi (Esc)">
-          <X size={15} />
+        <button type="button" onClick={onClose} className="find-bar-btn" title="Chiudi (Esc)" aria-label="Chiudi ricerca">
+          <X size={15} aria-hidden="true" />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="find-replace-dialog">
+    <div className="find-replace-dialog" role="dialog" aria-label="Trova e sostituisci">
       <div className="find-replace-dialog-header">
         <span className="find-replace-dialog-title">Trova e sostituisci</span>
-        <button type="button" onClick={onClose} className="find-bar-btn" title="Chiudi (Esc)">
-          <X size={16} />
+        <button type="button" onClick={onClose} className="find-bar-btn" title="Chiudi (Esc)" aria-label="Chiudi trova e sostituisci">
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
       <div className="find-replace-dialog-body">
         <div className="find-replace-dialog-field">
-          <label className="find-replace-dialog-label">Trova</label>
+          <label htmlFor="editor-find-input" className="find-replace-dialog-label">Trova</label>
           <input
+            id="editor-find-input"
             ref={findInputRef}
             type="text"
             value={findText}
@@ -249,7 +251,7 @@ export const FindReplacePanel = ({
             className="find-replace-dialog-input"
           />
           {findText && (
-            <span className="find-replace-dialog-count">
+            <span className="find-replace-dialog-count" aria-live="polite">
               {matchCount > 0 ? `${currentMatch} di ${matchCount}` : 'Nessun risultato'}
             </span>
           )}
@@ -258,6 +260,7 @@ export const FindReplacePanel = ({
           <input
             type="text"
             placeholder="Sostituisci con..."
+            aria-label="Sostituisci con"
             value={replaceText}
             onChange={e => setReplaceText(e.target.value)}
             onKeyDown={e => {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { DURATION, EASE_IN, enterTransition, exitTransition } from '../motion';
+import { DURATION, EASE_OUT, enterTransition, exitTransition } from '../motion';
 import { AlertCircle, AlertTriangle, ArrowUpRight, CheckCircle, Clock, FileAudio, GripVertical, Mic, RotateCcw, Settings, X, XCircle } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -60,13 +60,11 @@ function QueueFileCardInner({
         exit={{
           opacity: 0,
           height: 0,
-          paddingTop: 0,
-          paddingBottom: 0,
           overflow: 'hidden',
-          transition: { opacity: exitTransition, default: { duration: DURATION.base, ease: EASE_IN } },
+          transition: { opacity: exitTransition, default: { duration: DURATION.base, ease: EASE_OUT } },
         }}
         transition={{ opacity: enterTransition() }}
-        className={`queue-card relative transition-colors px-4 py-2 group/card ${
+        className={`queue-card relative transition-colors px-4 group/card ${
           file.status === 'processing'
             ? isCanceling ? 'is-canceling' : 'is-processing'
             : file.status === 'error'
@@ -74,15 +72,15 @@ function QueueFileCardInner({
               : 'is-queued'
         }`}
       >
-        <div className={`relative z-10 flex items-center justify-between ${isPhone ? 'gap-2' : 'gap-4'}`}>
+        <div className={`relative z-10 flex items-center justify-between py-2 ${isPhone ? 'gap-2' : 'gap-4'}`}>
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             {/* The drag handle takes over the status icon's slot on hover, so no column is reserved for it. */}
             <div className={`queue-icon-slot relative shrink-0 w-8 h-8${isDraggable ? ' has-handle' : ''}`}>
               {isDraggable && (
                 <button
+                  type="button"
                   {...listeners}
                   className="drag-handle-btn absolute inset-0"
-                  tabIndex={-1}
                   aria-label="Trascina per riordinare"
                 >
                   <GripVertical className="w-4 h-4" />
@@ -117,7 +115,9 @@ function QueueFileCardInner({
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <h4 className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={file.name} /></h4>
+              <h3 className={`text-sm font-semibold tracking-tight text-[var(--text-primary)] ${isPhone ? 'line-clamp-2 leading-snug' : 'truncate'}`}>
+                {isPhone ? file.name : <MiddleTruncate text={file.name} />}
+              </h3>
               <div className="queue-card-meta flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-[var(--text-muted)] min-w-0">
                 <span className="shrink-0">{formatSize(file.size)}</span>
                 {file.duration > 0 && (
@@ -252,14 +252,6 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
   const isPhone = usePhoneLayout();
   const fit = isPhone ? 'min-w-0 truncate' : 'shrink-0';
   const openEditor = () => onPreview(file.outputHtml!, displayName, file.path, file.id, file.outputDir);
-  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    // Only the card itself: Enter on the inner buttons keeps their own action.
-    if (event.target !== event.currentTarget) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openEditor();
-    }
-  };
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -267,17 +259,14 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
       exit={{ opacity: 0, transition: exitTransition }}
       transition={{ opacity: enterTransition() }}
       onClick={isClickable ? openEditor : undefined}
-      onKeyDown={isClickable ? handleCardKeyDown : undefined}
-      tabIndex={isClickable ? 0 : undefined}
-      aria-label={isClickable ? `Apri ${displayName} nell'editor` : undefined}
       className={`queue-card relative px-4 py-3 transition-colors group/card ${isClickable ? 'cursor-pointer' : ''} is-completed ${
         hasRevisionWarnings ? 'is-warning' : ''
       }${isFresh ? ' is-fresh' : ''}`}
     >
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div
-            className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-lg transition-transform duration-200 group-hover/card:scale-105 ${
+            className={`shrink-0 flex items-center justify-center w-8 h-8 rounded-lg ${
               hasRevisionWarnings
                 ? 'bg-[var(--warning-subtle)] text-[var(--warning-text)] border border-[var(--warning-ring)]'
                 : 'bg-[var(--success-subtle)] text-[var(--success-text)] border border-[var(--success-ring)]'
@@ -287,28 +276,41 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 min-w-0">
-              <h4 className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={displayName} /></h4>
+              <h3 className={`text-sm font-semibold tracking-tight text-[var(--text-primary)] ${isPhone ? 'line-clamp-2 leading-snug' : 'truncate'}`}>
+                {isClickable ? (
+                  <button
+                    type="button"
+                    onClick={e => { e.stopPropagation(); openEditor(); }}
+                    className="text-left max-w-full hover:underline focus-visible:underline bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer"
+                    aria-label={`Apri ${displayName} nell'editor`}
+                  >
+                    {isPhone ? displayName : <MiddleTruncate text={displayName} />}
+                  </button>
+                ) : (
+                  isPhone ? displayName : <MiddleTruncate text={displayName} />
+                )}
+              </h3>
               {currentFolder && (
                 <FolderIndicatorChip folder={currentFolder} />
               )}
             </div>
-            <div className={`queue-card-meta flex items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-[var(--text-muted)] min-w-0 ${isPhone ? 'flex-nowrap overflow-hidden' : 'flex-wrap'}`}>
+            <div className={`queue-card-meta flex items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-[var(--text-muted)] min-w-0 ${isPhone ? 'flex-wrap' : 'flex-wrap'}`}>
               {audioNotKept ? (
                 <span
-                  className={fit}
+                  className="shrink-0"
                   data-testid="completed-audio-not-kept"
                   title="Dopo aver ricaricato la pagina dovrai scegliere di nuovo il file audio. Per tenerlo, apri la sbobina e attiva «Tieni l’audio nel browser» nel player."
                 >
-                  Audio non salvato
+                  {isPhone ? 'Senza audio' : 'Audio non salvato'}
                 </span>
-              ) : <span className={fit}>{formatSize(file.size)}</span>}
+              ) : <span className="shrink-0">{formatSize(file.size)}</span>}
               {file.duration > 0 && (
                 <>
                   <span className="w-1 h-1 rounded-full bg-[var(--border-default)] shrink-0" />
-                  <span className={fit}>{formatDuration(file.duration)}</span>
+                  <span className="shrink-0">{formatDuration(file.duration)}</span>
                 </>
               )}
-              {file.effectiveModel && (
+              {file.effectiveModel && !isPhone && (
                 <>
                   <span className="w-1 h-1 rounded-full bg-[var(--border-default)] shrink-0" />
                   <span className={fit} title={file.effectiveModel}>
@@ -356,9 +358,10 @@ function CompletedFileCardInner({ file, onRemove, onPreview, onRetryFailedRevisi
               onClick={openEditor}
               className="completed-open-button"
               title="Apri nell'editor"
+              aria-label={isPhone ? 'Apri' : undefined}
             >
-              Apri
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              {!isPhone && <span>Apri</span>}
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
           {/* One or two secondary actions sit on the card as icons: a menu for them only hides them. */}

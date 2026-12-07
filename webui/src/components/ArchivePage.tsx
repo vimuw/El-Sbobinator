@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  ArrowRight, AudioLines, Eye, FileText, Pencil, RefreshCw, X,
+  ArrowRight, AudioLines, CheckCircle, Eye, FileSearch, FileText, Pencil, RefreshCw, X,
 } from 'lucide-react';
 import type { ArchiveFolder, ArchiveSession } from '../bridge';
 import { loadAllEditorSessions } from '../editorSessions';
@@ -27,7 +27,8 @@ import { SortMenu } from './archive/SortMenu';
 import { FolderCollectionGrid } from './archive/FolderCollectionGrid';
 import { MoveToFolderModal } from './archive/MoveToFolderModal';
 import { RenameSessionModal } from './archive/RenameSessionModal';
-import { deleteFolder, getFolderChildren, getFolderParentId, moveFolder, moveSessionsToFolder } from '../archiveFolders';
+import { deleteFolder, getFolderChildren, getFolderParentId, getFolderPath, moveFolder, moveSessionsToFolder } from '../archiveFolders';
+import { DURATION, enterTransition } from '../motion';
 import { DraggableSessionCard } from './archive/SessionCard';
 import { FolderDetailView } from './archive/FolderDetailView';
 import { DeleteFolderConfirmModal, DeleteMultipleSessionsConfirmModal, FolderModal } from './archive/FolderModals';
@@ -317,47 +318,64 @@ export function ArchivePage({
     </>
   );
 
-  if (selectedFolder) {
-    return (
-      <>
-        <FolderDetailView
-          key={selectedFolder.id}
-          folder={selectedFolder}
-          allFolders={folders}
-          sessionsByDir={sessionsByDir}
-          editorSessionsMap={editorSessionsMap}
-          onBack={() => setSelectedFolderId(getFolderParentId(selectedFolder, folders))}
-          onNavigate={setSelectedFolderId}
-          collectionGrid={<FolderCollectionGrid folders={folders} parentId={selectedFolder.id} sessionsByDir={sessionsByDir}
-            onNavigate={setSelectedFolderId} onCreate={() => setFolderModal({ type: 'create', parentId: selectedFolder.id })}
-            onEdit={folder => setFolderModal({ type: 'edit', folder })} onDelete={folder => setDeleteFolderConfirm({ folder })}
-            onMove={folder => setMoveTarget({ folderId: folder.id, parentId: getFolderParentId(folder, folders) })} onFoldersChange={onFoldersChange} />}
-          onMove={() => setMoveTarget({ folderId: selectedFolder.id, parentId: getFolderParentId(selectedFolder, folders) })}
-          onMoveSessions={(dirs, onComplete) => setMoveTarget({ dirs, parentId: selectedFolder.id, onComplete })}
-          onEdit={() => setFolderModal({ type: 'edit', folder: selectedFolder })}
-          onDelete={() => setDeleteFolderConfirm({ folder: selectedFolder })}
-          onRemoveSession={dir => bulkRemoveFromFolders([dir])}
-          onRemoveMultipleSessions={dirs => bulkRemoveFromFolders(dirs)}
-          onAddSession={dir => assignToFolder(dir, selectedFolder.id)}
-          onAddMultipleSessions={dirs => bulkAssignToFolder(selectedFolder.id, dirs)}
-          onReorderSessions={dirs => onFoldersChange(folders.map(f =>
-            f.id === selectedFolder.id ? { ...f, session_dirs: dirs } : f,
-          ))}
-          onAssignMultipleToFolder={(dirs, fId) => bulkAssignToFolder(fId, dirs)}
-          onNewFolder={() => setFolderModal({ type: 'create', parentId: selectedFolder.id })}
-          onPreview={onPreview}
-          onDeleteSession={onDeleteSession}
-          onDeleteMultipleSessions={handleOpenDeleteMultiple}
-          onRetryFailedRevisionBlocks={onRetryFailedRevisionBlocks}
-          onRenameSession={onRenameSession ? setRenamingSession : undefined}
-        />
-        {renderModals()}
-      </>
-    );
+  const viewKey = selectedFolder ? selectedFolder.id : 'archive-root';
+  const currentDepth = selectedFolder ? getFolderPath(selectedFolder, folders).length : 0;
+  const [navState, setNavState] = useState<{ key: string; depth: number; dir: -1 | 0 | 1 }>({
+    key: viewKey,
+    depth: currentDepth,
+    dir: 0,
+  });
+  if (navState.key !== viewKey) {
+    setNavState({
+      key: viewKey,
+      depth: currentDepth,
+      dir: currentDepth >= navState.depth ? 1 : -1,
+    });
   }
+  const navDir = navState.key !== viewKey ? (currentDepth >= navState.depth ? 1 : -1) : navState.dir;
 
   return (
-    <div className="flex flex-col gap-6 w-full">
+    <>
+      <motion.div
+        key={viewKey}
+        initial={navDir === 0 ? false : { opacity: 0, x: navDir * 8 }}
+        animate={{ opacity: 1, x: 0, transition: enterTransition(DURATION.state), transitionEnd: { transform: 'none' } }}
+        className="w-full"
+      >
+        {selectedFolder ? (
+          <FolderDetailView
+            key={selectedFolder.id}
+            folder={selectedFolder}
+            allFolders={folders}
+            sessionsByDir={sessionsByDir}
+            editorSessionsMap={editorSessionsMap}
+            onBack={() => setSelectedFolderId(getFolderParentId(selectedFolder, folders))}
+            onNavigate={setSelectedFolderId}
+            collectionGrid={<FolderCollectionGrid folders={folders} parentId={selectedFolder.id} sessionsByDir={sessionsByDir}
+              onNavigate={setSelectedFolderId} onCreate={() => setFolderModal({ type: 'create', parentId: selectedFolder.id })}
+              onEdit={folder => setFolderModal({ type: 'edit', folder })} onDelete={folder => setDeleteFolderConfirm({ folder })}
+              onMove={folder => setMoveTarget({ folderId: folder.id, parentId: getFolderParentId(folder, folders) })} onFoldersChange={onFoldersChange} />}
+            onMove={() => setMoveTarget({ folderId: selectedFolder.id, parentId: getFolderParentId(selectedFolder, folders) })}
+            onMoveSessions={(dirs, onComplete) => setMoveTarget({ dirs, parentId: selectedFolder.id, onComplete })}
+            onEdit={() => setFolderModal({ type: 'edit', folder: selectedFolder })}
+            onDelete={() => setDeleteFolderConfirm({ folder: selectedFolder })}
+            onRemoveSession={dir => bulkRemoveFromFolders([dir])}
+            onRemoveMultipleSessions={dirs => bulkRemoveFromFolders(dirs)}
+            onAddSession={dir => assignToFolder(dir, selectedFolder.id)}
+            onAddMultipleSessions={dirs => bulkAssignToFolder(selectedFolder.id, dirs)}
+            onReorderSessions={dirs => onFoldersChange(folders.map(f =>
+              f.id === selectedFolder.id ? { ...f, session_dirs: dirs } : f,
+            ))}
+            onAssignMultipleToFolder={(dirs, fId) => bulkAssignToFolder(fId, dirs)}
+            onNewFolder={() => setFolderModal({ type: 'create', parentId: selectedFolder.id })}
+            onPreview={onPreview}
+            onDeleteSession={onDeleteSession}
+            onDeleteMultipleSessions={handleOpenDeleteMultiple}
+            onRetryFailedRevisionBlocks={onRetryFailedRevisionBlocks}
+            onRenameSession={onRenameSession ? setRenamingSession : undefined}
+          />
+        ) : (
+          <div className="flex flex-col gap-6 w-full">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <ArchivePageTitle count={total != null && total > sessions.length ? total : sessions.length}>
@@ -370,8 +388,8 @@ export function ArchivePage({
         onEdit={folder => setFolderModal({ type: 'edit', folder })} onDelete={folder => setDeleteFolderConfirm({ folder })}
         onMove={folder => setMoveTarget({ folderId: folder.id, parentId: getFolderParentId(folder, folders) })} onFoldersChange={onFoldersChange} />
 
-      {/* Mini Section: Ultima sbobina aperta / modificata */}
-      {lastOpenedOrModifiedSessionData && (
+      {/* Mini Section: Ultima sbobina aperta / modificata (shown when actually opened/edited or when archive is long) */}
+      {lastOpenedOrModifiedSessionData && (lastOpenedOrModifiedSessionData.isOpened || lastOpenedOrModifiedSessionData.isSaved || sessions.length > 5) && (
         <div className="flex flex-col gap-3">
           <ArchiveSectionHeading>Ultima sbobina aperta / modificata</ArchiveSectionHeading>
           <div
@@ -382,29 +400,49 @@ export function ArchivePage({
               undefined,
               lastOpenedOrModifiedSessionData.session.session_dir,
             )}
-            className="archive-session-card flex items-center justify-between gap-4 p-4 cursor-pointer group/recent transition-all hover:border-[var(--border-strong)]"
+            className="archive-session-card flex items-center justify-between gap-4 p-4 cursor-pointer group/recent hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3.5 min-w-0 flex-1">
               <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover/recent:scale-105"
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
                 style={{ background: 'var(--accent-subtle)', color: 'var(--accent-text)' }}
               >
-                <FileText className="w-5 h-5" />
+                <FileText className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold truncate tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                  <MiddleTruncate text={lastOpenedOrModifiedSessionData.session.name} />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPreview(
+                        lastOpenedOrModifiedSessionData.session.html_path,
+                        lastOpenedOrModifiedSessionData.session.name,
+                        lastOpenedOrModifiedSessionData.session.input_path,
+                        undefined,
+                        lastOpenedOrModifiedSessionData.session.session_dir,
+                      );
+                    }}
+                    className="text-left max-w-full hover:underline focus-visible:underline bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer"
+                  >
+                    <MiddleTruncate text={lastOpenedOrModifiedSessionData.session.name} />
+                  </button>
                 </p>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5 text-xs min-w-0" style={{ color: 'var(--text-muted)' }}>
                   {lastOpenedOrModifiedSessionData.isOpened ? (
                     <span className="inline-flex items-center gap-1 shrink-0" title={`Ultima apertura: ${new Date(lastOpenedOrModifiedSessionData.activityTimeMs).toLocaleString('it-IT')}`}>
-                      <Eye className="w-3 h-3" style={{ opacity: 0.7 }} />
+                      <Eye className="w-3 h-3" style={{ opacity: 0.7 }} aria-hidden="true" />
                       Aperto {formatRelativeTime(lastOpenedOrModifiedSessionData.activityTimeMs)}
                     </span>
-                  ) : (
+                  ) : lastOpenedOrModifiedSessionData.isSaved ? (
                     <span className="inline-flex items-center gap-1 shrink-0" title={`Ultima modifica: ${new Date(lastOpenedOrModifiedSessionData.activityTimeMs).toLocaleString('it-IT')}`}>
-                      <Pencil className="w-3 h-3" style={{ opacity: 0.7 }} />
-                      {lastOpenedOrModifiedSessionData.isSaved ? 'Modificato' : 'Completato'} {formatRelativeTime(lastOpenedOrModifiedSessionData.activityTimeMs)}
+                      <Pencil className="w-3 h-3" style={{ opacity: 0.7 }} aria-hidden="true" />
+                      Modificato {formatRelativeTime(lastOpenedOrModifiedSessionData.activityTimeMs)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 shrink-0" title={`Completato: ${new Date(lastOpenedOrModifiedSessionData.activityTimeMs).toLocaleString('it-IT')}`}>
+                      <CheckCircle className="w-3 h-3" style={{ opacity: 0.7 }} aria-hidden="true" />
+                      Completato {formatRelativeTime(lastOpenedOrModifiedSessionData.activityTimeMs)}
                     </span>
                   )}
                   {lastOpenedOrModifiedSessionData.session.effective_model && (
@@ -424,10 +462,21 @@ export function ArchivePage({
             </div>
             <button
               type="button"
-              className="archive-action-button is-accent recent-session-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPreview(
+                  lastOpenedOrModifiedSessionData.session.html_path,
+                  lastOpenedOrModifiedSessionData.session.name,
+                  lastOpenedOrModifiedSessionData.session.input_path,
+                  undefined,
+                  lastOpenedOrModifiedSessionData.session.session_dir,
+                );
+              }}
+              aria-label={`Riprendi ${lastOpenedOrModifiedSessionData.session.name}`}
+              className="archive-action-button is-accent recent-session-action relative touch-hit"
             >
               <span className="recent-session-action-label">Riprendi</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -446,7 +495,14 @@ export function ArchivePage({
           onSearchBlur={() => setSearchFocused(false)}
           searchInputRef={searchInputRef}
           fullTextMode={fullTextMode}
-          onToggleFullText={() => { setFullTextMode(m => !m); setAudioOnly(false); }}
+          onToggleFullText={() => {
+            setFullTextMode(m => {
+              const next = !m;
+              if (next) requestAnimationFrame(() => searchInputRef.current?.focus());
+              return next;
+            });
+            setAudioOnly(false);
+          }}
           isSearching={isSearching}
           nameResultCount={allSortedSessions.length}
           showNameCount={!audioOnly}
@@ -528,12 +584,30 @@ export function ArchivePage({
 
           {fullTextMode && (
             <div className="py-1">
-              <FullTextResultList
-                query={search.trim()}
-                results={sortedFtResults}
-                isSearching={isSearching}
-                onPreview={(r) => onPreview(r.html_path, r.name, undefined, undefined, r.session_dir, search.trim())}
-              />
+              {search.trim().length < 3 ? (
+                <div className="py-10 px-4 flex flex-col items-center gap-3 text-center rounded-xl border border-dashed border-[var(--border-subtle)]" style={{ color: 'var(--text-muted)' }}>
+                  <FileSearch className="w-5 h-5 opacity-75" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+                  <p className="text-sm max-w-sm">
+                    {search.trim().length === 0
+                      ? 'Cerca una parola o frase dentro il testo di tutte le sbobine (almeno 3 caratteri).'
+                      : 'Continua a scrivere: servono almeno 3 caratteri per cercare nel contenuto.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFullTextMode(false)}
+                    className="queue-text-button"
+                  >
+                    Torna all&apos;elenco delle sbobine
+                  </button>
+                </div>
+              ) : (
+                <FullTextResultList
+                  query={search.trim()}
+                  results={sortedFtResults}
+                  isSearching={isSearching}
+                  onPreview={(r) => onPreview(r.html_path, r.name, undefined, undefined, r.session_dir, search.trim())}
+                />
+              )}
               {ftResults !== null && ftResults.length === 0 && !isSearching && search.trim().length >= 3 && !ftError && (
                 <div className="py-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
                   Nessun risultato nel testo delle sbobine per &ldquo;{search.trim()}&rdquo;
@@ -571,10 +645,13 @@ export function ArchivePage({
           )}
         </div>
       </div>
+          </div>
+        )}
+      </motion.div>
 
       {/* Selection Action Bar */}
       <AnimatePresence>
-        {selectedSessionDirs.size > 0 && (
+        {!selectedFolder && selectedSessionDirs.size > 0 && (
           <ArchiveSelectionBar
             selectedCount={selectedSessionDirs.size}
             totalCount={sessionPageData.length}
@@ -594,7 +671,6 @@ export function ArchivePage({
 
       {/* Archive modals */}
       {renderModals()}
-
-    </div>
+    </>
   );
 }

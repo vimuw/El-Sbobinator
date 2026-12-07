@@ -13,6 +13,11 @@ async function openEditor(content: string) {
   render(<RichTextEditor initialContent={content} />);
   const element = document.querySelector('.tiptap-editor') as HTMLElement & { editor: Editor };
   await waitFor(() => expect(element.editor).toBeTruthy());
+  // StarterKit's TrailingNode appends a trailing paragraph on imageWrap's mount rAF; wait for
+  // it when initialContent ends in a non-paragraph block so mount speed never flakes snapshots.
+  if (element.editor.state.doc.lastChild?.type.name !== 'paragraph') {
+    await waitFor(() => expect(element.editor.state.doc.lastChild?.type.name).toBe('paragraph'));
+  }
   return { element, editor: element.editor };
 }
 
@@ -574,7 +579,10 @@ describe('Editor parity: clipboard and logical text', () => {
       render(<EditorContextMenu contextMenu={{ x: 20, y: 20 }} onClose={() => {}} editor={editor} onOpenMath={() => {}} onOpenImagePicker={() => {}} onOpenFind={() => {}} />);
       fireEvent.click(Array.from(document.querySelectorAll<HTMLButtonElement>('.editor-context-menu-item')).find(button => button.textContent?.includes('Rimuovi formattazione'))!);
     } else if (path === 'keyboard') fireEvent.keyDown(element, { key: '\\', code: 'Backslash', ctrlKey: true });
-    else fireEvent.click(document.querySelector<HTMLButtonElement>('.editor-toolbar [title^="Rimuovi formattazione"]')!);
+    else {
+      fireEvent.click(screen.getByRole('button', { name: 'Altra formattazione' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Rimuovi formattazione' }));
+    }
     const html = editor.getHTML();
     expect(html).toContain('<h2>Titolo</h2>');
     expect(html).toContain('<ol start="4">');

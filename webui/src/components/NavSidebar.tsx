@@ -7,6 +7,8 @@ import { useReportProblem } from './useReportProblem';
 import { SidebarAccount } from './SidebarAccount';
 import { ThemeToggleIcon } from './ThemeToggleIcon';
 import { SidebarBadge, SidebarTooltip, type SidebarBadgeTone } from './sidebarParts';
+import { TooltipGroupProvider } from './TooltipGroup';
+import { EASE_OUT } from '../motion';
 export type ActivePage = 'queue' | 'archive';
 
 const SIDEBAR_COLLAPSED_W = 54;
@@ -31,10 +33,10 @@ interface NavSidebarProps {
 
 const bellVariants = {
   shake: {
-    rotate: [0, -15, 15, -15, 15, -10, 10, -5, 5, 0],
-    transition: { duration: 0.5, ease: 'easeInOut' as const }
+    rotate: [0, -14, 14, -10, 10, -4, 0],
+    transition: { duration: 0.28, ease: EASE_OUT },
   },
-  idle: { rotate: 0 }
+  idle: { rotate: 0 },
 };
 
 export const NavSidebar = memo(function NavSidebar({
@@ -61,6 +63,7 @@ export const NavSidebar = memo(function NavSidebar({
 
   return (
     <nav
+      aria-label="Navigazione principale"
       className="app-sidebar flex flex-col"
       style={{
         width: SIDEBAR_COLLAPSED_W,
@@ -85,76 +88,82 @@ export const NavSidebar = memo(function NavSidebar({
         />
       </div>
 
-      {/* Navigation items */}
-      <div className="flex flex-col items-center gap-1.5 px-1.5 pt-2 pb-2 flex-1">
-        <NavItem
-          icon={<Layers size={20} />}
-          label="Dashboard"
-          active={activePage === 'queue'}
-          onClick={() => setActivePage('queue')}
-          isProcessing={appState === 'processing'}
-        />
-        <NavItem
-          icon={<Archive size={20} />}
-          label="Archivio"
-          active={activePage === 'archive'}
-          onClick={() => setActivePage('archive')}
-        />
-      </div>
+      <TooltipGroupProvider>
+        {/* Navigation items */}
+        <div className="flex flex-col items-center gap-1.5 px-1.5 pt-2 pb-2 flex-1">
+          <NavItem
+            icon={<Layers size={20} />}
+            label="Dashboard"
+            active={activePage === 'queue'}
+            onClick={() => setActivePage('queue')}
+            isProcessing={appState === 'processing'}
+          />
+          <NavItem
+            icon={<Archive size={20} />}
+            label="Archivio"
+            active={activePage === 'archive'}
+            onClick={() => setActivePage('archive')}
+          />
+        </div>
 
-      {/* Utility buttons */}
-      <div className="px-1.5 pb-3.5 flex flex-col items-center gap-1.5" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 8 }}>
-        <UtilityButton
-          icon={<ThemeToggleIcon themeMode={themeMode} size={18} />}
-          label={themeMode === 'dark' ? 'Tema chiaro' : 'Tema scuro'}
-          active={false}
-          onClick={() => setThemeMode(prev => prev === 'dark' ? 'light' : 'dark')}
-          className="theme-toggle-btn"
-        />
-        <UtilityButton
-          icon={
-            <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <motion.span
-                variants={bellVariants}
-                animate={shakeBell ? 'shake' : 'idle'}
-                style={{ display: 'inline-flex' }}
-              >
-                <Bell size={18} />
-              </motion.span>
-              {unreadNotificationsCount > 0 && <SidebarBadge tone="alert" />}
-            </span>
-          }
-          label={unreadNotificationsCount > 0 ? `Notifiche (${unreadNotificationsCount})` : 'Notifiche'}
-          ariaLabel="Apri notifiche"
-          anchorId="notifications"
-          active={isNotificationsOpen}
-          onClick={() => setIsNotificationsOpen(prev => !prev)}
-        />
-        {/* On every page, the editor too, and in the phone's bottom bar. */}
-        <UtilityButton
-          icon={<MessageSquareWarning size={18} />}
-          label="Segnala un problema"
-          active={report.open}
-          onClick={report.openReport}
-        />
-        {report.modal}
-        <SidebarAccount />
-        {/* Last, where settings usually are. */}
-        <UtilityButton
-          icon={
-            <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <Settings size={18} />
-              {apiProblem && <SidebarBadge tone={apiProblem.tone} />}
-            </span>
-          }
-          label={apiProblem ? `Impostazioni: ${apiProblem.label}` : 'Impostazioni'}
-          ariaLabel="Apri impostazioni"
-          ariaDescription={apiProblem ? `Attenzione: ${apiProblem.label}` : undefined}
-          active={false}
-          onClick={() => setIsSettingsOpen(true)}
-          placement="top"
-        />
-      </div>
+        {/* Utility buttons */}
+        <div className="sidebar-utility-group px-1.5 pb-3.5 flex flex-col items-center gap-1.5" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 8 }}>
+          <UtilityButton
+            icon={<ThemeToggleIcon themeMode={themeMode} size={18} />}
+            label={themeMode === 'dark' ? 'Tema chiaro' : 'Tema scuro'}
+            active={false}
+            onClick={() => setThemeMode(prev => prev === 'dark' ? 'light' : 'dark')}
+            className="theme-toggle-btn"
+            hideOnPhone
+          />
+          <UtilityButton
+            icon={
+              <span style={{ position: 'relative', display: 'inline-flex' }}>
+                <motion.span
+                  variants={bellVariants}
+                  animate={shakeBell ? 'shake' : 'idle'}
+                  style={{ display: 'inline-flex' }}
+                >
+                  <Bell size={18} />
+                </motion.span>
+                {unreadNotificationsCount > 0 && <SidebarBadge tone="alert" />}
+              </span>
+            }
+            label={unreadNotificationsCount > 0 ? `Notifiche (${unreadNotificationsCount})` : 'Notifiche'}
+            phoneLabel="Notifiche"
+            ariaLabel="Apri notifiche"
+            anchorId="notifications"
+            active={isNotificationsOpen}
+            onClick={() => setIsNotificationsOpen(prev => !prev)}
+          />
+          {/* Accessible in desktop sidebar and inside Impostazioni -> Assistenza on phone. */}
+          <UtilityButton
+            icon={<MessageSquareWarning size={18} />}
+            label="Segnala un problema"
+            active={report.open}
+            onClick={report.openReport}
+            hideOnPhone
+          />
+          {report.modal}
+          <SidebarAccount />
+          {/* Last, where settings usually are. */}
+          <UtilityButton
+            icon={
+              <span style={{ position: 'relative', display: 'inline-flex' }}>
+                <Settings size={18} />
+                {apiProblem && <SidebarBadge tone={apiProblem.tone} />}
+              </span>
+            }
+            label={apiProblem ? `Impostazioni: ${apiProblem.label}` : 'Impostazioni'}
+            phoneLabel="Impostazioni"
+            ariaLabel="Apri impostazioni"
+            ariaDescription={apiProblem ? `Attenzione: ${apiProblem.label}` : undefined}
+            active={false}
+            onClick={() => setIsSettingsOpen(true)}
+            placement="top"
+          />
+        </div>
+      </TooltipGroupProvider>
     </nav>
   );
 });
@@ -172,8 +181,10 @@ function NavItem({
   return (
     <SidebarTooltip label={label} disabled={active}>
       <button
+        type="button"
         onClick={onClick}
         aria-label={ariaLabel || label}
+        aria-current={active ? 'page' : undefined}
         className="sidebar-nav-item w-9 h-9 flex items-center justify-center rounded-lg group/nav"
         style={{
           background: active ? 'var(--sidebar-active-bg)' : 'transparent',
@@ -187,16 +198,18 @@ function NavItem({
           {icon}
           {isProcessing && <SidebarBadge tone="processing" />}
         </span>
+        <span className="sidebar-phone-label" aria-hidden="true">{label}</span>
       </button>
     </SidebarTooltip>
   );
 }
 
 function UtilityButton({
-  icon, label, ariaLabel, ariaDescription, active, onClick, placement = 'right', anchorId, className,
+  icon, label, phoneLabel, ariaLabel, ariaDescription, active, onClick, placement = 'right', anchorId, className, hideOnPhone = false,
 }: {
   icon: ReactNode;
   label: string;
+  phoneLabel?: string;
   ariaLabel?: string;
   /** Read after the name, so the name stays the same for the tests and screen-reader users. */
   ariaDescription?: string;
@@ -207,10 +220,12 @@ function UtilityButton({
   anchorId?: string;
   /** Extra classes, e.g. the theme toggle's animation shared with the editor. */
   className?: string;
+  hideOnPhone?: boolean;
 }) {
-  return (
+  const button = (
     <SidebarTooltip label={label} disabled={active} placement={placement}>
       <button
+        type="button"
         data-sidebar-anchor={anchorId}
         onClick={onClick}
         aria-label={ariaLabel || label}
@@ -226,7 +241,9 @@ function UtilityButton({
         <span className="inline-flex items-center justify-center" style={{ color: active ? 'var(--sidebar-active-text)' : 'var(--text-muted)', lineHeight: 0 }}>
           {icon}
         </span>
+        {phoneLabel && <span className="sidebar-phone-label" aria-hidden="true">{phoneLabel}</span>}
       </button>
     </SidebarTooltip>
   );
+  return hideOnPhone ? <span className="sidebar-phone-hide">{button}</span> : button;
 }

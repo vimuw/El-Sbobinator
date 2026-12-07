@@ -1,7 +1,7 @@
 import { reportClientError } from '../../diagnostics';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud } from 'lucide-react';
+import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud, Sun, Moon } from 'lucide-react';
 import type { ApiUsageResult, ModelOption } from '../../bridge';
 import { hasDriveSync } from '../../hostCapabilities';
 import { UnsavedChangesHint } from './UnsavedChangesHint';
@@ -19,7 +19,7 @@ import { SettingsDivider, SettingsPageHeader, SettingsSectionHeading, StatusBadg
 import { useSettingsStorage } from '../../hooks/useSettingsStorage';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { APP_VERSION, GITHUB_RELEASES_URL, WEB_PREVIEW_BUILD, WEB_PRIVACY_PATH } from '../../branding';
-import { DURATION, largeModalCard } from '../../motion';
+import { largeModalCard, modalBackdrop } from '../../motion';
 
 
 function getErrorMessage(error: unknown): string {
@@ -49,6 +49,11 @@ export interface SettingsStorageProps {
   onShowKeptAudio?: () => void;
 }
 
+export interface SettingsThemeProps {
+  mode: 'light' | 'dark';
+  setMode: React.Dispatch<React.SetStateAction<'light' | 'dark'>>;
+}
+
 export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -57,6 +62,7 @@ export interface SettingsModalProps {
   auth: SettingsAuthProps;
   models: SettingsModelsProps;
   storage?: SettingsStorageProps;
+  theme?: SettingsThemeProps;
   /** Section shown when the modal opens, e.g. the backup from the moved-address notice. */
   initialTab?: SettingsTab;
 }
@@ -127,6 +133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   auth,
   models,
   storage,
+  theme,
   initialTab,
 }) => {
   const {
@@ -157,10 +164,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const settingsSnapshotRef = useRef<SettingsSnapshot | null>(null);
   const wasOpenRef = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
+
+  const updateMoreBelow = useCallback(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    setHasMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+  }, []);
 
   useEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
-  }, [activeTab, isOpen]);
+    updateMoreBelow();
+    const el = contentRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateMoreBelow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab, isOpen, updateMoreBelow]);
 
   const { sessionInfo, isLoadingSessionInfo, fetchSessionStorageInfo } = useSettingsStorage({ isOpen, activeTab });
 
@@ -190,7 +210,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     preferredModel !== snapshot.preferredModel ||
     JSON.stringify(fallbackKeys) !== JSON.stringify(snapshot.fallbackKeys)
   ));
-  const showCloseOnly = activeTab !== 'general' && !hasPendingChanges;
+  const showCloseOnly = !hasPendingChanges;
 
   const usageRequestIdRef = useRef(0);
   const fetchApiUsage = useCallback(async (forceRefresh = false) => {
@@ -385,23 +405,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {isOpen && (
           <div className="fixed inset-0 z-[var(--z-dialog)] flex items-center justify-center p-4">
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: DURATION.fast }}
+              {...modalBackdrop}
               className="modal-overlay absolute inset-0"
               onClick={backdrop.onBackdropClick}
               data-testid="settings-backdrop"
             />
 
-            <SettingsCard className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md md:max-w-4xl h-[85vh] md:h-[80vh] overflow-hidden flex flex-col md:flex-row`}>
+            <SettingsCard
+              className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md md:max-w-4xl h-[85vh] md:h-[80vh] overflow-hidden flex flex-col md:flex-row`}
+            >
               <nav
                 aria-label="Sezioni delle impostazioni"
                 className="settings-nav app-scroll"
                 style={{ '--settings-tab-count': hasDriveTab ? 4 : 3 } as React.CSSProperties}
               >
                 <div className="hidden md:flex items-center gap-2 px-3 py-2.5 mb-3 border-b border-[var(--border-subtle)]">
-                  <Settings className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
+                  <Settings className="w-5 h-5 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
                   <span role="heading" aria-level={2} className="font-semibold text-base text-[var(--text-primary)]">
                     Impostazioni
                   </span>
@@ -414,8 +433,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className={`settings-nav-item ${activeTab === 'general' ? 'is-active' : ''}`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <SlidersHorizontal className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'general' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} />
+                    <SlidersHorizontal className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'general' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} aria-hidden="true" />
                     <span className="truncate">Generale</span>
+                    {hasPendingChanges && (
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0 bg-[var(--accent-bg)]"
+                        title="Modifiche non salvate in Generale"
+                        aria-label="Modifiche non salvate"
+                      />
+                    )}
                   </div>
                 </button>
 
@@ -478,9 +504,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="px-6 md:pl-8 md:pr-16 pt-6 md:pt-8 pb-4 border-b border-[var(--border-subtle)]">
                   <SettingsPageHeader {...TAB_HEADERS[activeTab]} />
                 </div>
-                <div ref={contentRef} data-testid="settings-content" className="app-scroll flex-1 overflow-y-auto overflow-x-hidden px-6 md:px-8 pt-5 pb-6 md:pb-8 space-y-6 [scrollbar-gutter:stable]">
+                <div className="relative flex-1 min-h-0 flex flex-col">
+                <div
+                  ref={contentRef}
+                  onScroll={updateMoreBelow}
+                  data-testid="settings-content"
+                  className="app-scroll flex-1 overflow-y-auto overflow-x-hidden px-6 md:px-8 pt-5 pb-6 md:pb-8 space-y-6 [scrollbar-gutter:stable]"
+                >
                   {activeTab === 'general' && (
-                    <div className="space-y-6 animate-fade-in">
+                    <div key="general" className="space-y-6 animate-fade-in">
                       <ModelSection
                         preferredModel={preferredModel}
                         setPreferredModel={setPreferredModel}
@@ -506,6 +538,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onRemoveKeys={() => void handleRemoveWebKeys()}
                         disabled={isSaving}
                       />
+
+                      {theme && (
+                        <>
+                          <SettingsDivider />
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <SettingsSectionHeading icon={theme.mode === 'dark' ? Moon : Sun}>Aspetto</SettingsSectionHeading>
+                              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                                Tema attuale: {theme.mode === 'dark' ? 'Scuro' : 'Chiaro'}.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => theme.setMode(prev => prev === 'dark' ? 'light' : 'dark')}
+                              className="app-button-secondary is-settings-action shrink-0"
+                            >
+                              {theme.mode === 'dark' ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+                              <span>{theme.mode === 'dark' ? 'Tema chiaro' : 'Tema scuro'}</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
 
                       <SettingsDivider />
                       <div className="space-y-2" data-testid="web-version">
@@ -548,13 +602,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
 
                   {activeTab === 'drive' && hasDriveTab && (
-                    <div className="space-y-6 animate-fade-in">
+                    <div key="drive" className="space-y-6 animate-fade-in">
                       <WebDrivePage />
                     </div>
                   )}
 
                   {activeTab === 'storage' && (
-                    <div className="space-y-6 animate-fade-in">
+                    <div key="storage" className="space-y-6 animate-fade-in">
                       <WebStoragePage
                         sessionInfo={sessionInfo}
                         isLoadingSessionInfo={isLoadingSessionInfo}
@@ -570,10 +624,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
 
                   {activeTab === 'diagnostics' && (
-                    <div className="space-y-6 animate-fade-in">
+                    <div key="diagnostics" className="space-y-6 animate-fade-in">
                       <DiagnosticsSection onCopyReport={handleCopyReport} />
                     </div>
                   )}
+                </div>
+                {hasMoreBelow && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-8"
+                    style={{ background: 'linear-gradient(to bottom, transparent, var(--bg-surface))' }}
+                  />
+                )}
                 </div>
 
                 <div className="modal-footer flex items-center justify-between gap-4">
@@ -581,6 +643,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {saveError && (
                       <p role="alert" className="text-xs text-[var(--error-text)] font-semibold break-words">
                         {saveError}
+                      </p>
+                    )}
+                    {!saveError && hasPendingChanges && activeTab !== 'general' && !backdrop.showHint && (
+                      <p className="text-xs text-[var(--text-muted)]">
+                        Modifiche in Generale non ancora salvate.
                       </p>
                     )}
                     <UnsavedChangesHint show={backdrop.showHint && !saveError} />

@@ -1,15 +1,17 @@
 import type { Transition } from 'motion/react';
 
-// Shared motion vocabulary for the transcription workflow: few durations, one
-// decelerating curve for entrances and one accelerating curve for exits. Things
-// fade and settle in place; they never slide across the page or overshoot.
-export const DURATION = { fast: 0.12, base: 0.2, slow: 0.32 } as const;
+// Shared motion vocabulary for the transcription workflow: few durations and one
+// strong decelerating curve for both entrances and exits so every interaction
+// responds on the very first frame. Things fade and settle in place; they never
+// slide across the page or overshoot.
+export const DURATION = { fast: 0.12, state: 0.16, base: 0.2, slow: 0.28 } as const;
 
-export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
-export const EASE_IN = [0.4, 0, 1, 1] as const;
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+export const EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
+export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
 
 export const enterTransition = (duration: number = DURATION.base, delay = 0): Transition => ({ duration, ease: EASE_OUT, delay });
-export const exitTransition: Transition = { duration: DURATION.fast, ease: EASE_IN };
+export const exitTransition: Transition = { duration: DURATION.fast, ease: EASE_OUT };
 
 export const fade = {
   initial: { opacity: 0 },
@@ -74,8 +76,8 @@ export const staggerItem = {
 
 // Panels that open from a trigger (menus, the notification popover) materialise in place: they
 // grow from slightly further back out of a soft blur, with no overshoot, and close short and flat.
-// The open scale and blur are keyframe pairs so the quick close need not travel as far, and the
-// filter is dropped once settled so text renders crisp. `x`/`y` nudge from the trigger's side.
+// Target values are scalar so re-opening mid-close retargets from the live interpolated state, and
+// the filter is dropped once settled so text renders crisp. `x`/`y` nudge from the trigger's side.
 export interface PopoverMotion {
   x?: number;
   y?: number;
@@ -85,13 +87,13 @@ export interface PopoverMotion {
 }
 
 export const popoverVariants = ({ x = 0, y = 0, scale = 0.94, blur = 4, duration = DURATION.base }: PopoverMotion = {}) => ({
-  closed: { opacity: 0, x, y, scale: 0.97, filter: 'blur(2px)', transition: exitTransition },
+  closed: { opacity: 0, x, y, scale, filter: `blur(${blur}px)`, transition: exitTransition },
   open: {
     opacity: 1,
     x: 0,
     y: 0,
-    scale: [scale, 1],
-    filter: [`blur(${blur}px)`, 'blur(0px)'],
+    scale: 1,
+    filter: 'blur(0px)',
     transition: { duration, ease: EASE_OUT, opacity: { duration: duration * 0.6, ease: EASE_OUT } },
     transitionEnd: { filter: 'none' },
   },
@@ -117,6 +119,14 @@ export const popoverItemVariants = ({ x = 0, y = 0, blur = 0, step = STAGGER_STE
     transitionEnd: { filter: 'none' },
   }),
 });
+
+// Shared backdrop scrim for all modals: fades in on the fast decelerating curve
+// and exits on the shared exit transition, keeping every modal's timing uniform.
+export const modalBackdrop = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: enterTransition(DURATION.fast) },
+  exit: { opacity: 0, transition: exitTransition },
+};
 
 // Modal cards use the popover entrance at its lightest: they are large surfaces centred on a
 // dimmed page, so a short travel and a faint blur read as depth without drawing attention.

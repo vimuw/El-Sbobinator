@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Check, Info } from 'lucide-react';
-import { usePopoverPresence } from '../../../hooks/usePopoverPresence';
+import { popoverVariants } from '../../../motion';
 
 export interface CustomSelectOption {
   value: string;
@@ -31,8 +32,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
   disabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const presence = usePopoverPresence(isOpen);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuLayout, setMenuLayout] = useState({ opensUp: false, maxHeight: 240 });
 
@@ -95,9 +96,42 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
   }, [isOpen]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
     if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
       e.stopPropagation();
       setIsOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+    if (!isOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      setIsOpen(true);
+      requestAnimationFrame(() => {
+        const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])') ?? []);
+        const selected = items.find(el => el.getAttribute('aria-selected') === 'true');
+        (selected ?? items[0])?.focus();
+      });
+      return;
+    }
+    if (isOpen && menuRef.current) {
+      const items = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])'));
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(idx + 1 + items.length) % items.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        // From the trigger (no option focused yet) ArrowUp lands on the last option.
+        items[idx <= 0 ? items.length - 1 : idx - 1].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      }
     }
   };
 
@@ -129,13 +163,14 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
 
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
         id={id}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(prev => !prev)}
-        className="custom-select-trigger w-full flex items-center justify-between gap-3 px-3.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-strong)] hover:border-[var(--accent-bg)] text-left text-sm font-semibold transition-all duration-180 disabled:opacity-50 disabled:cursor-not-allowed min-h-[var(--control-height-md)]"
+        className="custom-select-trigger w-full flex items-center justify-between gap-3 px-3.5 py-1 rounded-full bg-[var(--bg-input)] border border-[var(--border-strong)] hover:border-[var(--accent-bg)] text-left text-sm font-semibold transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] disabled:opacity-50 disabled:cursor-not-allowed min-h-[var(--control-height-md)]"
       >
         <span className="truncate text-sm text-[var(--text-primary)] font-semibold inline-flex items-center gap-2">
           {selectedOption ? (
@@ -170,72 +205,79 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
       </button>
 
       {/* Menu Overlay */}
-      {presence.shown && (
-        <div
-          ref={menuRef}
-          role="listbox"
-          style={{ maxHeight: menuLayout.maxHeight, transformOrigin: menuLayout.opensUp ? 'bottom center' : 'top center' }}
-          className={`select-dropdown${presence.closing ? ' popover-closing' : ''} absolute left-0 right-0 ${menuLayout.opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-50 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] overflow-hidden py-1 overflow-y-auto app-scroll`}
-          inert={presence.closing}
-        >
-          {options.map(opt => {
-            const isSelected = opt.value === value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                disabled={opt.disabled}
-                onClick={() => {
-                  if (!opt.disabled) {
-                    onChange(opt.value);
-                    setIsOpen(false);
-                  }
-                }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 text-sm text-left transition-all duration-140 ${
-                  opt.disabled
-                    ? 'opacity-50 cursor-not-allowed text-[var(--text-secondary)] line-through decoration-[var(--border-strong)]'
-                    : isSelected
-                    ? 'bg-[var(--bg-selected-floating)] text-[var(--accent-text)] font-bold'
-                    : 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-hover)]'
-                }`}
-              >
-                <div className="flex items-center gap-2 truncate pr-2">
-                  <span className="truncate">{opt.label}</span>
-                  {opt.tooltip && (
-                    <span
-                      role="img"
-                      aria-label={opt.tooltip}
-                      title={opt.tooltip}
-                      className="inline-flex shrink-0 cursor-help text-[var(--text-secondary)]"
-                    >
-                      <Info className="w-3.5 h-3.5" aria-hidden="true" />
-                    </span>
-                  )}
-                  {opt.badge && (
-                    <span
-                      className={`text-caption font-semibold px-2 py-0.5 rounded-full border leading-normal shrink-0 ${
-                        isSelected
-                          ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border-[var(--accent-ring)]'
-                          : 'bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]'
-                      }`}
-                    >
-                      {opt.badge}
-                    </span>
-                  )}
-                  {opt.sublabel && (
-                    <span className="text-xs text-[var(--text-secondary)] font-normal ml-1.5">
-                      ({opt.sublabel})
-                    </span>
-                  )}
-                </div>
-                {isSelected && <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0 ml-auto" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="select-dropdown"
+            ref={menuRef}
+            role="listbox"
+            variants={popoverVariants({ y: menuLayout.opensUp ? 4 : -4, scale: 0.95 })}
+            initial="closed"
+            animate="open"
+            exit="closed"
+            style={{ maxHeight: menuLayout.maxHeight, transformOrigin: menuLayout.opensUp ? 'bottom center' : 'top center' }}
+            className={`select-dropdown absolute left-0 right-0 ${menuLayout.opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-50 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] overflow-hidden py-1 overflow-y-auto app-scroll`}
+          >
+            {options.map(opt => {
+              const isSelected = opt.value === value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  disabled={opt.disabled}
+                  onClick={() => {
+                    if (!opt.disabled) {
+                      onChange(opt.value);
+                      setIsOpen(false);
+                      triggerRef.current?.focus();
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2 text-sm text-left transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] ${
+                    opt.disabled
+                      ? 'opacity-50 cursor-not-allowed text-[var(--text-secondary)] line-through decoration-[var(--border-strong)]'
+                      : isSelected
+                      ? 'bg-[var(--bg-selected-floating)] text-[var(--accent-text)] font-bold'
+                      : 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate pr-2">
+                    <span className="truncate">{opt.label}</span>
+                    {opt.tooltip && (
+                      <span
+                        role="img"
+                        aria-label={opt.tooltip}
+                        title={opt.tooltip}
+                        className="inline-flex shrink-0 cursor-help text-[var(--text-secondary)]"
+                      >
+                        <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    )}
+                    {opt.badge && (
+                      <span
+                        className={`text-caption font-semibold px-2 py-0.5 rounded-full border leading-normal shrink-0 ${
+                          isSelected
+                            ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border-[var(--accent-ring)]'
+                            : 'bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]'
+                        }`}
+                      >
+                        {opt.badge}
+                      </span>
+                    )}
+                    {opt.sublabel && (
+                      <span className="text-xs text-[var(--text-secondary)] font-normal ml-1.5">
+                        ({opt.sublabel})
+                      </span>
+                    )}
+                  </div>
+                  {isSelected && <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0 ml-auto" />}
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 });

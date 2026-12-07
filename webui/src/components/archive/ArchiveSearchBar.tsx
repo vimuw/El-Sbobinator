@@ -3,7 +3,8 @@ import type React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FileSearch, Loader2, Search, X } from 'lucide-react';
 import { useStickyStuck } from '../../hooks/useStickyStuck';
-import { DURATION } from '../../motion';
+import { isTouchWeb } from '../../hostCapabilities';
+import { DURATION, enterTransition, exitTransition } from '../../motion';
 
 export interface ArchiveSearchBarProps {
   search: string;
@@ -93,30 +94,31 @@ export function ArchiveSearchBar({
             onFocus={onSearchFocus}
             onBlur={onSearchBlur}
             placeholder={fullTextMode ? 'Cerca nel contenuto...' : 'Cerca per nome...'}
+            aria-label={fullTextMode ? 'Cerca nel contenuto delle sbobine' : 'Cerca sbobine per nome'}
             className="search-pill-input"
           />
-          <AnimatePresence>
+          <AnimatePresence mode="wait" initial={false}>
             {trimmed.length > 0 ? (
               <motion.button
+                type="button"
                 key="clear"
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.7 }}
-                transition={{ duration: DURATION.fast }}
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1, transition: enterTransition(DURATION.fast) }}
+                exit={{ opacity: 0, scale: 0.92, transition: exitTransition }}
                 onClick={() => { onSearchChange(''); searchInputRef.current?.focus(); }}
                 className="search-pill-clear"
                 aria-label="Cancella ricerca"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3 h-3" aria-hidden="true" />
               </motion.button>
-            ) : !searchFocused ? (
+            ) : !searchFocused && !isTouchWeb() ? (
               <motion.span
                 key="hint"
-                className="search-pill-hint"
+                className="search-pill-hint hidden sm:inline-flex"
+                aria-hidden="true"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: DURATION.fast }}
+                animate={{ opacity: 1, transition: enterTransition(DURATION.fast) }}
+                exit={{ opacity: 0, transition: exitTransition }}
               >
                 <kbd>/</kbd>
               </motion.span>
@@ -126,12 +128,14 @@ export function ArchiveSearchBar({
         <button
           type="button"
           onClick={onToggleFullText}
-          className="filter-chip w-9 p-0 flex items-center justify-center group/ft"
+          aria-pressed={fullTextMode}
+          className="filter-chip is-icon-on-phone flex items-center justify-center shrink-0 group/ft"
           style={fullTextMode ? { color: 'var(--accent-text)', borderColor: 'var(--accent-text)', background: 'var(--accent-subtle)' } : undefined}
           title={fullTextMode ? 'Testo completo (Attivo - Clicca per disattivare)' : 'Testo completo (Ricerca nel contenuto)'}
           aria-label="Testo completo"
         >
-          <FileSearch className="w-4 h-4 opacity-80 group-hover/ft:opacity-100" />
+          <FileSearch className="w-4 h-4 shrink-0 opacity-80 group-hover/ft:opacity-100" aria-hidden="true" />
+          <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">Nel testo</span>
         </button>
         {trailingControls}
       </div>

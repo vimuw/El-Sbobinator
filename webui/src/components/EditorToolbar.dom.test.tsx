@@ -67,9 +67,9 @@ describe('EditorToolbar MenuBar', () => {
     // least used, so a narrow window folds the rare text tools and zoom first.
     const order = [
       'Annulla (Ctrl+Z)', 'Ripeti (Ctrl+Y)', 'Stile paragrafo', 'Carattere', 'Dimensione carattere',
-      'Grassetto (Ctrl+B)', 'Evidenziatore', 'Elenco puntato', 'Trova e sostituisci (Ctrl+H)', 'Inserisci link (Ctrl+K)',
-      'Inserisci immagine', 'Inserisci formula matematica (LaTeX)', 'Inserisci link a un video YouTube',
-      'Allineamento testo', 'Barrato', 'Apice e pedice', 'Citazione', 'Rimuovi formattazione (Ctrl+\\)', 'Livello di zoom',
+      'Grassetto (Ctrl+B)', 'Evidenziatore', 'Elenco puntato', 'Trova e sostituisci (Ctrl+H)',
+      'Inserisci formula matematica (LaTeX)', 'Inserisci link, immagine o video',
+      'Allineamento testo', 'Apice e pedice', 'Altra formattazione', 'Livello di zoom',
     ].map(title => screen.getByTitle(title));
     order.slice(1).forEach((control, index) => {
       expect(order[index].compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -188,7 +188,8 @@ describe('EditorToolbar MenuBar', () => {
       expect(fireEvent.mouseDown(screen.getByRole('button', { name: 'Al centro' }))).toBe(false);
 
       // Text fields inside toolbar panels still take focus.
-      fireEvent.click(screen.getByTitle('Inserisci link (Ctrl+K)'));
+      fireEvent.click(screen.getByRole('button', { name: 'Inserisci' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Link' }));
       const input = screen.getByPlaceholderText('https://...');
       expect(fireEvent.mouseDown(input)).toBe(true);
     } finally { editor.destroy(); }
@@ -427,7 +428,51 @@ describe('EditorToolbar MenuBar', () => {
     }
   });
 
-  it('keeps the full toolbar without the phone insert menu above phone width', () => {
+  // The insert menu's "Video YouTube" and Ctrl+K share one link field. The YouTube variant stuck
+  // to it, so the next Ctrl+K (or context-menu "Link") asked for a YouTube address.
+  it.each([
+    ['desktop', () => false],
+    ['phone', (query: string) => query === '(max-width: 640px)'],
+  ] as const)('opens the plain link field on Ctrl+K after "Video YouTube" (%s)', async (_layout, matches) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: matches(query) }));
+    try {
+      const { editor } = createMockEditor();
+      let requestLink = () => {};
+      const Harness = () => {
+        const [linkRequest, setLinkRequest] = useState(0);
+        requestLink = () => setLinkRequest(request => request + 1);
+        return (
+          <MenuBar
+            editor={editor as unknown as TiptapEditor}
+            onOpenMath={vi.fn()} onOpenImagePicker={vi.fn()}
+            showFindReplace={false}
+            onToggleFindReplace={vi.fn()}
+            linkRequest={linkRequest}
+            onOpenLink={() => requestLink()}
+          />
+        );
+      };
+      render(<Harness />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Inserisci' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Video YouTube' }));
+      expect(screen.getByRole('textbox', { name: 'Incolla link YouTube' })).toBeTruthy();
+      fireEvent.mouseDown(document.body);
+      await waitFor(() => expect(document.querySelector('.link-panel')).toBeNull());
+
+      // Ctrl+K in RichTextEditor bumps the same request.
+      act(() => requestLink());
+      const panel = document.querySelector<HTMLElement>('.link-panel')!;
+      expect(within(panel).getByRole('textbox', { name: 'Indirizzo URL del link' })).toBeTruthy();
+      expect(within(panel).getByPlaceholderText('https://...')).toBeTruthy();
+      expect(within(panel).getByRole('button', { name: 'Applica' })).toBeTruthy();
+      expect(within(panel).queryByRole('textbox', { name: 'Incolla link YouTube' })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the full desktop toolbar with grouped inserts and extra formatting above phone width', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     try {
       const { editor } = createMockEditor();
@@ -441,8 +486,10 @@ describe('EditorToolbar MenuBar', () => {
         />
       );
       expect(container.querySelector('.editor-toolbar-row')).toBeNull();
-      expect(screen.getByTitle('Barrato')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Inserisci' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Inserisci' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Altra formattazione' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Altra formattazione' }));
+      expect(screen.getByRole('button', { name: 'Barrato' })).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }

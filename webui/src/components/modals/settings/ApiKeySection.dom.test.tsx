@@ -76,7 +76,7 @@ describe('ApiKeySection component', () => {
       />
     );
 
-    const input = screen.getByLabelText('Nuova chiave di riserva');
+    const input = screen.getByLabelText('Nuova chiave API principale');
     fireEvent.change(input, { target: { value: 'AIzaSyValidPrimary999999999' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 

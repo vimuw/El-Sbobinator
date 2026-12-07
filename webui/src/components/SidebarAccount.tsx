@@ -121,6 +121,7 @@ export function SidebarAccount() {
           <span className={`sidebar-drive-cloud is-${cloud} inline-flex items-center justify-center`} style={{ lineHeight: 0 }}>
             <CloudIcon size={18} aria-hidden="true" data-testid={`sidebar-drive-${cloud}`} />
           </span>
+          {isPhone && <span className="sidebar-phone-label" aria-hidden="true">Drive</span>}
         </button>
       </SidebarTooltip>
 

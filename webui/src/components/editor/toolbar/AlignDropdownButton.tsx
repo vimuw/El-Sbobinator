@@ -1,6 +1,5 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { usePopoverPresence } from '../../../hooks/usePopoverPresence';
 import { type Editor as TiptapEditor } from '@tiptap/core';
 import { AlignCenter, AlignJustify, AlignLeft, AlignRight, ChevronDown } from 'lucide-react';
 import { useEscapeToClose } from '../../../hooks/useEscapeToClose';
@@ -10,7 +9,6 @@ export const AlignDropdownButton = ({ editor }: { editor: TiptapEditor }) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const presence = usePopoverPresence(isOpen);
   const { panelPos, placeUnder } = useAnchoredPanel(isOpen, panelRef);
 
   const isCenter = editor.isActive({ textAlign: 'center' });
@@ -49,17 +47,17 @@ export const AlignDropdownButton = ({ editor }: { editor: TiptapEditor }) => {
         onClick={toggleOpen}
         className={`editor-button align-dropdown-btn${isOpen ? ' is-active' : ''}`}
         title="Allineamento testo"
-        aria-haspopup="true"
+        aria-label="Allineamento testo"
+        aria-haspopup="menu"
         aria-expanded={isOpen}
       >
         <CurrentIcon className="h-4 w-4" />
         <ChevronDown size={9} style={{ opacity: 0.6, marginLeft: 2 }} />
       </button>
-      {presence.shown && createPortal(
+      {isOpen && createPortal(
         <div
           ref={panelRef}
-          className={`kebab-panel editor-dropdown-panel${presence.closing ? ' popover-closing' : ''}`}
-          inert={presence.closing}
+          className="kebab-panel editor-dropdown-panel"
           style={{ position: 'fixed', top: panelPos.top, left: panelPos.left, zIndex: 'var(--z-popover)' }}
         >
           <button

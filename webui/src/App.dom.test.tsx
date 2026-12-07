@@ -77,10 +77,11 @@ vi.mock('./hooks/useBridgeCallbacks', () => ({
   useBridgeCallbacks: vi.fn().mockReturnValue(undefined),
 }));
 
+const previewMocks = vi.hoisted(() => ({ openPreview: vi.fn() }));
 vi.mock('./hooks/usePreview', () => ({
   usePreview: () => ({
     preview: { content: null, title: '', path: '', audioSrc: null, fileId: null, sourcePath: '', sessionDir: '', audioRelinkNeeded: false, initAudio: {} },
-    openPreview: vi.fn(),
+    openPreview: previewMocks.openPreview,
     closePreview: vi.fn(),
     relinkPreviewAudio: vi.fn(),
     handleAudioStateChange: vi.fn(),
@@ -134,6 +135,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
   setPywebview(undefined);
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -221,7 +223,7 @@ describe('App', () => {
 
   it('offers no console in setup mode, and marks the settings gear for the missing key', async () => {
     await act(async () => { render(<App />); });
-    expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
     expect(screen.getByLabelText('Apri impostazioni').getAttribute('aria-description')).toBe('Attenzione: manca la chiave API');
   });
 
@@ -252,7 +254,7 @@ describe('App — ready-empty mode (valid API key, no files)', () => {
 
   it('offers no console while the queue is empty', async () => {
     await act(async () => { render(<App />); });
-    expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
   });
 
   it('offers the console in the Dashboard when files are in queue, and takes it away when the queue becomes empty', async () => {
@@ -278,22 +280,22 @@ describe('App — ready-empty mode (valid API key, no files)', () => {
 
     await act(async () => { render(<App />); });
     // Not in the sidebar any more: in the page, where the console goes.
-    const consoleBtn = screen.getByRole('button', { name: 'Mostra console' });
+    const consoleBtn = screen.getByRole('button', { name: 'Registro attività' });
     expect(consoleBtn.closest('nav')).toBeNull();
 
     await act(async () => {
       fireEvent.click(consoleBtn);
     });
-    expect(screen.getByRole('heading', { name: 'Console' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Registro attività' })).toBeTruthy();
     expect(localStorage.getItem(STORAGE_KEYS.SHOW_CONSOLE)).toBe('true');
-    expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
 
     await act(async () => {
       localDispatch({ type: 'queue/remove', id: 'file-1' });
     });
 
-    expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Console' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Registro attività' })).toBeNull();
   });
 
   it('preserves showConsole state across app restarts when persisted queue has files', async () => {
@@ -309,16 +311,16 @@ describe('App — ready-empty mode (valid API key, no files)', () => {
 
     await act(async () => { render(<App />); });
 
-    expect(screen.getByRole('heading', { name: 'Console' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Registro attività' })).toBeTruthy();
     expect(localStorage.getItem(STORAGE_KEYS.SHOW_CONSOLE)).toBe('true');
 
     // The panel closes itself, and the choice is kept for the next start.
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Chiudi console' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Chiudi registro' }));
     });
-    expect(screen.queryByRole('heading', { name: 'Console' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Registro attività' })).toBeNull();
     expect(localStorage.getItem(STORAGE_KEYS.SHOW_CONSOLE)).toBe('false');
-    expect(screen.getByRole('button', { name: 'Mostra console' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Registro attività' })).toBeTruthy();
   });
 });
 
@@ -591,14 +593,14 @@ describe('App — executeRetryFromArchive concurrency protection', () => {
       // Verify notification is displayed
       expect(screen.getAllByText('Completata con avvisi').length).toBeGreaterThan(0);
 
-      // Click "Segna come già lette"
+      // Click "Segna tutte come lette"
       await act(async () => {
-        fireEvent.click(screen.getByLabelText('Segna come già lette'));
+        fireEvent.click(screen.getByLabelText('Segna tutte come lette'));
       });
 
-      // Dismiss the notification using the close button
+      // Dismiss the notification using the explicit delete button
       await act(async () => {
-        fireEvent.click(screen.getByLabelText('Archivia notifica'));
+        fireEvent.click(screen.getByLabelText('Elimina notifica'));
       });
 
       // Verify empty state again
@@ -627,6 +629,47 @@ describe('App — executeRetryFromArchive concurrency protection', () => {
     await act(async () => { fireEvent.click(screen.getByLabelText('Apri notifiche')); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Apri Impostazioni' })); });
     expect(await screen.findByRole('heading', { name: 'Archiviazione', level: 2 }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  // "Sbobina pronta" carries the sbobina it is about: its title and its "Apri sbobina" open it in
+  // the editor and close the drawer; the archive copy wins, the notification's paths are the fallback.
+  it('opens the sbobina named by a "Sbobina pronta" notification, from its title or its action', async () => {
+    vi.mocked(useApiReady).mockReturnValue(mockApiReadyWithKey);
+    previewMocks.openPreview.mockReset().mockResolvedValue(true);
+    const ready = (id: string, sessionDir: string, title: string) => ({
+      id, title: 'Sbobina pronta', message: `"${title}" pronta`, type: 'success', category: 'processing',
+      timestamp: Date.now(), read: false, actionType: 'open_session',
+      actionData: { sessionDir, htmlPath: `${sessionDir}/notifica.html`, title, inputPath: `/audio/${title}.mp3`, fileId: `file-${id}` },
+    });
+    localStorage.setItem(STORAGE_KEYS.NOTIFICATIONS_V1, JSON.stringify([
+      ready('n1', 's1', 'Cardiologia'),
+      ready('n2', 'gone', 'Nefrologia'),
+    ]));
+    setPywebview({
+      get_completed_sessions: vi.fn().mockResolvedValue({ ok: true, sessions: [
+        { session_dir: 's1', name: 'Cardiologia rinominata', html_path: 's1/out.html', input_path: '/audio/cardio.m4a' },
+      ] }),
+      get_archive_folders: vi.fn().mockResolvedValue({ ok: true, folders: [] }),
+    });
+    await act(async () => { render(<App />); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+
+    await act(async () => { fireEvent.click(screen.getByLabelText('Apri notifiche')); });
+    await act(async () => { fireEvent.click(screen.getByText('"Cardiologia" pronta').closest('.notification-item')!.querySelector('h4 button')!); });
+    expect(previewMocks.openPreview).toHaveBeenCalledTimes(1);
+    expect(previewMocks.openPreview).toHaveBeenLastCalledWith('s1/out.html', 'Cardiologia rinominata', '/audio/cardio.m4a', undefined, 's1');
+    // The drawer stays mounted for its exit, but closed it turns inert.
+    const notificationsPanel = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Notifiche"]')!;
+    await waitFor(() => expect(notificationsPanel().hasAttribute('inert')).toBe(true));
+
+    // A sbobina no longer in the archive still opens from the paths the notification kept.
+    await act(async () => { fireEvent.click(screen.getByLabelText('Apri notifiche')); });
+    expect(notificationsPanel().hasAttribute('inert')).toBe(false);
+    const item = screen.getByText('"Nefrologia" pronta').closest('.notification-item') as HTMLElement;
+    await act(async () => { fireEvent.click(within(item).getByRole('button', { name: 'Apri sbobina' })); });
+    expect(previewMocks.openPreview).toHaveBeenCalledTimes(2);
+    expect(previewMocks.openPreview).toHaveBeenLastCalledWith('gone/notifica.html', 'Nefrologia', '/audio/Nefrologia.mp3', 'file-n2', 'gone');
+    await waitFor(() => expect(notificationsPanel().hasAttribute('inert')).toBe(true));
   });
 
   // The Drive reconnect notice is about Drive: its "Apri Impostazioni" leads to Google Drive, where

@@ -292,8 +292,13 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     };
     const web = vi.fn<AddNotification>();
     finish(web);
-    expect(web).toHaveBeenCalledWith('Sbobina pronta', expect.stringContaining('L’audio non viene conservato'), 'success', 'processing');
-    expect(web.mock.calls[0][1]).toContain('«Tieni l’audio nel browser»');
+    expect(web).toHaveBeenCalledWith(
+      'Sbobina pronta',
+      expect.stringContaining('Audio non salvato nel browser.'),
+      'success',
+      'processing',
+      expect.objectContaining({ actionType: 'open_session' }),
+    );
   });
 
   it('fileDone on the web does not say the audio is not kept for an existing sbobina it reused', () => {
@@ -313,7 +318,13 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     } finally {
       setHostCapabilities(DEFAULT_CAPABILITIES);
     }
-    expect(addNotification).toHaveBeenCalledWith('Sbobina pronta', '"audio.mp3" completata con successo.', 'success', 'processing');
+    expect(addNotification).toHaveBeenCalledWith(
+      'Sbobina pronta',
+      '"audio.mp3" pronta',
+      'success',
+      'processing',
+      expect.objectContaining({ actionType: 'open_session' }),
+    );
   });
 
   it('processDone with no queued files and autoContinue=false calls onBatchFullyDone', async () => {

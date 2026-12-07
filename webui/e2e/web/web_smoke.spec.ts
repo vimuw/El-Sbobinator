@@ -134,12 +134,17 @@ test('settings keep keys in the browser and hide desktop-only sections @web-smok
 
   await page.getByRole('button', { name: 'Rimuovi la chiave', exact: true }).click();
   await page.getByRole('button', { name: 'Rimuovi', exact: true }).click();
+  // The removal applies at once, so Settings has nothing left to save: it offers only "Chiudi",
+  // and the setup page behind it stays hidden from assistive tech until Settings closes.
+  await expect(page.getByRole('button', { name: 'Salva e Chiudi' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Generale', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Configura la tua API Key' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('el-sbobinator.web.gemini-keys.v1'))).toBeNull();
 });
 
-// On a phone the settings card has no X: the footer's "Annulla" (or "Chiudi") closes it within
-// thumb reach and the page title takes the whole row. The wide card keeps the X.
+// On a phone the settings card has no X: the footer's "Chiudi" (or "Annulla" once something
+// changed) closes it within thumb reach and the page title takes the whole row. The wide card keeps the X.
 test('settings close button shows only in the wide card @web-smoke', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await saveKey(page);
@@ -148,14 +153,17 @@ test('settings close button shows only in the wide card @web-smoke', async ({ pa
   const title = page.getByRole('heading', { name: 'Generale', exact: true });
   await openSettings.click();
   await expect(title).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Annulla' })).toBeVisible();
+  // Untouched settings have nothing to cancel: the footer offers only "Chiudi".
+  const footerClose = page.getByRole('button', { name: 'Chiudi', exact: true });
+  await expect(footerClose).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Annulla', exact: true })).toHaveCount(0);
   await expect(close).toBeHidden();
   // Without the X the title row keeps only the side padding (24px) on the right.
   const titleBox = await title.boundingBox();
   const headerBox = await title.locator('xpath=../..').boundingBox();
   expect(headerBox!.x + headerBox!.width - (titleBox!.x + titleBox!.width)).toBeLessThanOrEqual(25);
 
-  await page.getByRole('button', { name: 'Annulla' }).click();
+  await footerClose.click();
   await expect(title).toHaveCount(0);
 
   await page.setViewportSize({ width: 1280, height: 800 });

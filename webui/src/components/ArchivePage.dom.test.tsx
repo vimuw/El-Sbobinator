@@ -98,11 +98,11 @@ describe('ArchivePage audio kept in this browser', () => {
     const props = { ...baseProps, sessions, folders: [folder], onShowKeptAudioHandled: onHandled };
     const { rerender } = render(<ArchivePage {...props} />);
     fireEvent.click(within(screen.getByRole('region', { name: 'Raccolte' })).getByText('Primo anno'));
-    expect(screen.getByRole('heading', { name: 'Lezioni', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Lezioni', level: 2 })).toBeTruthy();
 
     rerender(<ArchivePage {...props} showKeptAudioRequest />);
     expect(onHandled).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('heading', { name: 'Tutte le sbobine', level: 3 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tutte le sbobine', level: 2 })).toBeTruthy();
     expect(listed()).toEqual(['Chimica', 'Anatomia']);
     expect(screen.getByTestId('kept-audio-summary').textContent).toBe('Con audio salvato · 2 sbobine · 420,0 MB');
 
@@ -149,7 +149,7 @@ describe('ArchivePage', () => {
 
     const names = insideFolder ? ['Lezioni'] : ['Raccolte', 'Tutte le sbobine'];
     for (const name of names) {
-      const heading = screen.getByRole('heading', { name, level: 3 });
+      const heading = screen.getByRole('heading', { name, level: 2 });
       expect(heading.className).toBe('dashboard-section-title');
     }
   });
@@ -667,7 +667,44 @@ describe('ArchivePage', () => {
     act(() => {
       fireEvent.click(sortBtn);
     });
-    expect(await screen.findByText('Più occorrenze')).toBeTruthy();
+    expect(await screen.findByRole('menuitemradio', { name: 'Più occorrenze' })).toBeTruthy();
+  });
+
+  it('explains the 3-character minimum of full-text search until it is reached, with a way back to the list', async () => {
+    const mockSearchSessions = vi.fn().mockResolvedValue({ ok: true, results: [], total: 0 });
+    (window as unknown as { pywebview: { api: { search_sessions: unknown } } }).pywebview = {
+      api: { search_sessions: mockSearchSessions },
+    };
+    renderArchive({ sessions: [makeSession('s1', 'Istologia 1')] });
+
+    act(() => {
+      fireEvent.click(screen.getByTitle('Testo completo (Ricerca nel contenuto)'));
+    });
+    expect(screen.getByText('Cerca una parola o frase dentro il testo di tutte le sbobine (almeno 3 caratteri).')).toBeTruthy();
+
+    const input = screen.getByPlaceholderText('Cerca nel contenuto...');
+    act(() => {
+      fireEvent.change(input, { target: { value: 'ep ' } });
+    });
+    // Spaces do not count toward the minimum.
+    expect(screen.getByText('Continua a scrivere: servono almeno 3 caratteri per cercare nel contenuto.')).toBeTruthy();
+    expect(screen.queryByText(/Cerca una parola o frase/)).toBeNull();
+
+    act(() => {
+      fireEvent.change(input, { target: { value: 'epi' } });
+    });
+    expect(screen.queryByText(/almeno 3 caratteri/)).toBeNull();
+    await waitFor(() => expect(mockSearchSessions).toHaveBeenCalledWith('epi', 100));
+    expect(mockSearchSessions).not.toHaveBeenCalledWith('ep', 100);
+
+    act(() => {
+      fireEvent.change(input, { target: { value: '' } });
+    });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: "Torna all'elenco delle sbobine" }));
+    });
+    expect(screen.getByPlaceholderText('Cerca per nome...')).toBeTruthy();
+    expect(screen.queryByText(/almeno 3 caratteri/)).toBeNull();
   });
 
   it('keeps the typed search when switching to full text and back', async () => {

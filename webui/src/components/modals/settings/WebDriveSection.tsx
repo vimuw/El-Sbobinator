@@ -133,19 +133,16 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0 ml-auto">
-          {/* Each action has its own icon: the cloud with arrows is the Drive sync, the plain arrows
-              redo the login. The expired line beside it already says to reconnect, so that icon
-              needs no label. */}
           {status?.needs_reconnect ? (
             <button
               type="button"
               onClick={connect}
               disabled={busy !== null}
               aria-label="Riconnetti"
-              title="Riconnetti"
-              className="app-button-secondary is-settings-action is-icon"
+              className="modal-action-button is-primary is-settings-action"
             >
               {busy === 'connect' ? spinner : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
+              <span>Riconnetti</span>
             </button>
           ) : (
             <button type="button" onClick={syncNow} disabled={busy !== null || Boolean(status?.syncing || status?.waiting_for_run)} className="app-button-secondary is-settings-action">
@@ -153,18 +150,16 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
               <span>Sincronizza</span>
             </button>
           )}
-          {/* As "Scollega Drive" in the sidebar menu, with no question: the sbobine stay here and
-              the copy on Drive is kept, so linking again brings everything back. Erasing Drive,
-              which cannot be undone, is only in "Elimina i dati da Drive", with its confirmation. */}
           <button
             type="button"
             onClick={() => leave(false)}
             disabled={busy !== null}
             aria-label="Scollega Drive"
             title="Scollega Drive"
-            className="app-button-secondary is-settings-action is-icon"
+            className="app-button-secondary is-settings-action"
           >
             {busy === 'disconnect' ? spinner : <LogOut className="w-4 h-4" aria-hidden="true" />}
+            <span className="hidden sm:inline">Scollega</span>
           </button>
         </div>
       </div>

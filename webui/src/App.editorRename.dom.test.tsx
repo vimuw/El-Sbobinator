@@ -66,10 +66,12 @@ afterEach(() => {
 it('a rename from the editor title shows the saved name in the editor heading and in the archive', async () => {
   await act(async () => { render(<App />); });
   act(() => { fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Archivio' })); });
-  // The archive shows it twice: the "Ultima sbobina aperta" card and its entry in the list.
+  // Never opened yet, the session is listed once: the "Ultima sbobina aperta / modificata" card
+  // waits for an opened or edited sbobina (or a long archive), so it does not repeat row 1.
   const cards = await screen.findAllByText('Lezione cardio');
-  expect(cards).toHaveLength(2);
-  fireEvent.click(cards[cards.length - 1]);
+  expect(screen.queryByText('Ultima sbobina aperta / modificata')).toBeNull();
+  expect(cards).toHaveLength(1);
+  fireEvent.click(cards[0]);
 
   const editor = await screen.findByRole('region', { name: 'Editor stub' });
   expect(within(editor).getByRole('heading', { level: 1 }).textContent).toBe('Lezione cardio');
@@ -81,6 +83,10 @@ it('a rename from the editor title shows the saved name in the editor heading an
   expect(within(editor).getByRole('heading', { level: 1 }).textContent).toBe('Cardiologia 2');
 
   act(() => { fireEvent.click(within(editor).getByRole('button', { name: 'Chiudi editor' })); });
+  // Now opened, it shows twice, both with the new name: the "Ultima sbobina aperta" card and its
+  // entry in the list.
   expect(await screen.findAllByText('Cardiologia 2')).toHaveLength(2);
+  const recent = screen.getByText('Ultima sbobina aperta / modificata').parentElement as HTMLElement;
+  expect(within(recent).getByText('Cardiologia 2')).toBeTruthy();
   expect(screen.queryByText('Lezione cardio')).toBeNull();
 });

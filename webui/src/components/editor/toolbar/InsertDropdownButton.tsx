@@ -8,8 +8,9 @@ export const InsertImageButton = ({ onOpenImagePicker }: { onOpenImagePicker: ()
       onClick={onOpenImagePicker}
       className="editor-button"
       title="Inserisci immagine"
+      aria-label="Inserisci immagine"
     >
-      <ImagePlus className="h-4 w-4" />
+      <ImagePlus className="h-4 w-4" aria-hidden="true" />
     </button>
   );
 };
@@ -21,8 +22,9 @@ export const InsertMathButton = ({ onOpenMath }: { onOpenMath: () => void }) => 
       onClick={onOpenMath}
       className="editor-button"
       title="Inserisci formula matematica (LaTeX)"
+      aria-label="Inserisci formula matematica"
     >
-      <Sigma className="h-4 w-4" />
+      <Sigma className="h-4 w-4" aria-hidden="true" />
     </button>
   );
 };
@@ -35,8 +37,9 @@ export const InsertYoutubeButton = ({ onOpenLink }: { onOpenLink: () => void }) 
       onClick={onOpenLink}
       className="editor-button"
       title="Inserisci link a un video YouTube"
+      aria-label="Inserisci link a un video YouTube"
     >
-      <SquarePlay className="h-4 w-4" />
+      <SquarePlay className="h-4 w-4" aria-hidden="true" />
     </button>
   );
 };

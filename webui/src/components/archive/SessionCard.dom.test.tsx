@@ -407,6 +407,19 @@ describe('SessionCard keyboard opening', () => {
     expect(onPreview).toHaveBeenCalledTimes(1);
   });
 
+  // dnd-kit's PointerSensor waits for 6 px of movement, but the browser settles touch-action at
+  // pointerdown: with pan-y a vertical finger drag scrolled the list and cancelled the pointer, so
+  // touch reordering never started. The card claims the touch from the first contact.
+  it('keeps touch-action none on a sortable card before the drag starts, and none when reordering is off', () => {
+    const props = { session: mockSession, folderColor: '#3d6b3a', onRemove: vi.fn(), onPreview: vi.fn(), onDeleteSession: vi.fn() };
+    const { container, rerender } = render(<SortableSessionCard {...props} disabled={false} />);
+    const card = () => container.querySelector('.archive-session-card') as HTMLElement;
+    expect(card().style.touchAction).toBe('none');
+
+    rerender(<SortableSessionCard {...props} disabled />);
+    expect(card().style.touchAction).toBe('');
+  });
+
   // dnd-kit drops a card picked up by keyboard on Enter from its own document listener; focus is
   // still on the card, so the card must not open the sbobina for that same Enter.
   it('does not open a collection card when Enter drops it after a keyboard drag', () => {
@@ -565,15 +578,17 @@ describe('SessionCard meta line', () => {
     }
   });
 
-  it('keeps one line on a phone, so every card has the same height, and never cuts the time', () => {
+  it('splits metadata into two readable rows and hides the decorative document icon on a phone', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
     try {
       const { container } = renderCard();
+      expect(container.querySelector('svg.session-card-icon')).toBeNull();
       const meta = container.querySelector('.session-card-meta') as HTMLElement;
-      expect(meta.classList.contains('flex-nowrap')).toBe(true);
-      // Only the latest activity, first and whole; the model and the warning take the ellipsis.
+      expect(meta.classList.contains('flex-col')).toBe(true);
+      // Row 1: latest activity + model without cutting the time; Row 2: warnings/collection.
       expect(meta.textContent).not.toContain('4 ore fa');
-      const time = meta.firstElementChild as HTMLElement;
+      const primaryRow = meta.children[0] as HTMLElement;
+      const time = primaryRow.firstElementChild as HTMLElement;
       expect(time.textContent).toBe('Aperto 23 minuti fa');
       expect(time.classList.contains('shrink-0')).toBe(true);
       expect(screen.getByText('2.5-flash').classList.contains('truncate')).toBe(true);

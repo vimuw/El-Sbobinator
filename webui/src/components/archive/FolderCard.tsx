@@ -15,6 +15,7 @@ export interface FolderCardProps {
   onDelete: () => void;
   allFolders?: ArchiveFolder[];
   onMove?: () => void;
+  isDragging?: boolean;
 }
 
 export function FolderCard({
@@ -25,6 +26,7 @@ export function FolderCard({
   onDelete,
   allFolders = [folder],
   onMove,
+  isDragging = false,
 }: FolderCardProps) {
   const count = useMemo(
     () => getFolderSessionDirs(folder, allFolders).filter(d => sessionsByDir.has(normalizeSessionPath(d))).length,
@@ -49,17 +51,21 @@ export function FolderCard({
 
   return (
     <div
-      className="folder-card cursor-pointer group/folder"
+      className={`folder-card h-full cursor-pointer group/folder${isDragging ? ' is-dragging' : ''}`}
       style={{ '--folder-color': getFolderColor(folder, allFolders) } as React.CSSProperties}
       onClick={onNavigate}
     >
-      <div className="grid grid-cols-[16px_minmax(0,1fr)_36px] gap-x-3 gap-y-2 px-4 py-3">
-        <span className="folder-color-dot is-large mt-0.5" />
-        <FolderCardTitle name={folder.name} onNavigate={onNavigate} />
-        <div className="shrink-0 -my-2" onClick={e => e.stopPropagation()}>
-          <KebabMenu items={kebabItems} />
+      <div className="flex flex-col gap-1.5 px-3.5 py-3 sm:grid sm:grid-cols-[16px_minmax(0,1fr)_36px] sm:gap-x-3 sm:gap-y-2 sm:px-4">
+        <div className="flex items-center justify-between gap-2 sm:contents">
+          <span className="folder-color-dot is-large sm:mt-0.5 sm:order-1" />
+          <div className="shrink-0 -mr-1.5 -my-1.5 sm:mr-0 sm:-my-2 sm:order-3" onClick={e => e.stopPropagation()}>
+            <KebabMenu items={kebabItems} />
+          </div>
         </div>
-        <p className="col-start-2 col-span-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="min-w-0 sm:order-2">
+          <FolderCardTitle name={folder.name} onNavigate={onNavigate} />
+        </div>
+        <p className="sm:order-4 sm:col-start-2 sm:col-span-2 text-xs" style={{ color: 'var(--text-muted)' }}>
           {childCount > 0 && `${childCount} ${childCount === 1 ? 'raccolta' : 'raccolte'} · `}
           {count === 1 ? '1 lezione' : `${count} lezioni`}
         </p>
@@ -117,6 +123,7 @@ export function SortableFolderCard({
         onDelete={onDelete}
         allFolders={allFolders}
         onMove={onMove}
+        isDragging={isDragging}
       />
     </div>
   );
@@ -140,13 +147,15 @@ export function FolderCardOverlay({
         boxShadow: 'var(--shadow-strong)',
       } as React.CSSProperties}
     >
-      <div className="grid grid-cols-[16px_minmax(0,1fr)_36px] gap-x-3 gap-y-2 px-4 py-3">
-        <span className="folder-color-dot is-large mt-0.5" />
-        <span className="folder-card-title flex-1 min-w-0 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+      <div className="flex flex-col gap-1.5 px-3.5 py-3 sm:grid sm:grid-cols-[16px_minmax(0,1fr)_36px] sm:gap-x-3 sm:gap-y-2 sm:px-4">
+        <div className="flex items-center justify-between gap-2 sm:contents">
+          <span className="folder-color-dot is-large sm:mt-0.5 sm:order-1" />
+          <div className="compact-icon-button shrink-0 -mr-1.5 -my-1.5 sm:mr-0 sm:-my-2 sm:order-3" aria-hidden="true" />
+        </div>
+        <span className="folder-card-title flex-1 min-w-0 text-sm font-semibold sm:order-2" style={{ color: 'var(--text-primary)' }}>
           {folder.name}
         </span>
-        <div className="compact-icon-button shrink-0 -my-2" aria-hidden="true" />
-        <p className="col-start-2 col-span-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <p className="sm:order-4 sm:col-start-2 sm:col-span-2 text-xs" style={{ color: 'var(--text-muted)' }}>
           {count === 1 ? '1 lezione' : `${count} lezioni`}
         </p>
       </div>

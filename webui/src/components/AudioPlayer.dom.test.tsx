@@ -135,15 +135,15 @@ describe('AudioPlayer', () => {
       expect(within(menu).queryByRole('slider', { name: 'Velocità di riproduzione' })).toBeNull();
       expect(within(menu).getByText('Sostituisci file audio...')).toBeTruthy();
       // The menu animates its own opening: the list inside does not slide in as well.
-      expect(menu.querySelector('.player-menu-view')!.className).toBe('player-menu-view');
+      expect(menu.querySelector('.player-menu-view')!.getAttribute('data-view-direction')).toBeNull();
       fireEvent.click(within(menu).getByRole('button', { name: 'Velocità di riproduzione: 1x' }));
       // The speed slides in from the right, as a settings page opens.
-      expect(within(menu).getByRole('group', { name: 'Velocità di riproduzione' }).className).toBe('player-menu-view is-entering-forward');
+      expect(within(menu).getByRole('group', { name: 'Velocità di riproduzione' }).getAttribute('data-view-direction')).toBe('forward');
 
       // The speed panel takes the list's place, its slider focused.
       const slider = within(menu).getByRole('slider', { name: 'Velocità di riproduzione' });
       expect(document.activeElement).toBe(slider);
-      expect(within(menu).queryByText('Sostituisci file audio...')).toBeNull();
+      await waitFor(() => expect(within(menu).queryByText('Sostituisci file audio...')).toBeNull());
       fireEvent.click(within(menu).getByRole('button', { name: '1,5x' }));
       expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ playbackRate: 1.5 }));
       // The menu stays open while the speed is tried out.
@@ -153,7 +153,7 @@ describe('AudioPlayer', () => {
       fireEvent.click(within(menu).getByRole('button', { name: 'Torna alle opzioni del player' }));
       expect(document.activeElement).toBe(within(menu).getByRole('button', { name: 'Velocità di riproduzione: 1,5x' }));
       // and the list slides back from the left.
-      expect(menu.querySelector('.player-menu-view')!.className).toBe('player-menu-view is-entering-back');
+      expect(menu.querySelector('.player-menu-view[data-view-direction="back"]')).toBeTruthy();
       fireEvent.click(within(menu).getByRole('button', { name: 'Velocità di riproduzione: 1,5x' }));
 
       const editorClose = vi.fn();
@@ -208,6 +208,32 @@ describe('AudioPlayer', () => {
     render(<AudioPlayer src="/audio/test.mp3" initialVolume={0.4} />);
     expect(document.querySelector('audio')!.volume).toBe(0.4);
     expect(screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuetext')).toBe('40%');
+  });
+
+  it('mutes from the volume button and brings back the last audible level, also after dragging to zero', () => {
+    const onStateChange = vi.fn();
+    render(<AudioPlayer src="/audio/test.mp3" initialVolume={0.6} onStateChange={onStateChange} />);
+    const audio = document.querySelector('audio')!;
+    const slider = screen.getByRole('slider', { name: 'Volume' });
+    expect(audio.volume).toBeCloseTo(0.6);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disattiva audio' }));
+    expect(audio.volume).toBe(0);
+    expect(slider.getAttribute('aria-valuetext')).toBe('0%');
+    expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ volume: 0 }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Riattiva audio' }));
+    expect(audio.volume).toBeCloseTo(0.6);
+    expect(slider.getAttribute('aria-valuetext')).toBe('60%');
+    expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ volume: expect.closeTo(0.6, 5) }));
+
+    // Dragged down to silence, the button still restores the last level that was heard.
+    fireEvent.change(slider, { target: { value: '0.25' } });
+    fireEvent.change(slider, { target: { value: '0' } });
+    expect(screen.getByRole('button', { name: 'Riattiva audio' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Riattiva audio' }));
+    expect(audio.volume).toBeCloseTo(0.25);
+    expect(screen.getByRole('button', { name: 'Disattiva audio' })).toBeTruthy();
   });
 
   it('keeps the saved volume in a narrow desktop window, where no hardware keys own it, and lets the arrows change it', () => {
@@ -329,6 +355,105 @@ describe('AudioPlayer', () => {
         const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
         fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
         fireEvent.touchEnd(play, { changedTouches: [{ clientX: 110, clientY: 160 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('collapses on a short quick flick down, but not on the same short distance dragged slowly', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      let now = 1_000;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        // 24px in 600ms: too short for a swipe and too slow for a flick.
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        now += 600;
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 124 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // The same 24px in 80ms is a flick.
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        now += 80;
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 124 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(false);
+      } finally {
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('ignores a quick flick that is mostly sideways or under the flick distance', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      let now = 1_000;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        now += 50;
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 140, clientY: 124 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        now += 20;
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 110 }] });
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+      } finally {
+        clock.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('follows the finger down while swiping, resists upward, and settles back on release or cancel', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+      try {
+        const { container } = render(<AudioPlayer src="/audio/test.mp3" />);
+        const dock = container.querySelector<HTMLElement>('.audio-player.is-hover-dock')!;
+        fireEvent.click(screen.getByRole('button', { name: /Mostra il player audio/ }));
+        const play = screen.getByRole('button', { name: 'Avvia riproduzione' });
+
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        // Under the lock distance nothing moves yet: a tap stays a tap.
+        fireEvent.touchMove(play, { touches: [{ clientX: 102, clientY: 103 }] });
+        expect(dock.style.transform).toBe('');
+        fireEvent.touchMove(play, { touches: [{ clientX: 102, clientY: 130 }] });
+        expect(dock.style.transform).toBe('translateY(30px)');
+        // No CSS transition while the finger leads.
+        expect(dock.style.transition).toBe('none');
+
+        // Upward the dock gives way less than the finger moved.
+        fireEvent.touchMove(play, { touches: [{ clientX: 102, clientY: 70 }] });
+        const up = Number(/translateY\((-?[\d.]+)px\)/.exec(dock.style.transform)?.[1]);
+        expect(up).toBeLessThan(0);
+        expect(up).toBeGreaterThan(-30);
+
+        fireEvent.touchCancel(play);
+        expect(dock.style.transform).toBe('');
+        expect(dock.style.transition).toBe('');
+        expect(dock.classList.contains('is-expanded')).toBe(true);
+
+        // A drag that starts sideways stays a horizontal gesture: the dock does not follow.
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.touchMove(play, { touches: [{ clientX: 130, clientY: 104 }] });
+        fireEvent.touchMove(play, { touches: [{ clientX: 140, clientY: 130 }] });
+        expect(dock.style.transform).toBe('');
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 140, clientY: 104 }] });
+
+        // Released after a vertical drag, the offset goes away whether it folds or not.
+        fireEvent.touchStart(play, { touches: [{ clientX: 100, clientY: 100 }] });
+        fireEvent.touchMove(play, { touches: [{ clientX: 100, clientY: 120 }] });
+        expect(dock.style.transform).toBe('translateY(20px)');
+        fireEvent.touchEnd(play, { changedTouches: [{ clientX: 100, clientY: 160 }] });
+        expect(dock.style.transform).toBe('');
         expect(dock.classList.contains('is-expanded')).toBe(false);
       } finally {
         vi.unstubAllGlobals();
@@ -832,10 +957,14 @@ describe('AudioPlayer', () => {
     const relinkRow = screen.getByText('Sostituisci file audio...').closest('button');
     expect(relinkRow?.classList.contains('kebab-item')).toBe(true);
     // In the menu's view, inside the shared panel, placed by CSS rather than inline.
-    const panel = relinkRow?.closest('.kebab-panel');
+    const panel = relinkRow?.closest('.kebab-panel') as HTMLElement | null;
     expect(relinkRow?.parentElement?.classList.contains('player-menu-view')).toBe(true);
     expect(relinkRow?.parentElement?.parentElement).toBe(panel);
-    expect(panel?.getAttribute('style') ?? '').toBe('');
+    expect(panel?.style.top).toBe('');
+    expect(panel?.style.left).toBe('');
+    expect(panel?.style.right).toBe('');
+    expect(panel?.style.bottom).toBe('');
+    expect(panel?.style.width).toBe('');
   });
 
   it('focuses the speed slider when the panel opens, so the arrows change the speed', () => {
@@ -844,14 +973,14 @@ describe('AudioPlayer', () => {
     expect(document.activeElement).toBe(screen.getByRole('slider', { name: 'Velocità di riproduzione' }));
   });
 
-  it('lets the speed panel fade out instead of vanishing', async () => {
+  it('lets the speed panel exit cleanly via Motion instead of vanishing', async () => {
     render(<AudioPlayer src="/audio/test.mp3" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Velocità di riproduzione: 1x' }));
+    const trigger = screen.getByRole('button', { name: 'Velocità di riproduzione: 1x' });
+    fireEvent.click(trigger);
     const panel = screen.getByRole('dialog', { name: 'Velocità di riproduzione' });
+    expect(panel.style.transformOrigin).toBe('center bottom');
     fireEvent.pointerDown(document.body);
-    expect(panel.isConnected).toBe(true);
-    expect(panel.classList.contains('popover-closing')).toBe(true);
-    expect(panel.hasAttribute('inert')).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
     await waitFor(() => expect(panel.isConnected).toBe(false));
   });
 

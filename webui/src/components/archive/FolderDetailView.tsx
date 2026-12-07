@@ -235,7 +235,11 @@ export function FolderDetailView({
             onSearchBlur={() => setFolderSearchFocused(false)}
             searchInputRef={folderSearchInputRef}
             fullTextMode={fullTextMode}
-            onToggleFullText={() => setFullTextMode(m => !m)}
+            onToggleFullText={() => setFullTextMode(m => {
+              const next = !m;
+              if (next) requestAnimationFrame(() => folderSearchInputRef.current?.focus());
+              return next;
+            })}
             isSearching={isSearching}
             nameResultCount={folderSessions.length}
             ftResultCount={filteredFtResults ? filteredFtResults.length : null}

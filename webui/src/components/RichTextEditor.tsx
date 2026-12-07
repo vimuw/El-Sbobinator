@@ -453,17 +453,7 @@ export function RichTextEditor({
       container.scrollLeft = targetLeft;
     };
 
-    let transitionActive = true;
-    const startTime = performance.now();
-    const duration = 250;
-
-    const poll = () => {
-      adjustScroll();
-      if (transitionActive && performance.now() - startTime < duration) {
-        requestAnimationFrame(poll);
-      }
-    };
-    requestAnimationFrame(poll);
+    adjustScroll();
 
     // Only a new width moves the page sideways. The dock opening or folding changes the bottom
     // padding, so the box's height: re-centring then threw a page widened by a table to the right.
@@ -476,7 +466,6 @@ export function RichTextEditor({
     resizeObserver.observe(container);
 
     return () => {
-      transitionActive = false;
       resizeObserver.disconnect();
     };
   }, [isTocOpen]);
@@ -517,18 +506,18 @@ export function RichTextEditor({
           <div className="editor-toc-col" style={{ width: isTocOpen ? TOC_OPEN_WIDTH : TOC_CLOSED_WIDTH }}>
             <div className="editor-toc-sticky" ref={tocStickyRef}>
               <div className="editor-toc-trigger" aria-hidden={isTocOpen} inert={isTocOpen}>
-                <button className="editor-toc-btn" onClick={onTocToggle} title="Apri indice">
+                <button type="button" className="editor-toc-btn" onClick={onTocToggle} title="Apri indice" aria-label="Apri indice" aria-expanded={isTocOpen}>
                   <ListTree className="w-4 h-4" />
                 </button>
               </div>
               <div className="editor-toc-content" aria-hidden={!isTocOpen} inert={!isTocOpen}>
                 <div className="editor-toc-header">
                   <span>Indice</span>
-                  <button className="toc-left-close" onClick={onTocToggle} title="Chiudi">
+                  <button type="button" className="toc-left-close" onClick={onTocToggle} title="Chiudi" aria-label="Chiudi indice">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <nav className="editor-toc-nav" ref={tocNavRef}>
+                <nav className="editor-toc-nav" aria-label="Indice del documento" ref={tocNavRef}>
                   {tocHeadings.length === 0 ? (
                     <p className="toc-empty">Nessun titolo</p>
                   ) : (

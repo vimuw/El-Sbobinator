@@ -536,15 +536,15 @@ describe('CompletedFileCard open affordance', () => {
     expect(onPreview).toHaveBeenCalledWith('/out/file.html', 'lezione', '/src/f.mp3', 'f1', '/sessions/s1');
   });
 
-  it('makes the card focusable and opens the editor with Enter or Space', () => {
+  it('exposes a focusable title button that opens the editor without nesting interactive controls', () => {
     const onPreview = vi.fn();
     const { container } = render(<CompletedFileCard file={openableFile()} onRemove={vi.fn()} onPreview={onPreview} />);
     const card = container.querySelector('.queue-card') as HTMLElement;
-    expect(card.tabIndex).toBe(0);
-    expect(card.getAttribute('aria-label')).toBe("Apri lezione nell'editor");
-    fireEvent.keyDown(card, { key: 'Enter' });
-    fireEvent.keyDown(card, { key: ' ' });
-    expect(onPreview).toHaveBeenCalledTimes(2);
+    expect(card.hasAttribute('tabindex')).toBe(false);
+    const titleButton = screen.getByRole('button', { name: "Apri lezione nell'editor" });
+    expect(titleButton.tagName).toBe('BUTTON');
+    fireEvent.click(titleButton);
+    expect(onPreview).toHaveBeenCalledTimes(1);
   });
 
   it('leaves Enter on inner buttons to their own action', () => {
@@ -629,17 +629,17 @@ describe('CompletedFileCard open affordance', () => {
     expect(meta.classList.contains('overflow-hidden')).toBe(false);
   });
 
-  it('keeps the meta line to one line on a phone, the time whole and the rest shortened', () => {
+  it('keeps phone metadata concise and readable without model slug clutter', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
     try {
       const { container } = render(
         <CompletedFileCard file={makeFile({ status: 'done', outputHtml: '/out/file.html', size: 293_400_000, effectiveModel: 'gemini-2.5-flash', completedAt: Date.now() - 6 * 3_600_000 })} onRemove={vi.fn()} onPreview={vi.fn()} />,
       );
       const meta = container.querySelector('.queue-card-meta') as HTMLElement;
-      expect(meta.classList.contains('flex-nowrap')).toBe(true);
-      expect(screen.getByText('6 ore fa').classList.contains('shrink-0')).toBe(true);
-      expect(screen.getByText('279,8 MB').classList.contains('truncate')).toBe(true);
-      expect(screen.getByText('2.5-flash').classList.contains('truncate')).toBe(true);
+      expect(meta.classList.contains('flex-wrap')).toBe(true);
+      expect(screen.getByText('6 ore fa')).toBeTruthy();
+      expect(screen.getByText('279,8 MB')).toBeTruthy();
+      expect(screen.queryByText('2.5-flash')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

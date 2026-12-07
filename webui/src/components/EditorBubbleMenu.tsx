@@ -176,14 +176,16 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
         pointerEvents: 'auto',
       }}
     >
-      <div className="editor-bubble-menu">
+      <div className="editor-bubble-menu" role="toolbar" aria-label="Formattazione rapida">
         <button
           type="button"
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().toggleBold().run(); }}
           className={btn(editorIsBold(editor))}
           title={shortcutLabel('Grassetto (Ctrl+B)')}
+          aria-label="Grassetto"
+          aria-pressed={editorIsBold(editor)}
         >
-          <Bold className="h-3.5 w-3.5 shrink-0" />
+          <Bold className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -191,8 +193,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().toggleItalic().run(); }}
           className={btn(editor.isActive('italic'))}
           title={shortcutLabel('Corsivo (Ctrl+I)')}
+          aria-label="Corsivo"
+          aria-pressed={editor.isActive('italic')}
         >
-          <Italic className="h-3.5 w-3.5 shrink-0" />
+          <Italic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -200,8 +204,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().toggleUnderline().run(); }}
           className={btn(editor.isActive('underline'))}
           title={shortcutLabel('Sottolineato (Ctrl+U)')}
+          aria-label="Sottolineato"
+          aria-pressed={editor.isActive('underline')}
         >
-          <UnderlineIcon className="h-3.5 w-3.5 shrink-0" />
+          <UnderlineIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -209,8 +215,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().toggleStrike().run(); }}
           className={btn(editor.isActive('strike'))}
           title="Barrato"
+          aria-label="Barrato"
+          aria-pressed={editor.isActive('strike')}
         >
-          <Strikethrough className="h-3.5 w-3.5 shrink-0" />
+          <Strikethrough className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -226,6 +234,8 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           }}
           className={btn(editor.isActive('highlight'))}
           title="Evidenzia testo"
+          aria-label="Evidenzia testo"
+          aria-pressed={editor.isActive('highlight')}
         >
           <HighlightIcon color={activeHighlightColor} />
         </button>
@@ -239,8 +249,9 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
             }}
             className="editor-bubble-btn"
             title="Rimuovi evidenziatura"
+            aria-label="Rimuovi evidenziatura"
           >
-            <Eraser className="h-3.5 w-3.5 shrink-0" />
+            <Eraser className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </button>
         )}
 
@@ -251,8 +262,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().clearBlockFontSize().toggleHeading({ level: 1 }).run(); }}
           className={btn(editor.isActive('heading', { level: 1 }))}
           title="Titolo 1"
+          aria-label="Titolo 1"
+          aria-pressed={editor.isActive('heading', { level: 1 })}
         >
-          <Heading1 className="h-3.5 w-3.5 shrink-0" />
+          <Heading1 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -260,8 +273,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().clearBlockFontSize().toggleHeading({ level: 2 }).run(); }}
           className={btn(editor.isActive('heading', { level: 2 }))}
           title="Titolo 2"
+          aria-label="Titolo 2"
+          aria-pressed={editor.isActive('heading', { level: 2 })}
         >
-          <Heading2 className="h-3.5 w-3.5 shrink-0" />
+          <Heading2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <button
@@ -269,8 +284,10 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().clearBlockFontSize().toggleHeading({ level: 3 }).run(); }}
           className={btn(editor.isActive('heading', { level: 3 }))}
           title="Titolo 3"
+          aria-label="Titolo 3"
+          aria-pressed={editor.isActive('heading', { level: 3 })}
         >
-          <Heading3 className="h-3.5 w-3.5 shrink-0" />
+          <Heading3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
 
         <div className="editor-bubble-divider" />
@@ -281,11 +298,13 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); toggleLink(); }}
           className={btn(editor.isActive('link'))}
           title={shortcutLabel('Inserisci link (Ctrl+K)')}
+          aria-label={editor.isActive('link') ? 'Modifica o rimuovi link' : 'Inserisci link'}
+          aria-pressed={editor.isActive('link')}
         >
           {editor.isActive('link') ? (
-            <Link2Off className="h-3.5 w-3.5 shrink-0" />
+            <Link2Off className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <Link2 className="h-3.5 w-3.5 shrink-0" />
+            <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
         </button>
 
@@ -294,8 +313,9 @@ export const EditorBubbleMenu: React.FC<EditorBubbleMenuProps> = ({ editor, isCo
           onMouseDown={e => { e.preventDefault(); editor.chain().focus().clearDocumentFormatting().run(); }}
           className="editor-bubble-btn"
           title={shortcutLabel('Rimuovi formattazione (Ctrl+\\)')}
+          aria-label="Rimuovi formattazione"
         >
-          <RemoveFormatting className="h-3.5 w-3.5 shrink-0" />
+          <RemoveFormatting className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         </button>
       </div>
 

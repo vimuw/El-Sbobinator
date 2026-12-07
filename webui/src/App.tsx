@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
-import { PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { AppFooterLinks } from './components/AppFooterLinks';
 import { fade } from './motion';
 import { MovedAddressBanner } from './components/MovedAddressBanner';
@@ -16,7 +17,7 @@ import { useBridgeCallbacks } from './hooks/useBridgeCallbacks';
 import { useBodyScrollLock } from './hooks/useBodyScrollLock';
 import { useHistoryNavigation } from './hooks/useHistoryNavigation';
 import { usePreview } from './hooks/usePreview';
-import { DRIVE_RECONNECT_DEDUPE_KEY, DRIVE_RECONNECT_MESSAGE, settingsTabOf, useNotifications } from './hooks/useNotifications';
+import { DRIVE_RECONNECT_DEDUPE_KEY, DRIVE_RECONNECT_MESSAGE, settingsTabOf, useNotifications, type OpenSessionActionData } from './hooks/useNotifications';
 import { useArchiveSync } from './hooks/useArchiveSync';
 import { useQueueIngest } from './hooks/useQueueIngest';
 import { useConfirmModal } from './hooks/useConfirmModal';
@@ -94,6 +95,7 @@ export default function App() {
 
   const handleRetryFailedRevisionBlocksRef = useRef<(sessionDir: string, fileId?: string) => Promise<void>>(() => Promise.resolve());
   const startProcessingRef = useRef<(isContinuation?: boolean) => Promise<boolean>>(() => Promise.resolve(false));
+  const openSessionFromNotificationRef = useRef<(data: OpenSessionActionData) => Promise<void>>(() => Promise.resolve());
 
   const {
     notifications,
@@ -108,6 +110,7 @@ export default function App() {
     onRetryFailedRevisionBlocks: useCallback((sessionDir: string, fileId?: string) => handleRetryFailedRevisionBlocksRef.current(sessionDir, fileId), []),
     // Each notification names the settings page it is about (Google Drive, Archiviazione).
     onOpenSettings: openSettingsAt,
+    onOpenSession: useCallback((data: OpenSessionActionData) => openSessionFromNotificationRef.current(data), []),
   });
 
   const [askNewKeyPrompt, setAskNewKeyPrompt] = useState(false);
@@ -290,15 +293,24 @@ export default function App() {
     }
   }, [preview.content]);
 
+  const openSessionFromNotification = useCallback(async (data: OpenSessionActionData) => {
+    setIsNotificationsOpen(false);
+    if (data.sessionDir && await openEditorForSession(data.sessionDir)) return;
+    if (data.htmlPath) {
+      await openPreview(data.htmlPath, data.title, data.inputPath, data.fileId, data.sessionDir);
+    }
+  }, [openEditorForSession, openPreview]);
+
   useLayoutEffect(() => {
     handleRetryFailedRevisionBlocksRef.current = handleRetryFailedRevisionBlocks;
     startProcessingRef.current = startProcessing;
+    openSessionFromNotificationRef.current = openSessionFromNotification;
     onFilesAddedToBatchRef.current = onFilesAddedToBatch;
     onFileRemovedFromBatchRef.current = onFileRemovedFromBatch;
     filesRef.current = files;
     appStateRef.current = appState;
     autoContinueRef.current = autoContinue;
-  }, [handleRetryFailedRevisionBlocks, startProcessing, onFilesAddedToBatch, onFileRemovedFromBatch, files, appState, autoContinue]);
+  }, [handleRetryFailedRevisionBlocks, startProcessing, openSessionFromNotification, onFilesAddedToBatch, onFileRemovedFromBatch, files, appState, autoContinue]);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEYS.AUTO_CONTINUE, String(autoContinue)); } catch (_) {}
@@ -335,7 +347,10 @@ export default function App() {
     setConfirmAction({ type: 'remove-file', fileId: id, fileName: targetFile.status === 'done' ? doneFileTitle(targetFile) : targetFile.title || targetFile.name, isDone: targetFile.status === 'done' });
   }, [setConfirmAction]);
 
-  const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
@@ -619,6 +634,10 @@ export default function App() {
               archiveRevision,
               onShowKeptAudio: handleShowKeptAudio,
             }}
+            theme={{
+              mode: themeMode,
+              setMode: setThemeMode,
+            }}
           />
         </React.Suspense>
       )}
@@ -669,6 +688,8 @@ export default function App() {
           if (notification.action?.type === 'open_settings') {
             setIsNotificationsOpen(false);
             openSettingsAt(settingsTabOf({ dedupeKey: notification.dedupeKey, actionData: notification.action.data }));
+          } else if (notification.action?.type === 'open_session') {
+            void openSessionFromNotification((notification.action.data ?? {}) as OpenSessionActionData);
           } else if (notification.category === 'update') {
             setIsNotificationsOpen(false);
             setIsSettingsOpen(true);

@@ -89,11 +89,9 @@ describe('WebDriveSection', () => {
     expect(expired.textContent).toContain('non vanno su Drive finché non riconnetti');
     expect(expired.className).toContain('--warning-text');
     expect(screen.queryByRole('button', { name: 'Sincronizza' })).toBeNull();
-    // The line above already says to reconnect: the button is the redo arrows alone, beside the
-    // way out, and keeps its name for touch and screen readers.
-    expect(reconnect.textContent).toBe('');
-    expect(reconnect.className).toContain('is-icon');
-    expect(reconnect.getAttribute('title')).toBe('Riconnetti');
+    // Urgent reconnect CTA is promoted to a primary labelled button matching SidebarAccount.
+    expect(reconnect.textContent).toBe('Riconnetti');
+    expect(reconnect.className).toContain('is-primary');
     expect(svgPaths(reconnect)).toContain(REFRESH_ARROW);
     fireEvent.click(reconnect);
     expect(login.calls).toEqual(['link']);

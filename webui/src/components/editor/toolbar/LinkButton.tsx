@@ -1,23 +1,22 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { usePopoverPresence } from '../../../hooks/usePopoverPresence';
 import { type Editor as TiptapEditor } from '@tiptap/core';
 import { Link2, Link2Off } from 'lucide-react';
 import { shortcutLabel } from '../../../keyboardLabels';
 
 // On a phone the button itself is hidden: the "+" menu asks for the panel, which opens under it.
-export const LinkButton = ({ editor, openRequest = 0, hideButton = false, anchorRef }: {
+export const LinkButton = ({ editor, openRequest = 0, hideButton = false, anchorRef, mode = 'link' }: {
   editor: TiptapEditor;
   openRequest?: number;
   hideButton?: boolean;
   anchorRef?: React.RefObject<HTMLElement | null>;
+  mode?: 'link' | 'youtube';
 }) => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [url, setUrl] = React.useState('');
   const [panelPos, setPanelPos] = React.useState({ top: 0, left: 0 });
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const presence = usePopoverPresence(isOpen);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isActive = editor.isActive('link');
 
@@ -87,21 +86,23 @@ export const LinkButton = ({ editor, openRequest = 0, hideButton = false, anchor
           onClick={openPanel}
           className={`editor-button${isActive ? ' is-active' : ''}`}
           title={isActive ? 'Rimuovi link' : shortcutLabel('Inserisci link (Ctrl+K)')}
+          aria-label={isActive ? 'Rimuovi link' : 'Inserisci link'}
+          aria-pressed={isActive}
         >
-          {isActive ? <Link2Off className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
+          {isActive ? <Link2Off className="h-4 w-4" aria-hidden="true" /> : <Link2 className="h-4 w-4" aria-hidden="true" />}
         </button>
       )}
-      {presence.shown && createPortal(
+      {isOpen && createPortal(
         <div
           ref={panelRef}
-          className={`link-panel${presence.closing ? ' popover-closing' : ''}`}
-          inert={presence.closing}
+          className="link-panel"
           style={{ position: 'fixed', top: panelPos.top, left: panelPos.left, zIndex: 'var(--z-popover)' }}
         >
           <input
             ref={inputRef}
             type="url"
-            placeholder="https://..."
+            placeholder={mode === 'youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://...'}
+            aria-label={mode === 'youtube' ? 'Incolla link YouTube' : 'Indirizzo URL del link'}
             value={url}
             onChange={e => setUrl(e.target.value)}
             onKeyDown={e => {
@@ -110,7 +111,9 @@ export const LinkButton = ({ editor, openRequest = 0, hideButton = false, anchor
             }}
             className="link-input"
           />
-          <button type="button" onClick={applyLink} className="link-apply-btn">Applica</button>
+          <button type="button" onClick={applyLink} className="link-apply-btn">
+            {mode === 'youtube' ? 'Inserisci' : 'Applica'}
+          </button>
         </div>,
         document.body
       )}

@@ -7,7 +7,7 @@ export const NOTIFICATIONS_STORAGE_KEY = STORAGE_KEYS.NOTIFICATIONS_V1;
 
 export type NotificationType = 'info' | 'warning' | 'error' | 'success';
 export type NotificationCategory = 'processing' | 'update' | 'system';
-export type NotificationActionType = 'retry_failed_revision_blocks' | 'open_settings';
+export type NotificationActionType = 'retry_failed_revision_blocks' | 'open_settings' | 'open_session';
 
 export interface PersistedNotification {
   id: string;
@@ -30,9 +30,18 @@ export interface AddNotificationOptions {
   actionData?: unknown;
 }
 
+export interface OpenSessionActionData {
+  sessionDir?: string;
+  htmlPath?: string;
+  title?: string;
+  inputPath?: string;
+  fileId?: string;
+}
+
 export interface UseNotificationsOptions {
   onRetryFailedRevisionBlocks?: (sessionDir: string, fileId?: string) => Promise<void>;
   onOpenSettings?: (tab: SettingsTab) => void;
+  onOpenSession?: (data: OpenSessionActionData) => Promise<void> | void;
 }
 
 export const DRIVE_RECONNECT_DEDUPE_KEY = 'drive-reconnect';
@@ -191,6 +200,11 @@ export function useNotifications(options: UseNotificationsOptions = {}) {
         label = 'Apri Impostazioni';
         onAction = async () => {
           optionsRef.current.onOpenSettings?.(settingsTabOf(n));
+        };
+      } else if (n.actionType === 'open_session') {
+        label = 'Apri sbobina';
+        onAction = async () => {
+          await optionsRef.current.onOpenSession?.((actionData ?? {}) as OpenSessionActionData);
         };
       } else {
         return { ...n } as NotificationMessage;

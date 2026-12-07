@@ -1265,7 +1265,11 @@ test('document defaults and direct colors agree with clipboard and all clear for
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
     await page.keyboard.press('Control+a');
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-    if (control === 'toolbar') await page.locator('.editor-toolbar [title^="Rimuovi formattazione"]').click();
+    if (control === 'toolbar') {
+      // The toolbar keeps it under "Altra formattazione", with strikethrough and quote.
+      await page.locator('.editor-toolbar').getByRole('button', { name: 'Altra formattazione' }).click();
+      await page.locator('.kebab-panel').getByRole('button', { name: 'Rimuovi formattazione', exact: true }).click();
+    }
     else if (control === 'keyboard') await page.keyboard.press('Control+Backslash');
     else if (control === 'context') {
       const selected = await editor.evaluate(element => { const { from, to } = (element as HTMLElement & { editor: Editor }).editor.state.selection; return { from, to }; });

@@ -210,12 +210,12 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = React.memo(
               aria-checked={autoReports}
               aria-label="Invia report automatici degli errori"
               onClick={toggleAutoReports}
-              className={`touch-hit relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+              className={`touch-hit relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] ${
                 autoReports ? 'bg-[var(--accent-bg)]' : 'bg-[var(--border-default)]'
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-[var(--shadow-xs)] ring-0 transition duration-200 ease-in-out ${
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-[var(--shadow-xs)] ring-0 transition-transform duration-[var(--duration-state)] ease-[var(--ease-out)] ${
                   autoReports ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />

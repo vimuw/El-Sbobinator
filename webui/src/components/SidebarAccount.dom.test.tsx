@@ -81,7 +81,7 @@ describe('SidebarAccount', () => {
     expect(scaled).toEqual([]);
   });
 
-  it('on hover the cloud bobs and replays its mark like the other sidebar icons, only by shifts and strokes', async () => {
+  it('on hover the cloud lifts subtly with interruptible CSS transforms, only by shifts', async () => {
     setup(createFakeDrive());
     render(<SidebarAccount />);
     // The unlinked cloud's rule picks lucide's slash as its last path.
@@ -94,21 +94,16 @@ describe('SidebarAccount', () => {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       return hover.match(new RegExp(`${escaped} \\{([^}]*)\\}`))?.[1] ?? '';
     };
-    // Once per hover (no infinite loop), no static lift that would snap back mid-air.
-    expect(rule('.sidebar-nav-item:hover .sidebar-drive-cloud svg')).toMatch(/animation: sidebar-drive-bob [^;]*;/);
-    expect(rule('.sidebar-nav-item:hover .sidebar-drive-cloud svg')).not.toContain('infinite');
-    expect(rule('.sidebar-nav-item:hover .sidebar-drive-cloud.is-ok svg > :first-child')).toContain('animation: sidebar-drive-tick');
-    expect(rule('.sidebar-nav-item:hover .sidebar-drive-cloud.is-off svg > :last-child')).toContain('animation: sidebar-drive-slash');
-    expect(rule('.sidebar-nav-item:hover .sidebar-drive-cloud:is(.is-reconnect, .is-error) .sidebar-drive-mark')).toContain('animation: sidebar-drive-shake');
-    // Sharp at 18px: straight shifts and stroke draws only, never a turn or a zoom.
-    for (const name of ['sidebar-drive-bob', 'sidebar-drive-tick', 'sidebar-drive-slash', 'sidebar-drive-shake']) {
-      const from = css.indexOf(`@keyframes ${name}`);
-      expect(from, name).toBeGreaterThan(-1);
-      // The block ends at its last frame's `}` and its own `}`, whatever line ending the checkout uses.
-      const end = css.slice(from).search(/\}\r?\n\}/);
-      expect(end, name).toBeGreaterThan(-1);
-      const keyframes = css.slice(from, from + end);
-      expect(keyframes, name).not.toMatch(/rotate|scale/);
+    // Interruptible single-state transitions (no @keyframes, no infinite loop), straight shifts only.
+    for (const selector of [
+      '.sidebar-nav-item:hover .sidebar-drive-cloud svg',
+      '.sidebar-nav-item:hover .sidebar-drive-cloud.is-ok svg > :first-child',
+      '.sidebar-nav-item:hover .sidebar-drive-cloud.is-off svg > :last-child',
+      '.sidebar-nav-item:hover .sidebar-drive-cloud:is(.is-reconnect, .is-error) .sidebar-drive-mark',
+    ]) {
+      const body = rule(selector);
+      expect(body, selector).toMatch(/transform:\s*translate/);
+      expect(body, selector).not.toMatch(/animation|infinite|rotate|scale/);
     }
   });
 
@@ -275,7 +270,9 @@ describe('SidebarAccount', () => {
     expect(css).toMatch(/\.sidebar-drive-cloud\.is-syncing \.sidebar-drive-mark \{\s*animation: sidebar-drive-rise [^}]*infinite;\s*\}/);
     const from = css.indexOf('@keyframes sidebar-drive-rise');
     expect(from).toBeGreaterThan(-1);
-    const keyframes = css.slice(from, css.indexOf('@keyframes', from + 1));
+    const end = css.slice(from).search(/\}\r?\n\}/);
+    expect(end).toBeGreaterThan(-1);
+    const keyframes = css.slice(from, from + end);
     expect(keyframes).toContain('translateY(');
     expect(keyframes).not.toMatch(/rotate|scale/);
     expect(css).not.toContain('sidebar-drive-sync-turn');

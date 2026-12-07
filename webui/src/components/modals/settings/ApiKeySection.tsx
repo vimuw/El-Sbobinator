@@ -473,12 +473,17 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
         <div className="flex items-center justify-between gap-3">
           <SettingsSectionHeading icon={KeyRound}>Chiavi API</SettingsSectionHeading>
 
-          {/* Negative margin: the button must not make the title row taller than the title. */}
           {onRefreshUsage && (
-            <button type="button" onClick={onRefreshUsage} disabled={isLoadingUsage}
-              className="icon-button compact-icon-button -my-2.5"
-              title={isLoadingUsage ? 'Verifica in corso…' : 'Verifica connessione'} aria-label="Verifica connessione">
-              <RefreshCw className={`w-4 h-4 ${isLoadingUsage ? 'animate-spin' : ''}`} />
+            <button
+              type="button"
+              onClick={onRefreshUsage}
+              disabled={isLoadingUsage}
+              className="app-button-secondary is-settings-action shrink-0 -my-1"
+              title={isLoadingUsage ? 'Verifica in corso…' : 'Verifica connessione'}
+              aria-label="Verifica connessione"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingUsage ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>Verifica</span>
             </button>
           )}
         </div>
@@ -488,8 +493,8 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
 
       {statusSummary}
 
-      {/* 3. Structured Card Table (Quotas Layout) */}
-      <div className="border border-[var(--border-default)] rounded-lg divide-y divide-[var(--border-default)] overflow-hidden bg-[var(--bg-surface)]">
+      {/* 3. Structured Table (flat surface inside modal, avoiding nested card borders) */}
+      <div className="rounded-lg divide-y divide-[var(--border-subtle)] overflow-hidden bg-[var(--bg-panel)]">
         {/* Row 1: Chiave Principale (if configured) */}
         {hasPrimaryConfigured ? (
           <div className="py-2 px-3.5 flex items-center justify-between gap-2.5 text-xs">
@@ -575,7 +580,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
 
                   <span
                     className="font-mono text-caption text-[var(--text-secondary)] select-all"
-                    title="Chiave protetta"
+                    title="Salvata in questo browser"
                   >
                     {masked}
                   </span>
@@ -607,8 +612,8 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
         )}
       </div>
 
-      {/* 4. Add Key Bar, below the list it extends */}
-      <div className="flex items-center gap-2">
+      {/* 4. Add Key Bar, stacked on narrow phones so the placeholder stays readable */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <input
             type={showNewKeyInput ? 'text' : 'password'}
@@ -621,10 +626,10 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
             onPaste={handlePaste}
             placeholder={
               hasPrimaryConfigured
-                ? 'Aggiungi chiave di riserva (AIzaSy... o AQ...)'
-                : 'Inserisci chiave principale (AIzaSy... o AQ...)'
+                ? 'Aggiungi chiave di riserva (AIzaSy…)'
+                : 'Inserisci chiave principale (AIzaSy…)'
             }
-            aria-label="Nuova chiave di riserva"
+            aria-label={hasPrimaryConfigured ? 'Nuova chiave di riserva' : 'Nuova chiave API principale'}
             autoComplete="off"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -632,18 +637,18 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
             spellCheck={false}
             autoCorrect="off"
             autoCapitalize="off"
-            className={`app-input is-settings-input ${
+            className={`app-input is-settings-input pr-11 ${
               notice?.type === 'error' ? 'is-invalid' : ''
             }`}
           />
           <button
             type="button"
             onClick={() => setShowNewKeyInput(prev => !prev)}
-            className="absolute inset-y-0 right-3.5 flex items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="touch-hit absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             aria-label={showNewKeyInput ? 'Nascondi nuova chiave' : 'Mostra nuova chiave'}
             title={showNewKeyInput ? 'Nascondi nuova chiave' : 'Mostra nuova chiave'}
           >
-            {showNewKeyInput ? <EyeOff className={`w-3.5 h-3.5${visibilitySwap}`} /> : <Eye className={`w-3.5 h-3.5${visibilitySwap}`} />}
+            {showNewKeyInput ? <EyeOff className={`w-4 h-4${visibilitySwap}`} aria-hidden="true" /> : <Eye className={`w-4 h-4${visibilitySwap}`} aria-hidden="true" />}
           </button>
         </div>
         <button
@@ -651,9 +656,9 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
           onClick={handleAddKey}
           disabled={!newKeyInput.trim()}
           className="settings-pill-button"
-          aria-label="Aggiungi chiave di riserva"
+          aria-label={hasPrimaryConfigured ? 'Aggiungi chiave di riserva' : 'Aggiungi chiave principale'}
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Aggiungi</span>
         </button>
       </div>

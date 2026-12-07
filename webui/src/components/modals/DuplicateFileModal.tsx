@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, Info, X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
 import type { FileItem } from '../../appState';
-import { modalCard } from '../../motion';
+import { modalBackdrop, modalCard } from '../../motion';
 
 export type AlreadyProcessedMatch =
   | { source: 'done'; existingFile: FileItem; incoming: FileItem }
@@ -36,14 +36,9 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
   return (
     <AnimatePresence>
       {prompt && (
-        <motion.div
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            {...modalBackdrop}
             className="modal-overlay absolute inset-0"
           />
           <motion.div
@@ -61,7 +56,7 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
               />
             )}
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

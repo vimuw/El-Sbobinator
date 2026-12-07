@@ -89,7 +89,7 @@ describe('useEditorAutosave', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(700); });
     html = '<p>Original</p>';
     act(() => result.current.scheduleAutosave());
-    let closing!: Promise<void>;
+    let closing!: Promise<boolean>;
     act(() => { closing = result.current.flushAndClose(); });
     expect(saveMock).toHaveBeenCalledTimes(2);
     expect(onClose).not.toHaveBeenCalled();
@@ -330,7 +330,7 @@ describe('useEditorAutosave', () => {
     expect(result.current.isDirtyRef.current).toBe(false);
   });
 
-  it.each(['rejection', 'exception'])('allows discard after a close-time save %s without retrying on unmount', async failure => {
+  it.each(['rejection', 'exception'])('allows explicit discard after a close-time save %s without retrying on unmount', async failure => {
     const saveMock = failure === 'exception'
       ? vi.fn().mockRejectedValue(new Error('Bridge unavailable'))
       : vi.fn().mockResolvedValue({ ok: false, saved: false });
@@ -341,9 +341,16 @@ describe('useEditorAutosave', () => {
       getHtmlRef: { current: () => '<p>Unsaved changes</p>' }, onClose,
     }));
     act(() => result.current.scheduleAutosave());
-    await act(async () => { await result.current.flushAndClose(); });
+    let closed!: boolean;
+    await act(async () => { closed = await result.current.flushAndClose(); });
+    expect(closed).toBe(false);
     expect(onClose).not.toHaveBeenCalled();
-    await act(async () => { await result.current.flushAndClose(); });
+    // A second flushAndClose keeps protecting edits instead of silently discarding them.
+    await act(async () => { closed = await result.current.flushAndClose(); });
+    expect(closed).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    // Explicit discard via forceClose closes without retrying on unmount.
+    act(() => { result.current.forceClose(); });
     expect(onClose).toHaveBeenCalledOnce();
     unmount();
     expect(saveMock).toHaveBeenCalledTimes(1);

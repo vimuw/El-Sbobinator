@@ -149,12 +149,19 @@ export function useEditorAutosave({
     };
   }, [saveControllerRef, getDirtyContent, flushPendingAutosave, cancelPendingAutosave]);
 
-  const flushAndClose = useCallback(async () => {
-    if (saveErrorOnCloseRef.current) {
-      cancelPendingAutosave();
-    } else if (!await flushPendingAutosave()) return;
+  const flushAndClose = useCallback(async (): Promise<boolean> => {
+    if (saveErrorOnCloseRef.current) return false;
+    if (!await flushPendingAutosave()) return false;
     onClose();
-  }, [flushPendingAutosave, cancelPendingAutosave, onClose]);
+    return true;
+  }, [flushPendingAutosave, onClose]);
+
+  const forceClose = useCallback(() => {
+    cancelPendingAutosave();
+    onClose();
+  }, [cancelPendingAutosave, onClose]);
+
+  const retryAutosave = useCallback(() => flushPendingAutosave(), [flushPendingAutosave]);
 
   const scheduleAutosave = useCallback(() => {
     if (!htmlPath || previewContent === null) return;
@@ -211,5 +218,7 @@ export function useEditorAutosave({
     lastPersistedRef,
     scheduleAutosave,
     flushAndClose,
+    forceClose,
+    retryAutosave,
   };
 }

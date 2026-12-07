@@ -3,11 +3,11 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowRight,
-  Check,
   CheckCircle2,
   Info,
   Loader2,
   Sparkles,
+  X,
 } from 'lucide-react';
 import type { NotificationMessage } from '../NotificationDropdown';
 import { formatRelativeTime } from '../../utils';
@@ -132,13 +132,15 @@ export function NotificationItem({
 
   const actionColor = getActionColor(notification.category, notification.type);
 
+  const handleActivate = () => {
+    if (!notification.read) onMarkAsRead(notification.id);
+    onNotificationClick?.(notification);
+  };
+
   return (
     <div
       data-notification-id={notification.id}
-      onClick={() => {
-        if (!notification.read) onMarkAsRead(notification.id);
-        onNotificationClick?.(notification);
-      }}
+      onClick={handleActivate}
       data-tone={getItemTone(notification.category, notification.type)}
       className={`notification-item ${!notification.read ? 'is-unread ' : ''}group`}
     >
@@ -146,15 +148,24 @@ export function NotificationItem({
       {getIconBadge()}
 
       {/* Main content body */}
-      <div className="flex flex-1 flex-col gap-1 min-w-0 pr-6">
+      <div className="flex flex-1 flex-col gap-1 min-w-0 pr-7">
         {/* Top line: title + category; unread rows are marked by their tinted gradient */}
         <div className="flex items-center gap-1.5 min-w-0">
           {!notification.read && <span className="sr-only">Non letta</span>}
           <h4 className="text-xs leading-snug truncate font-semibold text-[var(--text-primary)]">
-            {notification.title}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleActivate();
+              }}
+              className="text-left max-w-full truncate hover:underline focus-visible:underline bg-transparent border-0 p-0 text-inherit font-inherit cursor-pointer"
+            >
+              {notification.title}
+            </button>
           </h4>
           <span
-            className="notification-category-badge text-micro font-medium px-1.5 py-0.2 rounded-full shrink-0"
+            className="notification-category-badge text-caption font-medium px-1.5 py-0.2 rounded-full shrink-0"
             style={getCategoryBadgeStyle(notification.category, notification.type)}
           >
             {getCategoryLabel(notification.category)}
@@ -184,25 +195,24 @@ export function NotificationItem({
               type="button"
               onClick={handleAction}
               disabled={isLoading}
-              className="text-caption font-medium inline-flex items-center gap-1 hover:underline transition-all"
+              className="relative touch-hit text-caption font-medium inline-flex items-center gap-1 py-1 hover:underline transition-opacity duration-[var(--duration-state)] ease-[var(--ease-out)]"
               style={{
                 color: actionColor,
                 background: 'none',
                 border: 'none',
-                padding: 0,
                 cursor: isLoading ? 'default' : 'pointer',
                 opacity: isLoading ? 0.7 : 1,
               }}
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                  <Loader2 className="w-2.5 h-2.5 animate-spin" aria-hidden="true" />
                   <span>{notification.action.loadingLabel ?? 'Caricamento…'}</span>
                 </>
               ) : (
                 <>
                   <span>{notification.action.label}</span>
-                  <ArrowRight className="w-2.5 h-2.5 opacity-70" />
+                  <ArrowRight className="w-2.5 h-2.5 opacity-70" aria-hidden="true" />
                 </>
               )}
             </button>
@@ -217,20 +227,21 @@ export function NotificationItem({
         </div>
       </div>
 
-      {/* Quick Dismiss / Archive Button: shown on hover, keyboard focus, and always on touch screens. */}
+      {/* Explicit delete button (X): replaces misleading Check/"Archivia" icon. */}
       <button
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
           notification.onDismiss?.();
           onDelete(notification.id);
         }}
         disabled={isLoading}
-        className="absolute top-2.5 right-2.5 p-1 rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--bg-hover)] transition-all text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-        title="Archivia"
-        aria-label="Archivia notifica"
+        className="touch-hit absolute top-2 right-2 p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[var(--bg-hover)] transition-[opacity,background-color,color] duration-[var(--duration-state)] ease-[var(--ease-out)] text-[var(--text-muted)] hover:text-[var(--error-text)]"
+        title="Elimina notifica"
+        aria-label="Elimina notifica"
         style={{ cursor: isLoading ? 'default' : 'pointer' }}
       >
-        <Check className="w-3.5 h-3.5" />
+        <X className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
     </div>
   );
