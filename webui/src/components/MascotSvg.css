@@ -118,12 +118,18 @@
   transform: translateY(-4px) rotate(-4.5deg);
 }
 
-.brand-logo:focus-visible .mascot-arm-left {
-  transform: translateY(-1px) rotate(-8deg);
+/* The waving hand is the logo's greeting: a one-shot keyframe, not a static pose.
+   has-clicked keeps it from replaying once a click reaction ends while still hovered. */
+.brand-logo:focus-visible:where(:not(.has-clicked)) .mascot-arm-left {
+  animation: mascot-hover-wave 820ms var(--ease-out) 1;
 }
 
 .brand-logo:focus-visible .mascot-arm-right {
   transform: translateY(-1.5px) rotate(-4deg);
+}
+
+.brand-logo:focus-visible:where(:not(.has-clicked)) .mascot-shades-glint {
+  animation: mascot-glint-sweep 680ms var(--ease-out) 1 forwards;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -131,12 +137,16 @@
     transform: translateY(-4px) rotate(-4.5deg);
   }
 
-  .brand-logo:hover .mascot-arm-left {
-    transform: translateY(-1px) rotate(-8deg);
+  .brand-logo:hover:where(:not(.has-clicked)) .mascot-arm-left {
+    animation: mascot-hover-wave 820ms var(--ease-out) 1;
   }
 
   .brand-logo:hover .mascot-arm-right {
     transform: translateY(-1.5px) rotate(-4deg);
+  }
+
+  .brand-logo:hover:where(:not(.has-clicked)) .mascot-shades-glint {
+    animation: mascot-glint-sweep 680ms var(--ease-out) 1 forwards;
   }
 }
 
@@ -432,6 +442,15 @@
   0% { transform: rotate(0deg); }
   30% { transform: translateY(-3px) rotate(-12deg); }
   62% { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes mascot-hover-wave {
+  0% { transform: rotate(0deg); }
+  20% { transform: translateY(-2px) rotate(-17deg); }
+  42% { transform: translateY(-1px) rotate(9deg); }
+  64% { transform: translateY(-2px) rotate(-14deg); }
+  84% { transform: rotate(5deg); }
   100% { transform: rotate(0deg); }
 }
 

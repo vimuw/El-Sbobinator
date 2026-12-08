@@ -945,13 +945,21 @@ describe('app surfaces', () => {
     expect(stripHoverMedia(mascot)).not.toMatch(/:hover\b/);
     expect(stripHoverMedia(brandLogo)).not.toMatch(/:hover\b/);
 
-    // Keyboard focus micro-reactions stay active regardless of pointer hover capability,
-    // using crisp interruptible transitions instead of long hover keyframes.
+    // Keyboard focus micro-reactions stay active regardless of pointer hover capability:
+    // hat and right arm take a transition pose, the left arm waves (checked below).
     expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-sombrero\b/);
-    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-arm-left\b/);
+    expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible:where\(:not\(\.has-clicked\)\)\s+\.mascot-arm-left\b/);
     expect(stripHoverMedia(mascot)).toMatch(/\.brand-logo:focus-visible\s+\.mascot-arm-right\b/);
     expect(mascot).toMatch(/\.brand-logo:hover\s+\.mascot-sombrero\b/);
     expect(mascot).not.toContain('mascot-home-glint');
+
+    // Hovering or focusing the sidebar and dashboard logos waves the hand (a keyframe, not a
+    // static pose), unless a click reaction just played while the pointer is still on it.
+    const waveRule = (state: string) =>
+      mascot.match(new RegExp(`\\.brand-logo:${state}:where\\(:not\\(\\.has-clicked\\)\\)\\s+\\.mascot-arm-left\\s*\\{[^}]*animation:\\s*([\\w-]+)`))?.[1];
+    expect(waveRule('hover')).toBe('mascot-hover-wave');
+    expect(waveRule('focus-visible')).toBe('mascot-hover-wave');
+    expect(mascot).toMatch(/@keyframes\s+mascot-hover-wave\s*\{/);
 
     // Each glint animation uses its own defined @keyframes name so click reactions never collide
     // with BrandLogo's mascot-react-glint animationend listener.
