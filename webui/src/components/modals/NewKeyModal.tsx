@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Key, X } from 'lucide-react';
 import { GEMINI_KEY_PATTERN } from '../../utils';
 import { modalBackdrop, modalCard } from '../../motion';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 
 interface NewKeyModalProps {
   isOpen: boolean;
@@ -12,7 +13,14 @@ interface NewKeyModalProps {
 export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
   const [newKeyInput, setNewKeyInput] = useState('');
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // Progress stays in the browser and the typed key serves this run only.
+  // Not the input's autoFocus: React focuses it before the trap notes which control to return to.
+  useDialogFocusTrap(dialogRef, isOpen, { autoFocus: false });
+  useEffect(() => {
+    if (isOpen) inputRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -31,14 +39,17 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
+    // Captured and stopped here: the prompt sits above Impostazioni and the editor, whose own
+    // window listeners would otherwise close them on the same Escape.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         handleClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, handleClose]);
 
   const handleSubmit = () => {
@@ -59,9 +70,11 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
           />
           <motion.div
             {...modalCard}
+            ref={dialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={titleId}
+            tabIndex={-1}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             <div className="modal-header">
@@ -99,8 +112,8 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
                   spellCheck={false}
                   autoCorrect="off"
                   autoCapitalize="off"
+                  ref={inputRef}
                   className="app-input font-mono text-sm w-full"
-                  autoFocus
                 />
                 <p
                   className={`text-xs ${newKeyInput.trim().length === 0 || isReplacementKeyValid ? 'text-[var(--text-muted)]' : 'text-[var(--error-text)]'}`}

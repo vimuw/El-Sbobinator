@@ -15,14 +15,17 @@ const INACTIVE_SUBTREE_SELECTOR = '[inert], [hidden], [aria-hidden="true"]';
 /**
  * True when another open modal dialog sits above `container`: one rendered inside it, or one
  * later in the document (portaled dialogs are appended to <body> as they open). The trap of a
- * dialog underneath must then leave Tab to the dialog on top.
+ * dialog underneath must then leave Tab to the dialog on top. A later modal does not count while
+ * the focus is inside `container`: App renders the quota and regenerate prompts before
+ * Impostazioni yet shows them above it, and every dialog takes the focus as it opens.
  */
 function hasModalAbove(container: HTMLElement): boolean {
+  const focusInside = container.contains(document.activeElement);
   for (const modal of document.querySelectorAll<HTMLElement>(MODAL_SELECTOR)) {
     if (modal === container || modal.contains(container)) continue;
     if (modal.closest(INACTIVE_SUBTREE_SELECTOR)) continue;
     if (container.contains(modal)) return true;
-    if (container.compareDocumentPosition(modal) & Node.DOCUMENT_POSITION_FOLLOWING) return true;
+    if (!focusInside && container.compareDocumentPosition(modal) & Node.DOCUMENT_POSITION_FOLLOWING) return true;
   }
   return false;
 }

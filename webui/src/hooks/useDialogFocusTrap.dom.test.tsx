@@ -177,6 +177,19 @@ describe('useDialogFocusTrap', () => {
     expect(document.activeElement).toBe(confirm);
   });
 
+  it('keeps trapping a modal earlier in the page while the focus is inside it', () => {
+    // The quota prompt comes before Impostazioni in the page but is the dialog on top.
+    render(<TrapHarness overlay="portaled" />);
+    const first = screen.getByRole('button', { name: 'Primo' });
+    const last = screen.getByRole('button', { name: 'Ultimo' });
+
+    last.focus();
+    expect(pressTab(last)).toBe(true);
+    expect(document.activeElement).toBe(first);
+    expect(pressTab(first, true)).toBe(true);
+    expect(document.activeElement).toBe(last);
+  });
+
   it('still pulls the focus back from a modal that wraps the dialog', () => {
     render(
       <div role="dialog" aria-modal="true" aria-label="Esterno">

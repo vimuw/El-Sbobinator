@@ -24,13 +24,17 @@ function pressTab(target: Element, shiftKey = false): boolean {
   return !fireEvent.keyDown(target, { key: 'Tab', shiftKey });
 }
 
-/** Tabbing from each control must stay with the prompt, not be pulled into Impostazioni behind it. */
-function expectTabStaysIn(controls: HTMLElement[]) {
+/**
+ * Tabbing from each control must stay with the prompt, not be pulled into Impostazioni behind it:
+ * the key is left to the browser (the focus stays put here) or the prompt's own trap wraps it.
+ */
+function expectTabStaysIn(prompt: HTMLElement, controls: HTMLElement[]) {
   for (const control of controls) {
-    control.focus();
-    expect(pressTab(control)).toBe(false);
-    expect(pressTab(control, true)).toBe(false);
-    expect(document.activeElement).toBe(control);
+    for (const shiftKey of [false, true]) {
+      control.focus();
+      pressTab(control, shiftKey);
+      expect(prompt.contains(document.activeElement)).toBe(true);
+    }
   }
 }
 
@@ -47,7 +51,7 @@ describe('prompt modals over a trapped dialog (App renders them first, shows the
 
     const keyField = within(prompt).getByPlaceholderText('Incolla qui la nuova API Key...');
     fireEvent.change(keyField, { target: { value: 'AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345' } });
-    expectTabStaysIn([
+    expectTabStaysIn(prompt, [
       keyField,
       within(prompt).getByRole('button', { name: 'Sospendi elaborazione' }),
       within(prompt).getByRole('button', { name: 'Continua' }),
@@ -63,7 +67,7 @@ describe('prompt modals over a trapped dialog (App renders them first, shows the
     );
     const prompt = screen.getByRole('alertdialog', { name: 'Ripresa disponibile' });
     expect(prompt.getAttribute('aria-modal')).toBe('true');
-    expectTabStaysIn([
+    expectTabStaysIn(prompt, [
       within(prompt).getByRole('button', { name: 'Riprendi' }),
       within(prompt).getByRole('button', { name: 'Ricomincia da zero' }),
     ]);
@@ -78,7 +82,7 @@ describe('prompt modals over a trapped dialog (App renders them first, shows the
     );
     const prompt = screen.getByRole('dialog', { name: '1 file già in coda' });
     expect(prompt.getAttribute('aria-modal')).toBe('true');
-    expectTabStaysIn([within(prompt).getByRole('button', { name: 'Chiudi' })]);
+    expectTabStaysIn(prompt, [within(prompt).getByRole('button', { name: 'Chiudi' })]);
   });
 
   it('gives the add-lessons picker dialog semantics too', () => {
