@@ -5244,16 +5244,39 @@ svg.lucide-cloud {
   min-height: 62px;
 }
 
+/* The fold morphs the dock's own box: the pill grows into the bar from the centre and shrinks back.
+   Opening follows the cursor at once (ease-out); closing starts slow while the controls fade, so
+   they never show squeezed inside the pill, then settles quickly. `interpolate-size` lets the
+   content-sized empty dock morph too; browsers without it fold that one without the size step. */
 .editor-player-dock:has(> .audio-player.is-hover-dock) {
+  --dock-fold-open: 280ms;
+  --dock-fold-close: 240ms;
+  --dock-fold-content-delay: 100ms;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 46px;
+  interpolate-size: allow-keywords;
   transition:
     opacity var(--duration-state) var(--ease-out),
     transform var(--duration-state) var(--ease-out),
-    clip-path var(--duration-base) var(--ease-in-out);
+    width var(--dock-fold-close) var(--ease-in-out),
+    max-width var(--dock-fold-close) var(--ease-in-out),
+    height var(--dock-fold-close) var(--ease-in-out),
+    padding var(--dock-fold-close) var(--ease-in-out),
+    border-radius var(--dock-fold-close) var(--ease-in-out);
+}
+
+.editor-player-dock:has(> .audio-player.is-hover-dock.is-expanded) {
+  transition:
+    opacity var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out),
+    width var(--dock-fold-open) var(--ease-drawer),
+    max-width var(--dock-fold-open) var(--ease-drawer),
+    height var(--dock-fold-open) var(--ease-drawer),
+    padding var(--dock-fold-open) var(--ease-drawer),
+    border-radius var(--dock-fold-open) var(--ease-drawer);
 }
 
 .editor-player-dock:has(> .audio-player.is-hover-dock):not(:has(.player-more-panel)) {
@@ -5285,7 +5308,6 @@ svg.lucide-cloud {
 }
 
 .editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded)) {
-  width: auto;
   max-width: 76px;
   height: 32px;
   padding: 0;
@@ -5339,10 +5361,11 @@ svg.lucide-cloud {
   transition: opacity var(--duration-instant) var(--ease-out);
 }
 
+/* The controls come in once the bar is most of the way open, so they never show squeezed. */
 .audio-player.is-hover-dock.is-expanded > .player-bar-content {
   opacity: 1;
   pointer-events: auto;
-  transition: opacity var(--duration-state) var(--ease-out) var(--duration-instant);
+  transition: opacity var(--duration-state) var(--ease-out) var(--dock-fold-content-delay);
 }
 
 

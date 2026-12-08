@@ -46,6 +46,25 @@ describe('editor audio dock width', () => {
     expect(rule('.editor-player-dock:has(> .audio-player.is-hover-dock):not(:has(.player-more-panel))')).toMatch(/overflow: hidden/);
   });
 
+  it('morphs the dock between pill and bar instead of snapping, in both directions', () => {
+    const sized = ['width', 'max-width', 'height', 'padding', 'border-radius'];
+    // Closing reads the collapsed state's transition, opening the expanded one's.
+    const closing = rule('.editor-player-dock:has(> .audio-player.is-hover-dock)');
+    const opening = rule('.editor-player-dock:has(> .audio-player.is-hover-dock.is-expanded)');
+    for (const [css, duration] of [[closing, '--dock-fold-close'], [opening, '--dock-fold-open']] as const) {
+      const transition = css?.match(/transition:([^;]*);/)?.[1] ?? '';
+      for (const property of sized) {
+        expect(transition).toMatch(new RegExp(`(?:^|,)\\s*${property} var\\(${duration}\\)`));
+      }
+    }
+    // The content-sized empty dock animates its auto width too.
+    expect(closing).toMatch(/interpolate-size: allow-keywords/);
+    // The collapsed empty dock has a definite width to morph to, not auto.
+    expect(rule('.editor-player-dock:has(> .audio-dock-empty.is-hover-dock:not(.is-expanded))')).not.toMatch(/width: auto/);
+    // The controls wait for the bar to open before fading in.
+    expect(rule('.audio-player.is-hover-dock.is-expanded > .player-bar-content')).toMatch(/transition: opacity [^;]* var\(--dock-fold-content-delay\);/);
+  });
+
   it('draws the collapsed pill focus ring inside the clipped dock and prevents loading dock height overflow', () => {
     const hoverPill = rule('.player-hover-pill');
     expect(hoverPill).toMatch(/border-radius: var\(--radius-pill\)/);
