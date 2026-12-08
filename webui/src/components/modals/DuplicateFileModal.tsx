@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, Info, X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
 import type { FileItem } from '../../appState';
-import { modalCard } from '../../motion';
+import { modalBackdrop, modalCard } from '../../motion';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 
 export type AlreadyProcessedMatch =
   | { source: 'done'; existingFile: FileItem; incoming: FileItem }
@@ -21,39 +22,46 @@ interface DuplicateFileModalProps {
 }
 
 export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateFileModalProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, prompt !== null);
   useEffect(() => {
     if (!prompt) return;
+    // Captured and stopped here: the prompt sits above Impostazioni and the editor, whose own
+    // window listeners would otherwise close them on the same Escape.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onDismiss();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [prompt, onDismiss]);
 
   return (
     <AnimatePresence>
       {prompt && (
-        <motion.div
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            {...modalBackdrop}
             className="modal-overlay absolute inset-0"
           />
           <motion.div
             {...modalCard}
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             {prompt.kind === 'in-queue' ? (
-              <InQueueVariant filenames={prompt.filenames} onDismiss={onDismiss} />
+              <InQueueVariant titleId={titleId} filenames={prompt.filenames} onDismiss={onDismiss} />
             ) : (
               <AlreadyProcessedVariant
+                titleId={titleId}
                 matches={prompt.matches}
                 alsoInQueue={prompt.alsoInQueue}
                 onDismiss={onDismiss}
@@ -61,20 +69,20 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
               />
             )}
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );
 }
 
-function InQueueVariant({ filenames, onDismiss }: { filenames: string[]; onDismiss: () => void }) {
+function InQueueVariant({ titleId, filenames, onDismiss }: { titleId: string; filenames: string[]; onDismiss: () => void }) {
   const count = filenames.length;
   return (
     <>
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
           <Info className="w-5 h-5 shrink-0 text-[var(--text-muted)]" />
-          <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
             {count === 1 ? '1 file già in coda' : `${count} file già in coda`}
           </h2>
         </div>
@@ -112,11 +120,13 @@ function InQueueVariant({ filenames, onDismiss }: { filenames: string[]; onDismi
 }
 
 function AlreadyProcessedVariant({
+  titleId,
   matches,
   alsoInQueue,
   onDismiss,
   onAddAgain,
 }: {
+  titleId: string;
   matches: AlreadyProcessedMatch[];
   alsoInQueue?: string[];
   onDismiss: () => void;
@@ -144,7 +154,7 @@ function AlreadyProcessedVariant({
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
           <AlertCircle className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-          <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
             {subtitle}
           </h2>
         </div>

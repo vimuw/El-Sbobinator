@@ -90,10 +90,21 @@ export function KebabMenu({ items, align = 'right', buttonClassName, ariaLabel, 
         newPos.top = Math.max(8, rect.bottom + 4);
       }
 
+      const edgePad = 8;
+      const menuWidth = dropdownRef.current ? dropdownRef.current.offsetWidth : 184;
+
       if (align === 'right') {
-        newPos.right = Math.max(8, window.innerWidth - rect.right);
+        if (rect.right - menuWidth < edgePad) {
+          newPos.left = edgePad;
+        } else {
+          newPos.right = Math.max(edgePad, window.innerWidth - rect.right);
+        }
       } else {
-        newPos.left = Math.max(8, rect.left);
+        if (rect.left + menuWidth > window.innerWidth - edgePad) {
+          newPos.right = edgePad;
+        } else {
+          newPos.left = Math.max(edgePad, rect.left);
+        }
       }
 
       setPos(newPos);
@@ -383,6 +394,7 @@ export function KebabMenu({ items, align = 'right', buttonClassName, ariaLabel, 
               onMouseLeave={handleSubmenuMouseLeave}
               className="kebab-panel app-scroll"
               style={{
+                transformOrigin: `${submenuPos.opensLeft ? 'right' : 'left'} top`,
                 position: 'fixed',
                 top: submenuPos.top,
                 ...(submenuPos.right !== undefined ? { right: submenuPos.right } : { left: submenuPos.left }),

@@ -1,12 +1,13 @@
 import { reportClientError } from '../diagnostics';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import { AudioLines, ChevronLeft, ChevronRight, Gauge, HardDrive, Minus, MoreVertical, Pause, Pin, Play, Plus, RefreshCw, RotateCcw, RotateCw, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { useDockFold } from '../hooks/useDockFold';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
-import { usePopoverPresence } from '../hooks/usePopoverPresence';
 import { formatSize } from '../utils';
 import { useChangedSinceMount } from '../hooks/useChangedSinceMount';
+import { DURATION, enterTransition, exitTransition, popoverVariants } from '../motion';
 
 /** Web: whether this browser keeps a copy of the lecture for the sbobina (otherwise it is picked each time). */
 export interface AudioKeepControl {
@@ -104,14 +105,12 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
   const [showVolume] = useState(canSetMediaVolume);
   const isPhone = usePhoneLayout();
   const [isSpeedOpen, setIsSpeedOpen] = useState(false);
-  const speedPresence = usePopoverPresence(isSpeedOpen);
   const [speedPanelPos, setSpeedPanelPos] = useState({ bottom: 0, left: 0 });
   const speedBtnRef = useRef<HTMLButtonElement>(null);
   const speedPanelRef = useRef<HTMLDivElement>(null);
   const speedSliderRef = useRef<HTMLInputElement>(null);
   const [isRelinking, setIsRelinking] = useState(false);
   const [showAudioMenu, setShowAudioMenu] = useState(false);
-  const audioMenuPresence = usePopoverPresence(showAudioMenu);
   // The phone's ⋮ shows its list, or the speed panel in its place (a row of the list opens it).
   const [menuView, setMenuView] = useState<'list' | 'speed'>('list');
   // The menu is as wide as its list; the speed view keeps that width, so it swaps in place.
@@ -132,12 +131,14 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     dockProps,
     hoverPillProps,
     foldClassName,
+    dragOffsetY,
+    isSwiping,
   } = useDockFold({
     onFold: () => {
       setShowAudioMenu(false);
       setIsSpeedOpen(false);
     },
-    lockedOpen: isSpeedOpen || showAudioMenu || speedPresence.shown || audioMenuPresence.shown,
+    lockedOpen: isSpeedOpen || showAudioMenu,
   });
   // A phone puts the scrubber on a line of its own above the buttons, and leaves the volume to
   // the phone's own keys, as Spotify does: there the audio plays at full volume, whatever the
@@ -591,11 +592,30 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     </>
   );
 
+  const lastNonZeroVolumeRef = useRef(volume > 0 ? volume : 1);
+  if (volume > 0) lastNonZeroVolumeRef.current = volume;
+
+  const toggleMute = () => {
+    const next = volume === 0 ? lastNonZeroVolumeRef.current : 0;
+    volumeRef.current = next;
+    setVolume(next);
+    onStateChangeRef.current?.({ currentTime, playbackRate: playbackRateRef.current, volume: next });
+  };
+
   const VolumeIcon = volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
   const volumeSlider = showVolume && (
     <div className="flex items-center gap-1.5">
-      <VolumeIcon className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+      <button
+        type="button"
+        onClick={toggleMute}
+        aria-label={volume === 0 ? 'Riattiva audio' : 'Disattiva audio'}
+        title={volume === 0 ? 'Riattiva audio' : 'Disattiva audio'}
+        className="player-control inline-flex items-center justify-center w-6 h-6 rounded-md hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <VolumeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      </button>
       <input
         type="range"
         min={0}
@@ -691,22 +711,31 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       >
         {formatRate(playbackRate)}
       </button>
-      {speedPresence.shown && createPortal(
-        <div
-          ref={speedPanelRef}
-          role="dialog"
-          aria-label="Velocità di riproduzione"
-          className={`kebab-panel player-menu player-speed-panel${speedPresence.closing ? ' popover-closing' : ''}`}
-          inert={speedPresence.closing}
-          style={{
-            position: 'fixed',
-            bottom: `${speedPanelPos.bottom}px`,
-            left: `${speedPanelPos.left}px`,
-            zIndex: 'var(--z-popover)',
-          }}
-        >
-          {speedPanel}
-        </div>,
+      {createPortal(
+        <AnimatePresence>
+          {isSpeedOpen && (
+            <motion.div
+              key="player-speed-panel"
+              ref={speedPanelRef}
+              role="dialog"
+              aria-label="Velocità di riproduzione"
+              variants={popoverVariants({ y: 4, scale: 0.96, blur: 0, duration: DURATION.state })}
+              initial="closed"
+              animate="open"
+              exit="closed"
+              className="kebab-panel player-menu player-speed-panel"
+              style={{
+                position: 'fixed',
+                bottom: `${speedPanelPos.bottom}px`,
+                left: `${speedPanelPos.left}px`,
+                zIndex: 'var(--z-popover)',
+                transformOrigin: 'bottom center',
+              }}
+            >
+              {speedPanel}
+            </motion.div>
+          )}
+        </AnimatePresence>,
         document.body
       )}
     </div>
@@ -736,49 +765,81 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       </button>
     </div>
   );
-  const menuViewClassName = `player-menu-view${menuViewEntry ? ` is-entering-${menuViewEntry}` : ''}`;
+  const viewDir = menuViewEntry === 'back' ? -1 : 1;
   // Anchored to the whole bar, not the kebab, so it clears the dock's top edge.
-  const audioMenuPanel = audioMenuPresence.shown && (
-    <div ref={audioMenuPanelRef} className={`kebab-panel player-menu player-more-panel${isPhone ? '' : ' is-desktop'}${audioMenuPresence.closing ? ' popover-closing' : ''}`} inert={audioMenuPresence.closing}
-      style={menuWidth ? { width: menuWidth } : undefined}
-    >
-      {isPhone && menuView === 'speed' ? (
-        <div key="speed" role="group" aria-label="Velocità di riproduzione" className={menuViewClassName}>
-          <button
-            type="button"
-            className="kebab-item player-menu-item player-menu-back"
-            aria-label="Torna alle opzioni del player"
-            onClick={() => showMenuView('list')}
-          >
-            <ChevronLeft className="player-menu-icon" />
-            <span>Velocità</span>
-          </button>
-          <div className="kebab-separator" />
-          <div className="player-menu-speed-body">{speedPanel}</div>
-        </div>
-      ) : (
-        <div key="list" className={menuViewClassName}>
-          {isPhone && (
-            <>
-              <button
-                ref={speedRowRef}
-                type="button"
-                className="kebab-item player-menu-item"
-                aria-label={`Velocità di riproduzione: ${formatRate(playbackRate)}`}
-                onClick={() => showMenuView('speed')}
+  const audioMenuPanel = (
+    <AnimatePresence>
+      {showAudioMenu && (
+        <motion.div
+          key="player-more-panel"
+          ref={audioMenuPanelRef}
+          variants={popoverVariants({ y: 4, scale: 0.96, blur: 0, duration: DURATION.state })}
+          initial="closed"
+          animate="open"
+          exit="closed"
+          className={`kebab-panel player-menu player-more-panel${isPhone ? '' : ' is-desktop'}`}
+          style={{
+            ...(menuWidth ? { width: menuWidth } : {}),
+            transformOrigin: 'bottom right',
+          }}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {isPhone && menuView === 'speed' ? (
+              <motion.div
+                key="speed"
+                role="group"
+                aria-label="Velocità di riproduzione"
+                className="player-menu-view"
+                data-view-direction={menuViewEntry ?? undefined}
+                initial={{ opacity: 0, x: viewDir * 10 }}
+                animate={{ opacity: 1, x: 0, transition: enterTransition(DURATION.state) }}
+                exit={{ opacity: 0, x: -viewDir * 10, transition: exitTransition }}
               >
-                <Gauge className="player-menu-icon" />
-                <span>Velocità</span>
-                <span className="player-menu-end player-menu-value">{formatRate(playbackRate)}</span>
-                <ChevronRight className="player-menu-icon" />
-              </button>
-              {hasAudioActions && <div className="kebab-separator" />}
-            </>
-          )}
-          {audioActions}
-        </div>
+                <button
+                  type="button"
+                  className="kebab-item player-menu-item player-menu-back"
+                  aria-label="Torna alle opzioni del player"
+                  onClick={() => showMenuView('list')}
+                >
+                  <ChevronLeft className="player-menu-icon" />
+                  <span>Velocità</span>
+                </button>
+                <div className="kebab-separator" />
+                <div className="player-menu-speed-body">{speedPanel}</div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="list"
+                className="player-menu-view"
+                data-view-direction={menuViewEntry ?? undefined}
+                initial={{ opacity: 0, x: viewDir * 10 }}
+                animate={{ opacity: 1, x: 0, transition: enterTransition(DURATION.state) }}
+                exit={{ opacity: 0, x: -viewDir * 10, transition: exitTransition }}
+              >
+                {isPhone && (
+                  <>
+                    <button
+                      ref={speedRowRef}
+                      type="button"
+                      className="kebab-item player-menu-item"
+                      aria-label={`Velocità di riproduzione: ${formatRate(playbackRate)}`}
+                      onClick={() => showMenuView('speed')}
+                    >
+                      <Gauge className="player-menu-icon" />
+                      <span>Velocità</span>
+                      <span className="player-menu-end player-menu-value">{formatRate(playbackRate)}</span>
+                      <ChevronRight className="player-menu-icon" />
+                    </button>
+                    {hasAudioActions && <div className="kebab-separator" />}
+                  </>
+                )}
+                {audioActions}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 
   const compactPill = (
@@ -793,10 +854,16 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
       <span
         className="player-hover-pill-progress"
         aria-hidden="true"
-        style={{ '--progress': `${progress * 100}%` } as React.CSSProperties}
+        style={{ '--progress': `${progress * 100}%`, '--progress-ratio': String(progress) } as React.CSSProperties}
       />
     </button>
   );
+
+  const dockSwipeStyle: React.CSSProperties = {
+    background: 'transparent',
+    ...(dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : {}),
+    ...(isSwiping ? { transition: 'none' } : {}),
+  };
 
   if (isPhone) {
     // One line, as low as the player gets: play and the 10-second skips, then the scrubber with
@@ -804,7 +871,7 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
     return (
       <div
         className={`${foldClassName} player-phone relative flex w-full min-w-0 items-center`}
-        style={{ background: 'transparent' }}
+        style={dockSwipeStyle}
         {...dockProps}
       >
         {audioElement}
@@ -838,7 +905,7 @@ export function AudioPlayer({ src, initialTime, initialDuration, initialPlayback
   return (
     <div
       className={`${foldClassName} relative flex w-full min-w-0 items-center`}
-      style={{ background: 'transparent' }}
+      style={dockSwipeStyle}
       {...dockProps}
     >
       {audioElement}

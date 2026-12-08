@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
-import { modalCard } from '../../motion';
+import { modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 
@@ -69,8 +69,8 @@ export function RenameSessionModal({ session, onSave, onClose }: {
   const backdrop = useBackdropDismiss({ dirty: name.trim() !== session.name.trim(), onClose, blocked: saving });
 
   return (
-    <motion.div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4" exit={{ opacity: 0 }}>
-      <div className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="rename-session-backdrop" />
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
+      <motion.div {...modalBackdrop} className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="rename-session-backdrop" />
       <motion.div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md overflow-hidden`} {...modalCard}>
         <div className="modal-header">
@@ -92,6 +92,6 @@ export function RenameSessionModal({ session, onSave, onClose }: {
           </div>
         </form>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }

@@ -45,6 +45,10 @@ test('the open index moves the page instead of narrowing it', async ({ page }, i
 
   await page.getByTitle('Apri indice').click();
   await expect(page.locator('.editor-toc-col')).toHaveCSS('width', '260px');
+  // The column snaps open; its content slides in. Clicking Chiudi mid-slide made Playwright retry
+  // the moving button and then scroll it to the top of the editor, a shift no user click makes.
+  await expect(page.locator('.editor-toc-content')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  await expect(page.locator('.editor-toc-content')).toHaveCSS('opacity', '1');
   const open = await layout();
   expect(open.width).toBe(closed.width);
   expect(open.left).toBeGreaterThan(closed.left);

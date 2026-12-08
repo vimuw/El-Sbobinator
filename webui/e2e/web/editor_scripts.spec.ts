@@ -78,7 +78,10 @@ test('Docs script shortcuts, buttons, clipboard geometry and saved reopen', asyn
   await expect(page.getByRole('button', { name: 'Pedice (Ctrl+,)', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Apice (Ctrl+.)', exact: true }).click();
   expect(await editor.locator('sub').count()).toBe(0);
-  await page.getByRole('button', { name: 'Annulla (Ctrl+Z)', exact: true }).click();
+  // The toolbar names the button "Annulla"; its shortcut stays in the tooltip.
+  const undo = page.getByRole('button', { name: 'Annulla', exact: true });
+  await expect(undo).toHaveAttribute('title', 'Annulla (Ctrl+Z)');
+  await undo.click();
   await expect(editor.locator('sub')).toHaveText('2');
   await editor.evaluate(root => {
     const instance = (root as HTMLElement & { editor: Editor }).editor;

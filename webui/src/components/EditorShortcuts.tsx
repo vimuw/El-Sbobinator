@@ -77,6 +77,7 @@ export function EditorShortcuts({ audioAvailable }: { audioAvailable: boolean })
       onClick={() => setIsOpen(true)}>
       <Keyboard className="w-4 h-4" />
     </button>
+    {/* Keyboard-triggered reference dialog opens and closes instantly by design. */}
     <dialog ref={dialogRef} id={panelId} className="editor-shortcuts-dialog" aria-labelledby={titleId}
       onCancel={event => { event.preventDefault(); setIsOpen(false); }}
       onClose={() => setIsOpen(false)}

@@ -42,6 +42,13 @@ describe('SortableFolderCard keyboard', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  // The browser settles touch-action at pointerdown, before PointerSensor's 6 px threshold: with
+  // pan-y a vertical finger drag scrolled and cancelled the pointer, so the folder never moved.
+  it('claims touch for reordering from the first contact, not only once dragging', () => {
+    const { card } = renderCard();
+    expect(card.style.touchAction).toBe('none');
+  });
+
   // dnd-kit's KeyboardSensor drops a folder picked up by keyboard on Enter from its own document
   // listener; focus is still on the card, so the card must not also open the folder for that Enter.
   it('does not open the folder when Enter drops it after a keyboard drag', () => {

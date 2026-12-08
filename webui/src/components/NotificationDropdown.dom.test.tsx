@@ -69,13 +69,13 @@ describe('NotificationDropdown component', () => {
     expect(panel().hasAttribute('inert')).toBe(true);
     expect(panel().style.visibility).toBe('hidden');
     expect(screen.queryByRole('dialog', { name: 'Notifiche' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Segna come già lette' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Segna tutte come lette' })).toBeNull();
 
     rerender(<NotificationDropdown isOpen {...props} />);
     expect(panel().hasAttribute('inert')).toBe(false);
     expect(panel().style.visibility).not.toBe('hidden');
     expect(screen.getByRole('dialog', { name: 'Notifiche' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Segna come già lette' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Segna tutte come lette' })).toBeTruthy();
 
     // Closing takes it out at once; it hides only once the exit has played.
     rerender(<NotificationDropdown isOpen={false} {...props} />);
@@ -94,7 +94,7 @@ describe('NotificationDropdown component', () => {
     const bell = screen.getByRole('button', { name: 'Apri notifiche' });
     bell.focus();
     rerender(<><button type="button">Apri notifiche</button><NotificationDropdown isOpen {...props} /></>);
-    screen.getByRole('button', { name: 'Segna come già lette' }).focus();
+    screen.getByRole('button', { name: 'Segna tutte come lette' }).focus();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(bell);
@@ -141,7 +141,7 @@ describe('NotificationDropdown component', () => {
     });
   });
 
-  it('shows the unread count beside the title as a quiet header pill', () => {
+  it('shows the unread count once on the Non lette filter pill without duplicating it beside the title', () => {
     render(
       <NotificationDropdown
         isOpen={true}
@@ -152,11 +152,9 @@ describe('NotificationDropdown component', () => {
         onDelete={vi.fn()}
       />
     );
-    const count = screen.getByText('Notifiche').nextElementSibling;
-    expect(count?.textContent).toBe('2');
-    expect(count?.className).toContain('status-pill');
-    expect(count?.className).toContain('is-quiet');
-    expect(count?.className).toContain('is-count');
+    expect(screen.getByText('Notifiche').nextElementSibling).toBeNull();
+    const unreadBtn = screen.getByRole('button', { name: /Non lette/ });
+    expect(unreadBtn.querySelector('.notification-filter-count')?.textContent).toBe('2');
   });
 
   it('offers Tutte and Non lette as pill filters and lists notifications as flat rows', () => {
@@ -248,7 +246,7 @@ describe('NotificationDropdown component', () => {
       />
     );
 
-    const markAllBtn = screen.getByRole('button', { name: /Segna come già lette/i });
+    const markAllBtn = screen.getByRole('button', { name: /Segna tutte come lette/i });
     fireEvent.click(markAllBtn);
     expect(handleMarkAllAsRead).toHaveBeenCalledTimes(1);
   });
@@ -274,10 +272,10 @@ describe('NotificationDropdown component', () => {
       />
     );
 
-    const archiveBtn = screen.getByLabelText('Archivia notifica');
+    const deleteBtn = screen.getByLabelText('Elimina notifica');
     // Hidden until hover with a mouse; touch screens have no hover, so it stays visible there.
-    expect(archiveBtn.className).toContain('[@media(hover:none)]:opacity-100');
-    fireEvent.click(archiveBtn);
+    expect(deleteBtn.className).toContain('[@media(hover:none)]:opacity-100');
+    fireEvent.click(deleteBtn);
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(handleDelete).toHaveBeenCalledWith('notif-1');
@@ -398,11 +396,14 @@ describe('NotificationDropdown component', () => {
 
     const clearAllBtn = screen.getByRole('button', { name: /Cancella tutte le notifiche/i });
     fireEvent.click(clearAllBtn);
+    // Requires explicit inline confirmation to prevent accidental one-tap wipes.
+    expect(handleClearAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Svuota' }));
     expect(handleClearAll).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the header as tall once clearing all removes its buttons', () => {
-    // Emptied, the header lost its 28px buttons and shrank by 8px, pulling the filters up.
+    // Emptied, the header keeps its 36px min-height so the filters never shift.
     const props = {
       isOpen: true,
       onClose: vi.fn(),
@@ -413,12 +414,12 @@ describe('NotificationDropdown component', () => {
     };
     const { rerender } = render(<NotificationDropdown {...props} notifications={mockNotifications} />);
     const actions = () => screen.getByTestId('notification-header-actions');
-    expect(actions().className).toContain('min-h-[var(--icon-button-xs)]');
-    expect(screen.getByRole('button', { name: /Cancella tutte le notifiche/i }).className).toContain('h-[var(--icon-button-xs)]');
+    expect(actions().className).toContain('min-h-[var(--icon-button-md)]');
+    expect(screen.getByRole('button', { name: /Cancella tutte le notifiche/i }).className).toContain('h-[var(--icon-button-md)]');
 
     rerender(<NotificationDropdown {...props} notifications={[]} />);
     expect(actions().children).toHaveLength(0);
-    expect(actions().className).toContain('min-h-[var(--icon-button-xs)]');
+    expect(actions().className).toContain('min-h-[var(--icon-button-md)]');
   });
 
   it('shows the decorative pointer only for a sidebar-aligned panel', () => {

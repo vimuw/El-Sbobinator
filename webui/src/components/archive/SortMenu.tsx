@@ -51,7 +51,28 @@ export function SortMenu({ sort, onSortChange, options = SORT_OPTIONS }: SortMen
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         setOpen(false);
+        buttonRef.current?.focus();
+        return;
+      }
+      if (!dropdownRef.current) return;
+      const items = Array.from(dropdownRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+      if (items.length === 0) return;
+      const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(currentIndex + 1 + items.length) % items.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        // From the button (no item focused yet) ArrowUp lands on the last item.
+        items[currentIndex <= 0 ? items.length - 1 : currentIndex - 1].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
       }
     };
     const handleClose = () => setOpen(false);
@@ -77,12 +98,15 @@ export function SortMenu({ sort, onSortChange, options = SORT_OPTIONS }: SortMen
         ref={buttonRef}
         type="button"
         onClick={() => setOpen(o => !o)}
-        className={`filter-chip sort-menu-button w-9 p-0 flex items-center justify-center transition-colors${open ? ' is-open' : ''}`}
+        className={`filter-chip sort-menu-button w-9 sm:w-[144px] px-0 sm:px-3 gap-1.5 flex items-center justify-center shrink-0 transition-colors${open ? ' is-open' : ''}`}
         style={open ? { color: 'var(--accent-text)', borderColor: 'var(--accent-text)', background: 'var(--accent-subtle)' } : undefined}
         title={`Ordinamento: ${currentOption?.label ?? ''}`}
         aria-label="Cambia ordinamento"
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
-        <ArrowUpDown className="w-4 h-4" />
+        <ArrowUpDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span className="hidden sm:inline text-xs font-medium truncate">{currentOption?.label}</span>
       </button>
 
       {createPortal(
@@ -90,6 +114,8 @@ export function SortMenu({ sort, onSortChange, options = SORT_OPTIONS }: SortMen
           {open && pos && (
             <motion.div
               ref={dropdownRef}
+              role="menu"
+              aria-label="Ordinamento sbobine"
               className="kebab-panel"
               variants={popoverVariants({ y: pos.opensUp ? 4 : -4 })}
               initial="closed"
@@ -112,16 +138,19 @@ export function SortMenu({ sort, onSortChange, options = SORT_OPTIONS }: SortMen
                   <motion.button
                     key={opt.id}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
                     variants={MENU_ITEM_VARIANTS}
                     custom={index}
                     onClick={() => {
                       onSortChange(opt.id);
                       setOpen(false);
+                      buttonRef.current?.focus();
                     }}
                     className={`kebab-item ${isSelected ? 'is-active' : ''}`}
                   >
                     <span className="w-3.5 h-3.5 flex items-center justify-center shrink-0">
-                      {isSelected && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />}
+                      {isSelected && <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />}
                     </span>
                     <span>{opt.label}</span>
                   </motion.button>

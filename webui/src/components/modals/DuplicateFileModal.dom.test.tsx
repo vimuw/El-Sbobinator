@@ -172,4 +172,55 @@ describe('DuplicateFileModal', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+
+  // Regression: the prompt had no Tab trap of its own, so Tab past its last button reached the
+  // page behind, and closing it left the focus nowhere.
+  it('keeps Tab inside the prompt and gives the focus back to the control it came from', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      const prompt = {
+        kind: 'already-processed' as const,
+        matches: [{ source: 'archive' as const, incoming: makeFile(), sessions: [makeArchiveSession()] }],
+      };
+      const { rerender } = render(<DuplicateFileModal prompt={prompt} onDismiss={vi.fn()} onAddAgain={vi.fn()} />);
+      expect(document.activeElement).toBe(screen.getByRole('dialog'));
+
+      const close = screen.getByLabelText('Chiudi finestra');
+      const regenerate = screen.getByRole('button', { name: 'Rigenera da zero' });
+      regenerate.focus();
+      expect(fireEvent.keyDown(regenerate, { key: 'Tab' })).toBe(false);
+      expect(document.activeElement).toBe(close);
+      expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
+      expect(document.activeElement).toBe(regenerate);
+
+      rerender(<DuplicateFileModal prompt={null} onDismiss={vi.fn()} onAddAgain={vi.fn()} />);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
+  // Regression: Impostazioni and the editor also close on a window-level Escape, so one Escape on
+  // the prompt shown above them closed both.
+  it('takes Escape for itself, leaving the dialog beneath open', () => {
+    const onDismiss = vi.fn();
+    const beneath = vi.fn();
+    window.addEventListener('keydown', beneath);
+    try {
+      render(
+        <DuplicateFileModal
+          prompt={{ kind: 'in-queue', filenames: ['audio.mp3'] }}
+          onDismiss={onDismiss}
+          onAddAgain={vi.fn()}
+        />,
+      );
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Chiudi' }), { key: 'Escape' });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(beneath).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', beneath);
+    }
+  });
 });

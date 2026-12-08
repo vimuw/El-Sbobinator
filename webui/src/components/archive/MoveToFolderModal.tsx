@@ -6,6 +6,7 @@ import { getFolderChildren, getFolderColor, getFolderSubtreeIds } from '../../ar
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
+import { modalBackdrop, modalCard } from '../../motion';
 
 export function MoveToFolderModal({ folders, movingFolderId, movingSessions = [], initialParentId = null, onClose, onConfirm }: {
   folders: ArchiveFolder[];
@@ -53,9 +54,9 @@ export function MoveToFolderModal({ folders, movingFolderId, movingSessions = []
   }, []);
 
   return (
-    <motion.div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4" exit={{ opacity: 0 }}>
-      <div className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="move-folder-backdrop" />
-      <div role="dialog" aria-modal="true" aria-labelledby="move-folder-title" className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col`}>
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
+      <motion.div {...modalBackdrop} className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="move-folder-backdrop" />
+      <motion.div {...modalCard} role="dialog" aria-modal="true" aria-labelledby="move-folder-title" className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col`}>
         <div className="modal-header">
           <div className="min-w-0 flex-1">
             <h2 id="move-folder-title" className="text-lg font-semibold">Sposta in…</h2>
@@ -111,7 +112,7 @@ export function MoveToFolderModal({ folders, movingFolderId, movingSessions = []
           <button type="button" onClick={onClose} className="modal-action-button flex-1">Annulla</button>
           <button type="button" disabled={creating || (destinationId !== null && excluded.has(destinationId))} onClick={() => onConfirm(destinationId, created)} className={`modal-action-button is-primary flex-1${backdrop.shaking ? ' is-attention' : ''}`}>Sposta qui</button>
         </div>
-      </div>
-    </motion.div>
+      </motion.div>
+    </div>
   );
 }

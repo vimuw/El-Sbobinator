@@ -210,6 +210,115 @@ describe('EditorFullPage autosave', () => {
     expect(screen.getByText('Errore salvataggio')).toBeTruthy();
   });
 
+  it('closes on Escape after saving the pending changes', async () => {
+    const onClose = vi.fn();
+    const saveHtmlContent = vi.fn().mockResolvedValue({ ok: true, saved: true });
+    setPywebview({ save_html_content: saveHtmlContent });
+    render(<EditorFullPage {...baseProps} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+    editorMockState.html = '<p>changed content</p>';
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rich-text-editor'));
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(saveHtmlContent).toHaveBeenCalledWith('/sessions/out.html', '<p>changed content</p>', expect.any(Number));
+  });
+
+  // Regression: closing the editor left the focus on <body>, so the keyboard restarted from the
+  // top of the page instead of the session card or "Apri" that opened it.
+  it('gives the focus back to the control that opened it on close, unless it moved elsewhere', async () => {
+    const opener = document.createElement('button');
+    const elsewhere = document.createElement('button');
+    document.body.append(opener, elsewhere);
+    try {
+      opener.focus();
+      const { rerender } = render(<EditorFullPage {...baseProps} />);
+      await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+      screen.getByRole('button', { name: 'Torna indietro' }).focus();
+      rerender(<EditorFullPage {...baseProps} previewContent={null} />);
+      expect(document.activeElement).toBe(opener);
+
+      rerender(<EditorFullPage {...baseProps} />);
+      await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+      elsewhere.focus();
+      rerender(<EditorFullPage {...baseProps} previewContent={null} />);
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      opener.remove();
+      elsewhere.remove();
+    }
+  });
+
+  it('asks before discarding on Escape when the save fails; Escape again closes only the confirm', async () => {
+    const onClose = vi.fn();
+    const saveHtmlContent = vi.fn().mockResolvedValue({ ok: false, saved: false, error: 'quota' });
+    setPywebview({ save_html_content: saveHtmlContent });
+    render(<EditorFullPage {...baseProps} onClose={onClose} />);
+    await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+    editorMockState.html = '<p>changed content</p>';
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rich-text-editor'));
+    });
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    const confirm = await screen.findByRole('alertdialog', { name: 'Modifiche non salvate' });
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The confirm takes this Escape: the editor stays open and keeps the changes.
+    await act(async () => {
+      fireEvent.keyDown(confirm, { key: 'Escape' });
+    });
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Modifiche non salvate' })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    const again = await screen.findByRole('alertdialog', { name: 'Modifiche non salvate' });
+    await act(async () => {
+      fireEvent.click(within(again).getByRole('button', { name: 'Chiudi senza salvare' }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the save error banner, and its retry saves and clears it', async () => {
+    const saveHtmlContent = vi.fn()
+      .mockResolvedValueOnce({ ok: false, saved: false, error: 'quota' })
+      .mockResolvedValue({ ok: true, saved: true });
+    setPywebview({ save_html_content: saveHtmlContent });
+    render(<EditorFullPage {...baseProps} />);
+    await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+    expect(screen.queryByTestId('editor-autosave-error-banner')).toBeNull();
+    editorMockState.html = '<p>changed content</p>';
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('rich-text-editor'));
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 750));
+    });
+
+    const banner = screen.getByTestId('editor-autosave-error-banner');
+    expect(banner.getAttribute('role')).toBe('alert');
+    expect(banner.textContent).toContain('Impossibile salvare automaticamente le modifiche in questo browser.');
+    expect(within(banner).getByRole('button', { name: 'Scarica .docx' })).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(within(banner).getByRole('button', { name: 'Riprova salvataggio' }));
+    });
+
+    expect(saveHtmlContent).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByTestId('editor-autosave-error-banner')).toBeNull());
+    expect(screen.getByText('Salvato')).toBeTruthy();
+  });
+
   it('does not report saved when scheduled autosave is skipped by the backend', async () => {
     const saveHtmlContent = vi.fn().mockResolvedValue({ ok: true, saved: false, error: 'stale' });
     setPywebview({ save_html_content: saveHtmlContent });
@@ -452,7 +561,7 @@ describe('EditorFullPage autosave', () => {
       expect(screen.queryByTitle('Tema chiaro')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Scorciatoie da tastiera' })).toBeNull();
       const header = document.querySelector('.editor-fullpage-header')!;
-      expect(header.querySelectorAll('button')).toHaveLength(2);
+      expect(header.querySelectorAll('button')).toHaveLength(3);
       expect(editor().getAttribute('data-zoom-in-header-menu')).toBe('true');
       expect(within(header as HTMLElement).getByText(title).classList.contains('truncate')).toBe(true);
 
@@ -726,7 +835,7 @@ describe('EditorFullPage title rename', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lezione 1' }));
     expect(icon()).not.toBeNull();
     expect(titleInput().closest('.editor-fullpage-title-field')!.querySelector('svg')).toBeNull();
-    expect(document.querySelectorAll('.editor-fullpage-title svg')).toHaveLength(1);
+    expect(document.querySelectorAll('.editor-fullpage-title > svg')).toHaveLength(1);
   });
 
   it('drops the new name on Escape without closing the editor', async () => {

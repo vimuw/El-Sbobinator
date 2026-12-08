@@ -7,6 +7,19 @@ export const FOLDER_COLORS = [
   '#748FFC', '#94A3B8',
 ];
 
+export const FOLDER_COLOR_NAMES: Record<string, string> = {
+  '#FF6B6B': 'Rosso corallo',
+  '#FF922B': 'Arancione',
+  '#FFD93D': 'Giallo',
+  '#6BCB77': 'Verde salvia',
+  '#4D96FF': 'Blu',
+  '#CC5DE8': 'Viola',
+  '#FF8FAB': 'Rosa',
+  '#20C997': 'Verde acqua',
+  '#748FFC': 'Indaco',
+  '#94A3B8': 'Grigio ardesia',
+};
+
 export const DEFAULT_FOLDER_COLOR = FOLDER_COLORS[0];
 
 export interface ArchivePageProps {

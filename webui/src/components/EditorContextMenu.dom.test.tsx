@@ -23,21 +23,17 @@ describe('EditorContextMenu', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('fades out where it stood when closed, unclickable, instead of vanishing', async () => {
+  it('closes immediately when contextMenu becomes null (100+/day editor surface)', () => {
     const mockEditor = {
       state: { selection: { empty: true, from: 0, to: 0 }, doc: { textBetween: () => '' } },
       isDestroyed: false,
     } as unknown as TiptapEditor;
     const props = { onClose: vi.fn(), editor: mockEditor, onOpenMath: vi.fn(), onOpenImagePicker: vi.fn(), onOpenFind: vi.fn() };
     const { rerender } = render(<EditorContextMenu {...props} contextMenu={{ x: 100, y: 120 }} />);
-    const menu = document.querySelector<HTMLElement>('.editor-context-menu')!;
-    expect(menu.classList.contains('popover-closing')).toBe(false);
+    expect(document.querySelector('.editor-context-menu')).toBeTruthy();
 
     rerender(<EditorContextMenu {...props} contextMenu={null} />);
-    expect(document.querySelector('.editor-context-menu')).toBe(menu);
-    expect(menu.classList.contains('popover-closing')).toBe(true);
-    expect(menu.hasAttribute('inert')).toBe(true);
-    await waitFor(() => expect(document.querySelector('.editor-context-menu')).toBeNull());
+    expect(document.querySelector('.editor-context-menu')).toBeNull();
   });
 
   it('keeps a menu opened near the bottom-right corner 12px inside the window while it is still scaled down', () => {

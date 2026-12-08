@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { RichTextEditor } from './components/RichTextEditor';
@@ -84,7 +84,7 @@ describe('Docs-style links and videos in the editor', () => {
     expect(player.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0');
     expect(editorOf().getJSON()).toEqual(before);
     fireEvent.click(screen.getByRole('button', { name: 'Chiudi anteprima' }));
-    expect(screen.queryByRole('dialog', { name: 'Anteprima video' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Anteprima video' })).toBeNull());
 
     // Other links have no preview.
     act(() => caretIn(editorOf(), 'il sito'));
@@ -96,7 +96,7 @@ describe('Docs-style links and videos in the editor', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Rimuovi link' }));
     expect(editorOf().getHTML()).not.toContain('example.com');
     expect(editorOf().getHTML()).toContain(url);
-    expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull());
     act(() => { editorOf().commands.undo(); });
     expect(editorOf().getHTML()).toContain('href="https://example.com"');
   });

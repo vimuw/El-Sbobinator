@@ -197,7 +197,8 @@ test('plays the lecture in the editor; after a reload asks for the file and keep
   await closeEditor(page);
   await page.reload();
   await openFromArchive(page, 'Anatomia');
-  await expect(page.getByText('Audio non salvato')).toBeVisible();
+  // The notification also says "Audio non salvato nel browser.": this is the editor's audio dock.
+  await expect(page.locator('.editor-player-dock').getByText('Audio non salvato', { exact: true })).toBeVisible();
   await expandAudioDock(page);
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Scegli il file audio' }).click();

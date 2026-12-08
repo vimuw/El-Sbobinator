@@ -67,6 +67,9 @@ export function useDockFoldState(): FoldState {
 }
 
 const SWIPE_MIN_PX = 40;
+const SWIPE_FLICK_MIN_PX = 14;
+const SWIPE_MIN_VELOCITY = 0.11;
+const SWIPE_LOCK_PX = 6;
 
 // Desktop timings: hide the compact pill after ~1.8s of mouse inactivity, and wait a short grace
 // period before collapsing on mouse leave so slight cursor slips don't slam it shut.
@@ -106,13 +109,15 @@ export function useDockFold<T extends HTMLElement = HTMLButtonElement>(options?:
   const [isKeyboardFocused, setIsKeyboardFocused] = useState(false);
   const [isPillFocused, setIsPillFocused] = useState(false);
   const [idleHidden, setIdleHidden] = useState(false);
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isSwiping, setIsSwiping] = useState(false);
 
   const isInsideDockRef = useRef(false);
   const lastPointerWasTouchRef = useRef(false);
   const lastInputWasKeyboardRef = useRef(false);
   const pendingFocusPrimaryRef = useRef(false);
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
-  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; t: number; locked: 'vertical' | 'horizontal' | null } | null>(null);
   const collapseTimerRef = useRef<number | null>(null);
   const touchCollapseTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
@@ -410,15 +415,33 @@ export function useDockFold<T extends HTMLElement = HTMLButtonElement>(options?:
         swipeStartRef.current = null;
         return;
       }
-      swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now(), locked: null };
+    },
+    onTouchMove: (e: React.TouchEvent<HTMLDivElement>) => {
+      const start = swipeStartRef.current;
+      if (!start || fold.pinned || lockedOpen || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - start.x;
+      const dy = e.touches[0].clientY - start.y;
+      if (!start.locked) {
+        if (Math.abs(dx) < SWIPE_LOCK_PX && Math.abs(dy) < SWIPE_LOCK_PX) return;
+        start.locked = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+      }
+      if (start.locked !== 'vertical') return;
+      const offset = dy >= 0 ? dy : -Math.pow(Math.abs(dy), 0.7);
+      setIsSwiping(true);
+      setDragOffsetY(offset);
     },
     onTouchEnd: (e: React.TouchEvent<HTMLDivElement>) => {
       const start = swipeStartRef.current;
       swipeStartRef.current = null;
+      setIsSwiping(false);
+      setDragOffsetY(0);
       if (!start || fold.pinned || lockedOpen) return;
       const dx = e.changedTouches[0].clientX - start.x;
       const dy = e.changedTouches[0].clientY - start.y;
-      if (dy > SWIPE_MIN_PX && Math.abs(dx) < dy) {
+      const elapsedMs = Math.max(1, performance.now() - start.t);
+      const velocity = dy / elapsedMs;
+      if ((dy > SWIPE_MIN_PX || (dy > SWIPE_FLICK_MIN_PX && velocity > SWIPE_MIN_VELOCITY)) && Math.abs(dx) < Math.abs(dy)) {
         clearCollapseTimer();
         isInsideDockRef.current = false;
         setIsHovered(false);
@@ -426,6 +449,11 @@ export function useDockFold<T extends HTMLElement = HTMLButtonElement>(options?:
         setIsPointerDragging(false);
         collapseTouch();
       }
+    },
+    onTouchCancel: () => {
+      swipeStartRef.current = null;
+      setIsSwiping(false);
+      setDragOffsetY(0);
     },
     onFocus: (e: React.FocusEvent<HTMLDivElement>) => {
       if (!e.currentTarget.contains(e.target as Node)) return;
@@ -493,5 +521,7 @@ export function useDockFold<T extends HTMLElement = HTMLButtonElement>(options?:
     dockProps,
     hoverPillProps,
     foldClassName,
+    dragOffsetY,
+    isSwiping,
   };
 }

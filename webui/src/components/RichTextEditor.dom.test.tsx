@@ -392,13 +392,11 @@ describe('RichTextEditor Component', () => {
 
     // Context menu survives background scroll and closes when the editor container scrolls.
     fireEvent.contextMenu(element, { clientX: 40, clientY: 40 });
-    const contextMenu = document.querySelector('.editor-context-menu') as HTMLElement;
-    expect(contextMenu).toBeTruthy();
-    expect(contextMenu.classList.contains('popover-closing')).toBe(false);
+    expect(document.querySelector('.editor-context-menu')).toBeTruthy();
     fireEvent.scroll(backgroundMain);
-    expect(contextMenu.classList.contains('popover-closing')).toBe(false);
+    expect(document.querySelector('.editor-context-menu')).toBeTruthy();
     fireEvent.scroll(editorContainer);
-    expect(contextMenu.classList.contains('popover-closing')).toBe(true);
+    expect(document.querySelector('.editor-context-menu')).toBeNull();
 
     // Link card survives background scroll and closes when the editor container scrolls.
     act(() => {
@@ -409,6 +407,6 @@ describe('RichTextEditor Component', () => {
     fireEvent.scroll(backgroundMain);
     expect(screen.getByRole('dialog', { name: 'Link' })).toBeTruthy();
     fireEvent.scroll(editorContainer);
-    expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull());
   });
 });

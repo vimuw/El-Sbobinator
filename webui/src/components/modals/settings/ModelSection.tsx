@@ -29,7 +29,7 @@ export const ModelSection: React.FC<ModelSectionProps> = React.memo(({
     () => sortedModels.map(m => ({
       value: m.id,
       label: m.label,
-      badge: (m.is_default || m.id === DEFAULT_MODEL) ? 'Default' : undefined,
+      badge: (m.is_default || m.id === DEFAULT_MODEL) ? 'Predefinito' : undefined,
       // The profile's short note (e.g. "Più lento"), shown as text so touch screens see it too.
       sublabel: m.summary || undefined,
     })),

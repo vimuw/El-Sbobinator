@@ -12,7 +12,7 @@ function newKeyNotice(): string {
 
 // Web: the audio copy goes when the sbobina is done, and the page's File goes at the next reload.
 // The player's switch can still keep it while this page holds the file.
-export const WEB_AUDIO_NOT_KEPT_NOTE = 'L’audio non viene conservato: se vuoi riascoltarlo, apri la sbobina e attiva «Tieni l’audio nel browser» nel player prima di chiudere la pagina.';
+export const WEB_AUDIO_NOT_KEPT_NOTE = 'Audio non salvato nel browser.';
 
 export function useBridgeCallbacks(options: {
   dispatch: Dispatch<ProcessingAction>;
@@ -100,12 +100,25 @@ export function useBridgeCallbacks(options: {
             const elapsed = currentFile.startedAt ? Math.round((Date.now() - currentFile.startedAt) / 60000) : null;
             const elapsedPart = elapsed !== null && elapsed > 0 ? ` · ${elapsed} min` : '';
             // Only a sbobina made by this run surely has no audio kept: an existing one may keep it.
-            const audioNote = data.reused_existing ? '' : ` ${WEB_AUDIO_NOT_KEPT_NOTE}`;
+            const audioNote = data.reused_existing ? '' : ` · ${WEB_AUDIO_NOT_KEPT_NOTE}`;
+            const hasSessionTarget = Boolean(data.output_dir || data.output_html);
             optionsRef.current.addNotification(
               'Sbobina pronta',
-              `"${currentFile.name}" completata con successo${modelPart}${elapsedPart}.${audioNote}`,
+              `"${currentFile.name}" pronta${modelPart}${elapsedPart}${audioNote}`,
               'success',
               'processing',
+              hasSessionTarget
+                ? {
+                  actionType: 'open_session',
+                  actionData: {
+                    sessionDir: data.output_dir,
+                    htmlPath: data.output_html,
+                    title: data.title || currentFile.title || currentFile.name,
+                    inputPath: currentFile.path,
+                    fileId: currentFile.id,
+                  },
+                }
+                : undefined,
             );
           }
           // Note: revision warnings are already added via onRevisionWarning -> handleRevisionWarning inside App.tsx

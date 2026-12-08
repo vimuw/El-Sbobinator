@@ -114,9 +114,10 @@ export const ConsolePanel = memo(function ConsolePanel({
     const expandedHeight = el.getBoundingClientRect().height;
     const from = current ?? (isConsoleExpanded ? tailHeightRef.current : expandedHeight);
     const to = isConsoleExpanded ? expandedHeight : tailHeight(el, tailHeightRef.current);
+    const contentHeight = el.scrollHeight;
     const holdAt = (height: number) => {
       el.style.height = `${height}px`;
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = Math.max(0, contentHeight - height);
     };
     el.style.overflowY = 'hidden';
     holdAt(from);
@@ -144,11 +145,12 @@ export const ConsolePanel = memo(function ConsolePanel({
       <div className="px-5 py-3 flex items-center justify-between" style={{ background: 'var(--console-header)', borderBottom: '1px solid var(--console-border, var(--border-subtle))' }}>
         <h2 className="text-xs font-semibold uppercase tracking-wider flex items-center gap-2" style={{ color: 'var(--console-heading)' }}>
           <span className={`w-2 h-2 rounded-full ${appState === 'processing' ? 'animate-pulse' : ''}`} style={appState !== 'processing' ? { background: 'var(--console-heading)' } : { background: 'var(--processing-dot)' }} />
-          Console
+          Registro attività
         </h2>
         <div className="flex items-center gap-1">
           {isConsoleExpanded && (
             <button
+              type="button"
               onClick={() => {
                 navigator.clipboard.writeText(consoleLogs.join('\n'));
                 setIsCopied(true);
@@ -156,26 +158,30 @@ export const ConsolePanel = memo(function ConsolePanel({
               }}
               className="p-1.5 rounded-md hover:bg-[var(--border-subtle)] transition-colors"
               title={isCopied ? 'Copiato!' : 'Copia tutto'}
-              style={{ color: isCopied ? 'var(--console-success, var(--success-text))' : 'var(--console-heading)', transition: 'color 0.2s' }}
+              aria-label={isCopied ? 'Registro copiato' : 'Copia tutto il registro'}
+              style={{ color: isCopied ? 'var(--console-success, var(--success-text))' : 'var(--console-heading)', transition: 'color var(--duration-base) var(--ease-out)' }}
             >
-              {isCopied ? <Check size={13} className="icon-check-draw" /> : <Copy size={13} />}
+              {isCopied ? <Check size={13} className="icon-check-draw" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
             </button>
           )}
           <button
+            type="button"
             onClick={() => setIsConsoleExpanded(prev => !prev)}
             className="p-1.5 rounded-md hover:bg-[var(--border-subtle)] transition-colors"
             title={isConsoleExpanded ? 'Riduci' : 'Espandi'}
+            aria-label={isConsoleExpanded ? 'Riduci registro' : 'Espandi registro'}
+            aria-expanded={isConsoleExpanded}
             style={{ color: 'var(--console-heading)' }}
           >
-            <ChevronDown size={15} style={{ transform: isConsoleExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform var(--duration-state) var(--ease-out)' }} />
+            <ChevronDown size={15} aria-hidden="true" style={{ transform: isConsoleExpanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform var(--duration-state) var(--ease-out)' }} />
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
               className="inline-flex items-center justify-center w-[var(--icon-button-xs)] h-[var(--icon-button-xs)] rounded-md hover:bg-[var(--border-subtle)] transition-colors"
-              title="Chiudi console"
-              aria-label="Chiudi console"
+              title="Chiudi registro"
+              aria-label="Chiudi registro"
               style={{ color: 'var(--console-heading)' }}
             >
               <X size={14} aria-hidden="true" />

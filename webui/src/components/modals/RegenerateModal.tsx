@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, X } from 'lucide-react';
-import { modalCard } from '../../motion';
+import { modalBackdrop, modalCard } from '../../motion';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 
 interface RegenerateModalProps {
   prompt: { filename: string; mode?: 'completed' | 'resume' } | null;
@@ -10,39 +11,45 @@ interface RegenerateModalProps {
 }
 
 export function RegenerateModal({ prompt, onAnswer, onDismiss }: RegenerateModalProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, prompt !== null);
   useEffect(() => {
     if (!prompt) return;
+    // Captured and stopped here: the prompt sits above Impostazioni and the editor, whose own
+    // window listeners would otherwise close them on the same Escape.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onDismiss();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [prompt, onDismiss]);
 
   return (
     <AnimatePresence>
       {prompt && (
-        <motion.div
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            {...modalBackdrop}
             className="modal-overlay absolute inset-0"
           />
           <motion.div
             {...modalCard}
+            ref={dialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             <div className="modal-header">
               <div className="flex items-center gap-3 min-w-0">
                 <AlertCircle className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-                <h2 className="text-lg font-semibold truncate text-[var(--text-primary)]">
+                <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
                   {prompt.mode === 'completed' ? 'Versione già pronta' : 'Ripresa disponibile'}
                 </h2>
               </div>
@@ -75,7 +82,7 @@ export function RegenerateModal({ prompt, onAnswer, onDismiss }: RegenerateModal
               </button>
             </div>
           </motion.div>
-        </motion.div>
+        </div>
       )}
     </AnimatePresence>
   );

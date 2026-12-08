@@ -99,7 +99,9 @@ describe('ProcessingStatusBanner', () => {
     rerender(<ProcessingStatusBanner {...props} activeProgress={31} workDone={{ chunks: 4, macro: 0 }} />);
     return waitFor(() => {
       const fill = segment.firstElementChild as HTMLElement;
-      expect(parseFloat(fill.style.width)).toBeGreaterThan(20);
+      const match = fill.style.transform.match(/scaleX\(([\d.e-]+)\)/);
+      const pct = fill.style.transform === 'none' ? 100 : (match ? parseFloat(match[1]) * 100 : 0);
+      expect(pct).toBeGreaterThan(20);
     });
   });
 
@@ -115,7 +117,12 @@ describe('ProcessingStatusBanner', () => {
     };
     const percent = () => screen.getByTestId('progress-percent').textContent;
     const caption = () => screen.queryByTestId('progress-caption')?.textContent;
-    const fill = (key: string) => parseFloat((screen.getByTestId(`phase-segment-${key}`).firstElementChild as HTMLElement).style.width);
+    const fill = (key: string) => {
+      const transform = (screen.getByTestId(`phase-segment-${key}`).firstElementChild as HTMLElement).style.transform;
+      if (transform === 'none') return 100;
+      const match = transform.match(/scaleX\(([\d.e-]+)\)/);
+      return match ? parseFloat(match[1]) * 100 : 0;
+    };
 
     it('shows the overall percent and transcribed minutes in the details row, and fills the bar by minutes', async () => {
       render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 4/10)" activeProgress={24} workDone={{ chunks: 3, macro: 0, audioSec: 2580 }} />);
@@ -492,6 +499,35 @@ describe('ProcessingStatusBanner', () => {
       expect(states()).toEqual(['pending', 'pending']);
       const label = screen.getByLabelText(/^Trascrizione\. Invia i blocchi audio/);
       expect(label.getAttribute('tabindex')).toBe('0');
+    });
+
+    it('shows the next step tooltip at once when the pointer moves over from another, and fades again after a pause', () => {
+      let now = 10_000;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+      try {
+        render(<ProcessingStatusBanner {...base} currentPhase="Fase 1/2: trascrizione (chunk 4/6)" />);
+        const transcription = screen.getByLabelText(/^Trascrizione\./);
+        const revision = screen.getByLabelText(/^Revisione\./);
+        const tooltipOf = (label: HTMLElement) => label.querySelector<HTMLElement>('[role="tooltip"]')!;
+
+        // The first tooltip of the row fades in.
+        fireEvent.mouseEnter(transcription);
+        expect(tooltipOf(transcription).style.transitionDuration).toBe('');
+
+        // Sliding to the neighbour: the first closes, the second appears without a fade.
+        fireEvent.mouseLeave(transcription);
+        now += 100;
+        fireEvent.mouseEnter(revision);
+        expect(tooltipOf(revision).style.transitionDuration).toBe('0ms');
+
+        // After a pause the row is cold again.
+        fireEvent.mouseLeave(revision);
+        now += 1_000;
+        fireEvent.mouseEnter(transcription);
+        expect(tooltipOf(transcription).style.transitionDuration).toBe('');
+      } finally {
+        clock.mockRestore();
+      }
     });
 
     it('keeps the last steps while waiting for the server', () => {

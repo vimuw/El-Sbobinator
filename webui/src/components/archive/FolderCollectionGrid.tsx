@@ -37,10 +37,10 @@ export function FolderCollectionGrid({ folders, parentId, sessionsByDir, onNavig
     <section className="flex flex-col gap-3" aria-label="Raccolte">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ArchiveSectionHeading>Raccolte</ArchiveSectionHeading>
-        <button type="button" onClick={onCreate} className="archive-action-button is-collection-create"><FolderPlus className="w-3.5 h-3.5" />Nuova raccolta</button>
+        <button type="button" onClick={onCreate} className="archive-action-button is-collection-create relative touch-hit"><FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />Nuova raccolta</button>
       </div>
       <DndContext sensors={sensors} onDragStart={event => setDraggedId(String(event.active.id))} onDragEnd={onDragEnd} onDragCancel={() => setDraggedId(null)}>
-        <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))' }}>
+        <div className="archive-folder-grid grid gap-2.5 sm:gap-3">
           <SortableContext items={children.map(folder => folder.id)} strategy={rectSortingStrategy}>
             {children.map(folder => <SortableFolderCard key={folder.id} folder={folder} allFolders={folders} sessionsByDir={sessionsByDir}
               onNavigate={() => onNavigate(folder.id)} onEdit={() => onEdit(folder)} onDelete={() => onDelete(folder)} onMove={() => onMove(folder)} />)}

@@ -16,6 +16,7 @@ import { STORAGE_KEYS } from '../storageKeys';
 import { isTouchWeb } from '../hostCapabilities';
 import { EditorShortcuts } from './EditorShortcuts';
 import { KebabMenu, type KebabMenuItem } from './KebabMenu';
+import { ConfirmActionModal } from './modals/ConfirmActionModal';
 import { ThemeToggleIcon } from './ThemeToggleIcon';
 import { ZOOM_OPTIONS } from './editor/toolbar/formatOptions';
 // Bundled with the editor page: a lazy player flashed "Caricamento player..." on every first open.
@@ -24,7 +25,7 @@ import { AudioDockLoading } from './AudioDockLoading';
 import type { AudioDockKind } from '../editorSessions';
 import { AudioPlayer } from './AudioPlayer';
 import { RichTextEditorChunk } from '../editorPreload';
-import { DURATION, enterTransition } from '../motion';
+import { DURATION, enterTransition, exitTransition } from '../motion';
 
 // Shared with the idle warm-up, so a preloaded editor opens without the Suspense fallback.
 const LazyRichTextEditor = RichTextEditorChunk.Component;
@@ -213,11 +214,35 @@ export function EditorFullPage({
     };
   }, []);
 
+  // The control that opened the editor (a session card, "Apri") gets the focus back on close.
+  // The page behind is inert meanwhile, which only blurs it; App lifts inert in the same commit
+  // that closes the editor, before this effect's cleanup runs.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isOpen = previewContent !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    const root = rootRef.current;
+    return () => {
+      // Only when the focus is still in the editor or was dropped: never pull it out of elsewhere.
+      const current = document.activeElement;
+      const focusLeftInEditor = !current || current === document.body || Boolean(root?.contains(current));
+      if (focusLeftInEditor && opener?.isConnected && !opener.closest('[inert]')) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen]);
+
+  const [confirmDiscardClose, setConfirmDiscardClose] = useState(false);
+
   const {
     autosaveStatus,
     lastPersistedRef,
     scheduleAutosave,
     flushAndClose,
+    forceClose,
+    retryAutosave,
   } = useEditorAutosave({
     htmlPath,
     previewContent,
@@ -226,10 +251,21 @@ export function EditorFullPage({
     saveControllerRef,
   });
 
+  const handleRequestClose = useCallback(async () => {
+    const closed = await flushAndClose();
+    if (!closed) setConfirmDiscardClose(true);
+  }, [flushAndClose]);
+
+  useEffect(() => {
+    if (autosaveStatus === 'saved') setConfirmDiscardClose(false);
+  }, [autosaveStatus]);
+
   useEffect(() => {
     if (previewContent === null) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { void flushAndClose(); return; }
+      // Open menus, the find bar and the discard confirm catch Escape before it gets here.
+      // Through handleRequestClose a failed save asks before discarding the changes.
+      if (e.key === 'Escape') { void handleRequestClose(); return; }
       if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
         handleZoomChange(zoomLevelRef.current + 10);
@@ -245,7 +281,7 @@ export function EditorFullPage({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [previewContent, flushAndClose, handleZoomChange]);
+  }, [previewContent, handleRequestClose, handleZoomChange]);
 
   const handleCopy = async () => {
     if (isCopyingRef.current) return;
@@ -356,6 +392,7 @@ export function EditorFullPage({
     <AnimatePresence>
       {previewContent !== null && (
         <motion.div
+          ref={rootRef}
           className="editor-fullpage"
           style={keyboard.bottom ? { top: keyboard.top, bottom: keyboard.bottom } : undefined}
           initial={{ opacity: 0 }}
@@ -365,12 +402,13 @@ export function EditorFullPage({
         >
           <div className="editor-fullpage-header">
             <button
+              type="button"
               className="editor-fullpage-back"
-              onClick={() => void flushAndClose()}
-              title={autosaveStatus === 'error' ? 'Chiudi senza salvare' : 'Torna indietro'}
-              aria-label={autosaveStatus === 'error' ? 'Chiudi senza salvare' : 'Torna indietro'}
+              onClick={() => void handleRequestClose()}
+              title={autosaveStatus === 'error' ? 'Chiudi editor (modifiche non salvate)' : 'Torna indietro'}
+              aria-label={autosaveStatus === 'error' ? 'Chiudi editor (modifiche non salvate)' : 'Torna indietro'}
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <div className="editor-fullpage-title">
@@ -423,6 +461,12 @@ export function EditorFullPage({
               <span
                 className="editor-autosave-badge shrink-0"
                 data-status={autosaveStatus}
+                role="status"
+                aria-label={
+                  autosaveStatus === 'saving' ? 'Salvataggio in corso'
+                  : autosaveStatus === 'error' ? 'Errore salvataggio'
+                  : 'Modifiche salvate automaticamente'
+                }
                 style={{
                   color:
                     autosaveStatus === 'error' ? 'var(--error-text)'
@@ -436,28 +480,41 @@ export function EditorFullPage({
               >
                 {autosaveStatus === 'saving' ? (
                   <>
-                    <Loader2 className="w-3 h-3 animate-spin mr-1.5" />
-                    <span className="editor-autosave-label">Autosave</span>
+                    <Loader2 className="w-3 h-3 animate-spin mr-1.5" aria-hidden="true" />
+                    <span className="editor-autosave-label">Salvataggio…</span>
                   </>
                 ) : autosaveStatus === 'saved' ? (
                   <>
-                    <Check className="w-3 h-3 mr-1.5" />
+                    <Check className="w-3 h-3 mr-1.5" aria-hidden="true" />
                     <span className="editor-autosave-label">Salvato</span>
                   </>
                 ) : autosaveStatus === 'error' ? (
                   <span>Errore salvataggio</span>
                 ) : (
-                  <span className="editor-autosave-label">Autosave</span>
+                  <>
+                    <Check className="w-3 h-3 mr-1.5 opacity-60" aria-hidden="true" />
+                    <span className="editor-autosave-label">Salvato</span>
+                  </>
                 )}
               </span>
               {/* The menu closes on the tap, so the phone confirms the copy here, beside the tools
                   and "…", where the eye still is. The title shortens for it, so they do not move. */}
-              {isPhone && isCopied && (
-                <span role="status" data-testid="editor-copied-toast" className="editor-copied-toast">
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                  Copiato!
-                </span>
-              )}
+              <AnimatePresence>
+                {isPhone && isCopied && (
+                  <motion.span
+                    key="editor-copied-toast"
+                    role="status"
+                    data-testid="editor-copied-toast"
+                    className="editor-copied-toast"
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1, transition: enterTransition(DURATION.state) }}
+                    exit={{ opacity: 0, scale: 0.96, transition: exitTransition }}
+                  >
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    Copiato!
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </div>
 
             <div className="editor-fullpage-actions">
@@ -487,15 +544,25 @@ export function EditorFullPage({
                 </button>
               )}
               {isPhone ? (
-                // Phone: like Google Docs, the actions wait under "…" with their names, under the
-                // whole title the header has to cut.
-                <KebabMenu
-                  items={phoneMenuItems}
-                  heading={previewTitle}
-                  icon={<MoreHorizontal className="w-4 h-4" />}
-                  buttonClassName="editor-fullpage-menu"
-                  ariaLabel="Altre opzioni"
-                />
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsTocOpen(p => !p)}
+                    className={`editor-button editor-fullpage-menu${isTocOpen ? ' is-active' : ''}`}
+                    title="Indice"
+                    aria-label="Indice del documento"
+                    aria-expanded={isTocOpen}
+                  >
+                    <ListTree className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <KebabMenu
+                    items={phoneMenuItems}
+                    heading={previewTitle}
+                    icon={<MoreHorizontal className="w-4 h-4" />}
+                    buttonClassName="editor-fullpage-menu"
+                    ariaLabel="Altre opzioni"
+                  />
+                </div>
               ) : (
                 <div className="editor-fullpage-utilities">
                   <EditorShortcuts audioAvailable={Boolean(audioSrc)} />
@@ -511,6 +578,29 @@ export function EditorFullPage({
               )}
             </div>
           </div>
+
+          {autosaveStatus === 'error' && (
+            <div role="alert" data-testid="editor-autosave-error-banner" className="editor-audio-warning">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <p className="min-w-0 flex-1">
+                Impossibile salvare automaticamente le modifiche in questo browser. Riprova o scarica una copia di sicurezza.
+              </p>
+              <button
+                type="button"
+                onClick={() => void retryAutosave()}
+                className="queue-text-button is-accent shrink-0"
+              >
+                Riprova salvataggio
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadDocx}
+                className="queue-text-button shrink-0"
+              >
+                Scarica .docx
+              </button>
+            </div>
+          )}
 
           {docProp?.changedElsewhere && (
             <p
@@ -614,6 +704,18 @@ export function EditorFullPage({
               </div>
             </div>
           </div>
+          <ConfirmActionModal
+            isOpen={confirmDiscardClose}
+            title="Modifiche non salvate"
+            description="Le ultime modifiche non sono state salvate in questo browser. Se chiudi l'editor adesso verranno perse."
+            confirmLabel="Chiudi senza salvare"
+            cancelLabel="Resta nell'editor"
+            onClose={() => setConfirmDiscardClose(false)}
+            onConfirm={() => {
+              setConfirmDiscardClose(false);
+              forceClose();
+            }}
+          />
         </motion.div>
       )}
     </AnimatePresence>

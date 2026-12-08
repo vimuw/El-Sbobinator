@@ -24,5 +24,5 @@ export function ArchivePageTitle({ children, count, className = '' }: ArchivePag
 
 // A plain sentence-case title, the same as the dashboard's sections: no shouted caps.
 export function ArchiveSectionHeading({ children }: { children: ReactNode }) {
-  return <h3 className="dashboard-section-title">{children}</h3>;
+  return <h2 className="dashboard-section-title">{children}</h2>;
 }

@@ -1,13 +1,28 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { DndContext, closestCenter, useSensors, type DragEndEvent, type SensorDescriptor, type SensorOptions } from '@dnd-kit/core';
+import { DndContext, closestCenter, useSensors, type DragEndEvent, type Modifier, type SensorDescriptor, type SensorOptions } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
 import { motion, AnimatePresence } from 'motion/react';
 import { fade, fadeUp } from '../motion';
 import { AlertTriangle, Play, RotateCcw, Trash2, Plus } from 'lucide-react';
 import type { AppStatus, FileItem } from '../appState';
 import { formatDuration, shortModelName } from '../utils';
 import { QueueFileCard } from './QueueFileCard';
+
+const softRestrictToParentElement: Modifier = ({ transform, draggingNodeRect, containerNodeRect }) => {
+  if (!draggingNodeRect || !containerNodeRect) return transform;
+  const minY = containerNodeRect.top - draggingNodeRect.top;
+  const maxY = containerNodeRect.bottom - draggingNodeRect.bottom;
+  let y = transform.y;
+  if (y < minY) {
+    const overshoot = y - minY;
+    y = minY + (overshoot * 0.25) / (1 + Math.abs(overshoot) / 48);
+  } else if (y > maxY) {
+    const overshoot = y - maxY;
+    y = maxY + (overshoot * 0.25) / (1 + Math.abs(overshoot) / 48);
+  }
+  return { ...transform, y };
+};
 
 export interface QueueSectionProgressProps {
   appState: AppStatus;
@@ -161,7 +176,21 @@ export const QueueSection = memo(function QueueSection({
                 <>
                   <span className="status-pill is-quiet is-count shrink-0">{pendingFiles.length}</span>
                   {activeModel && (
-                    <span className="status-pill is-quiet shrink-0 whitespace-nowrap" title={activeModel}>{shortModelName(activeModel)}</span>
+                    onOpenSettings && !isBusy ? (
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="status-pill is-quiet shrink-0 whitespace-nowrap cursor-pointer hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+                        title={`Modello attivo: ${activeModel} — Clicca per cambiare modello`}
+                        aria-label={`Modello attivo ${shortModelName(activeModel)}, apri impostazioni per cambiare`}
+                      >
+                        {/^\d/.test(shortModelName(activeModel)) ? `Gemini ${shortModelName(activeModel)}` : shortModelName(activeModel)}
+                      </button>
+                    ) : (
+                      <span className="status-pill is-quiet shrink-0 whitespace-nowrap" title={activeModel}>
+                        {/^\d/.test(shortModelName(activeModel)) ? `Gemini ${shortModelName(activeModel)}` : shortModelName(activeModel)}
+                      </span>
+                    )
                   )}
                 </>
               )}
@@ -192,7 +221,7 @@ export const QueueSection = memo(function QueueSection({
             collisionDetection={closestCenter}
             onDragEnd={onDragEnd}
             autoScroll={{ threshold: { x: 0, y: 0.2 }, acceleration: 10 }}
-            modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+            modifiers={[restrictToVerticalAxis, softRestrictToParentElement]}
           >
             <div
               ref={scrollRef}

@@ -205,12 +205,14 @@
      text colour, which keeps at least 3:1 against every surface it can sit on, drawn just
      outside the control and only for :focus-visible. Where a container clips it (a scrolling
      list, a menu, a row that scrolls sideways) the same ring moves inside with the inset offset
-     instead of changing style. */
+     instead of changing style. Bordered text fields replace the outer outline with their own
+     accent border plus --focus-field-halo so clicking a field never draws a double border. */
   --focus-ring-color: var(--accent-text);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --focus-ring-inset: calc(-1 * var(--focus-ring-width));
   --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
+  --focus-field-halo: 0 0 0 3px color-mix(in srgb, var(--focus-ring-color) 18%, transparent);
 
   /* App-wide stacking, lowest first. Only layers that sit over the whole window take a name;
      z-index inside one component (image handles, a header over its list) stays local and small.
@@ -233,13 +235,11 @@
   --duration-fast: 120ms;
   --duration-state: 160ms;
   --duration-base: 200ms;
-  --duration-slow: 320ms;
-  /* Matches EASE_OUT in motion.ts: decelerate, never overshoot. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in: cubic-bezier(0.4, 0, 1, 1);         /* EASE_IN: exits */
-  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);     /* travel there and back: the dock folding */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);      /* the springy press of a button */
-  --ease-spring-soft: cubic-bezier(0.34, 1.2, 0.64, 1);  /* the same, gentler, for cards */
+  --duration-slow: 280ms;
+  /* Matches EASE_OUT / EASE_IN_OUT / EASE_DRAWER in motion.ts. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --tracking-display: -0.025em;
 

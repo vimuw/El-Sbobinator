@@ -27,6 +27,8 @@ export function AudioDockEmpty({ state, onRelink, pending = false }: AudioDockEm
     dockProps,
     hoverPillProps,
     foldClassName,
+    dragOffsetY,
+    isSwiping,
   } = useDockFold();
   useEffect(() => () => {
     if (relinkTimerRef.current) window.clearTimeout(relinkTimerRef.current);
@@ -67,8 +69,15 @@ export function AudioDockEmpty({ state, onRelink, pending = false }: AudioDockEm
     </button>
   );
 
+  const dockSwipeStyle: React.CSSProperties | undefined = dragOffsetY !== 0 || isSwiping
+    ? {
+        ...(dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : {}),
+        ...(isSwiping ? { transition: 'none' } : {}),
+      }
+    : undefined;
+
   return (
-    <div className={`${foldClassName} audio-dock-empty relative flex w-full min-w-0 items-center`} {...dockProps}>
+    <div className={`${foldClassName} audio-dock-empty relative flex w-full min-w-0 items-center`} style={dockSwipeStyle} {...dockProps}>
       <button
         {...hoverPillProps}
         type="button"

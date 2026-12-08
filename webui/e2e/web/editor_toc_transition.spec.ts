@@ -3,7 +3,7 @@ import { expect, test } from './keyedTest';
 import { expectPlaybackAudioReady, writeSilentWav } from '../audioFixture';
 import type { Editor } from '@tiptap/core';
 
-test('index fades out before its reopen button appears and supports interrupted closure', async ({ page }, info) => {
+test('index snaps its column, slides its content out before the reopen button appears, and supports interrupted closure', async ({ page }, info) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const audio = info.outputPath('toc-transition.mp3');
   writeSilentWav(audio);
@@ -32,6 +32,7 @@ test('index fades out before its reopen button appears and supports interrupted 
     await open.click();
     await expect(column).toHaveCSS('width', '260px');
     await expect(content).toHaveCSS('opacity', '1');
+    await expect(content).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
     await expect(page.locator('.editor-toc-nav .toc-item')).toHaveCount(36);
 
     const samples = await column.evaluate(async col => {
@@ -56,6 +57,7 @@ test('index fades out before its reopen button appears and supports interrupted 
           time,
           width: col.getBoundingClientRect().width,
           contentOpacity: Number(getComputedStyle(content).opacity),
+          contentShift: new DOMMatrixReadOnly(getComputedStyle(content).transform).m41,
           contentVisibility: getComputedStyle(content).visibility,
           contentInert: content.inert,
           navigationConnected: nav.isConnected,
@@ -68,8 +70,10 @@ test('index fades out before its reopen button appears and supports interrupted 
       return samples;
     });
     const [fading, faded, appearing, closed] = samples;
-    expect(fading.width).toBeGreaterThan(44);
-    expect(fading.width).toBeLessThan(260);
+    // The column snaps to its closed width (no layout animation); the content fades and slides left.
+    expect(fading.width).toBe(44);
+    expect(fading.contentShift).toBeLessThan(0);
+    expect(fading.contentShift).toBeGreaterThan(-8);
     expect(fading.contentOpacity).toBeGreaterThan(0);
     expect(fading.contentOpacity).toBeLessThan(1);
     expect(fading.contentVisibility).toBe('visible');
@@ -77,6 +81,7 @@ test('index fades out before its reopen button appears and supports interrupted 
     expect(fading.navigationConnected).toBe(true);
     expect(fading.triggerOpacity).toBe(0);
     expect(faded.contentOpacity).toBe(0);
+    expect(faded.contentShift).toBe(-8);
     expect(faded.contentVisibility).toBe('hidden');
     expect(faded.triggerVisibility).toBe('hidden');
     expect(appearing.triggerOpacity).toBeGreaterThan(0);
@@ -109,7 +114,11 @@ test('index fades out before its reopen button appears and supports interrupted 
   await expect(column).toHaveCSS('width', '44px');
   await expect(content).toBeHidden();
   await expect(trigger).toHaveCSS('opacity', '1');
-  // The theme's --duration-base and --duration-state (theme.css).
-  await expect(column).toHaveCSS('transition-duration', '0.2s');
+  // The column never animates its width; the content leaves in --duration-fast and the reopen
+  // button waits --duration-state (theme.css).
+  // Only the theme switch colours fade on the column (index.css); its width snaps.
+  await expect(column).toHaveCSS('transition-property', 'background-color, border-color, color');
+  await expect(content).toHaveCSS('transition-property', 'opacity, transform, visibility');
+  await expect(content).toHaveCSS('transition-duration', '0.12s, 0.12s, 0s');
   await expect(trigger).toHaveCSS('transition-delay', '0.16s, 0.16s');
 });

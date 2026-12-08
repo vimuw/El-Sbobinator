@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { useId, useMemo, useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, FileText, FolderPlus, Plus, Search, X } from 'lucide-react';
 import type { ArchiveFolder, ArchiveSession } from '../../bridge';
 import { DEFAULT_FOLDER_COLOR } from './types';
 import { formatRelativeTime } from '../../utils';
 import { MiddleTruncate } from '../MiddleTruncate';
-import { DURATION, modalCard } from '../../motion';
+import { DURATION, enterTransition, exitTransition, modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 
@@ -25,6 +25,7 @@ export function AddSessionsToFolderModal({
   const [search, setSearch] = useState('');
   const [selectedDirs, setSelectedDirs] = useState<Set<string>>(new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const timer = setTimeout(() => searchInputRef.current?.focus(), 80);
@@ -85,20 +86,18 @@ export function AddSessionsToFolderModal({
     filteredSessions.every(s => selectedDirs.has(s.session_dir));
 
   return (
-    <motion.div
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
-    >
+    <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
+        {...modalBackdrop}
         className="modal-overlay absolute inset-0"
         onClick={backdrop.onBackdropClick}
         data-testid="add-sessions-backdrop"
       />
       <motion.div
         {...modalCard}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-lg max-h-[86vh] overflow-hidden flex flex-col`}
         onClick={e => e.stopPropagation()}
       >
@@ -109,7 +108,7 @@ export function AddSessionsToFolderModal({
               className="folder-color-dot"
               style={{ '--folder-color': folder.color || DEFAULT_FOLDER_COLOR } as React.CSSProperties}
             />
-            <h2 className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 id={titleId} className="text-lg font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
               Aggiungi lezioni a <span style={{ color: folder.color || DEFAULT_FOLDER_COLOR }}>{folder.name}</span>
             </h2>
           </div>
@@ -153,10 +152,9 @@ export function AddSessionsToFolderModal({
                   {search.trim().length > 0 && (
                     <motion.button
                       key="clear"
-                      initial={{ opacity: 0, scale: 0.7 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.7 }}
-                      transition={{ duration: DURATION.fast }}
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1, transition: enterTransition(DURATION.fast) }}
+                      exit={{ opacity: 0, scale: 0.92, transition: exitTransition }}
                       onClick={() => {
                         setSearch('');
                         searchInputRef.current?.focus();
@@ -220,7 +218,7 @@ export function AddSessionsToFolderModal({
                     return (
                       <div
                         key={session.session_dir}
-                        className={`archive-session-card flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer select-none transition-all ${isSelected ? 'is-selected' : ''}`}
+                        className={`archive-session-card flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border cursor-pointer select-none ${isSelected ? 'is-selected' : ''}`}
                         onClick={() => toggleSelect(session.session_dir)}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -230,7 +228,7 @@ export function AddSessionsToFolderModal({
                               e.stopPropagation();
                               toggleSelect(session.session_dir);
                             }}
-                            className={`w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+                            className={`w-4 h-4 rounded flex items-center justify-center transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] shrink-0 cursor-pointer ${
                               isSelected
                                 ? 'bg-[var(--accent-text)] text-[var(--btn-primary-text)]'
                                 : 'border border-[var(--border-strong)] bg-[var(--bg-elevated)] hover:border-[var(--accent-text)] opacity-70'
@@ -296,6 +294,6 @@ export function AddSessionsToFolderModal({
           </button>
         </div>
       </motion.div>
-    </motion.div>
+    </div>
   );
 }

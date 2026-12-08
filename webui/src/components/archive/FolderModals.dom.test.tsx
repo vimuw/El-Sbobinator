@@ -8,6 +8,7 @@ import {
   DEFAULT_FOLDER_COLOR,
   FOLDER_COLORS,
 } from './FolderModals';
+import { FOLDER_COLOR_NAMES } from './types';
 import type { ArchiveFolder, ArchiveSession } from '../../bridge';
 import { DEFAULT_CAPABILITIES, setHostCapabilities } from '../../hostCapabilities';
 
@@ -54,7 +55,7 @@ describe('FolderModals and AddSessionsToFolderModal', () => {
       expect(FOLDER_COLORS[0]).toBe('#FF6B6B');
       expect(DEFAULT_FOLDER_COLOR).toBe('#FF6B6B');
       for (const c of FOLDER_COLORS) {
-        expect(screen.getByLabelText(`Colore ${c}`)).toBeTruthy();
+        expect(screen.getByLabelText(`Colore ${FOLDER_COLOR_NAMES[c] ?? c}`)).toBeTruthy();
       }
 
       // Type name and save
@@ -88,7 +89,7 @@ describe('FolderModals and AddSessionsToFolderModal', () => {
       fireEvent.change(input, { target: { value: 'Farmacologia' } });
 
       // Pick blue from saturated palette (#4D96FF)
-      const blueSwatch = screen.getByLabelText(`Colore ${FOLDER_COLORS[4]}`);
+      const blueSwatch = screen.getByLabelText(`Colore ${FOLDER_COLOR_NAMES[FOLDER_COLORS[4]]}`);
       fireEvent.click(blueSwatch);
 
       const submitBtn = screen.getByRole('button', { name: 'Crea raccolta' });
@@ -126,7 +127,7 @@ describe('FolderModals and AddSessionsToFolderModal', () => {
         />,
       );
 
-      const yellowSwatch = screen.getByLabelText('Colore #FFD93D');
+      const yellowSwatch = screen.getByLabelText('Colore Giallo');
       expect(yellowSwatch.getAttribute('aria-pressed')).toBe('true');
       expect(yellowSwatch.style.border).toContain('3px solid var(--text-primary)');
 

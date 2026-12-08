@@ -6,7 +6,7 @@ describe('ConsoleToggle', () => {
   it('keeps the lucide terminal icon the hover animation in index.css selects', () => {
     const onToggle = vi.fn();
     render(<ConsoleToggle open={false} onToggle={onToggle} />);
-    const button = screen.getByRole('button', { name: 'Mostra console' });
+    const button = screen.getByRole('button', { name: 'Registro attività' });
     expect(button.classList.contains('console-toggle')).toBe(true);
     // index.css moves the prompt (second child) and blinks the cursor (first child).
     const icon = button.querySelector('svg.lucide-terminal');

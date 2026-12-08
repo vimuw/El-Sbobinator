@@ -74,12 +74,14 @@ main {
 .brand-arrow {
   color: var(--text-secondary);
   font-weight: 500;
-  transition: transform 180ms ease, color 180ms ease;
+  transition: transform var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
 }
 
-.brand:hover .brand-arrow {
-  color: var(--text-primary);
-  transform: translateX(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .brand:hover .brand-arrow {
+    color: var(--text-primary);
+    transform: translateX(-2px);
+  }
 }
 
 .brand:focus-visible {

@@ -24,10 +24,9 @@ interface SessionCardMetaProps {
   failedBlockCount: number;
 }
 
-// The line under a session's name. Wider screens wrap it and show everything. A phone keeps it to
-// one line, so every card has the same height: only the latest activity (opened, else completed),
-// as in "Ultima sbobina aperta / modificata", and one warning; the model, the collection and the
-// warning take the ellipsis when the line runs out, never the time.
+// The line under a session's name. Wider screens flow everything in one wrapping line. A phone
+// splits it into up to two readable lines: activity + model on the first, collection chip and any
+// revision warning on the second, so neither the model nor the collection gets crushed to one letter.
 function SessionCardMeta({ completedAtMs, openedAtMs, model, folderIndicator, hasRevisionWarnings, failedBlockCount }: SessionCardMetaProps) {
   const isPhone = usePhoneLayout();
   const opened = openedAtMs > 0 && (
@@ -36,13 +35,56 @@ function SessionCardMeta({ completedAtMs, openedAtMs, model, folderIndicator, ha
       Aperto {formatRelativeTime(openedAtMs)}
     </span>
   );
+  if (isPhone) {
+    const primaryRow: { key: string; node: ReactNode; fit?: boolean }[] = [];
+    if (opened) primaryRow.push({ key: 'opened', node: opened });
+    else if (completedAtMs > 0) primaryRow.push({ key: 'completed', node: <span className="shrink-0">{formatRelativeTime(completedAtMs)}</span> });
+    if (model) primaryRow.push({ key: 'model', node: <span className="truncate">{shortModelName(model)}</span>, fit: true });
+
+    const secondaryRow: { key: string; node: ReactNode }[] = [];
+    if (folderIndicator) secondaryRow.push({ key: 'folder', node: folderIndicator });
+    if (hasRevisionWarnings && failedBlockCount === 0) {
+      secondaryRow.push({ key: 'warnings', node: <span style={{ color: 'var(--warning-text)', fontWeight: 600 }}>Completata con avvisi</span> });
+    }
+    if (failedBlockCount > 0) {
+      secondaryRow.push({
+        key: 'failed',
+        node: (
+          <span className="inline-flex items-center gap-1 min-w-0 text-caption font-semibold text-[var(--warning-text)]">
+            <AlertTriangle className="w-3 h-3 shrink-0" />
+            <span className="truncate">{failedBlockCount} {failedBlockCount === 1 ? 'blocco non revisionato' : 'blocchi non revisionati'}</span>
+          </span>
+        ),
+      });
+    }
+
+    return (
+      <div className="session-card-meta flex flex-col gap-1 mt-0.5 text-xs min-w-0" style={{ color: 'var(--text-muted)' }}>
+        {primaryRow.length > 0 && (
+          <div className="flex items-center gap-x-2 min-w-0 flex-nowrap overflow-hidden">
+            {primaryRow.map(({ key, node, fit }, index) => index === 0 ? <Fragment key={key}>{node}</Fragment> : (
+              <span key={key} className={`inline-flex items-center gap-2 max-w-full ${fit ? 'min-w-0' : 'shrink-0'}`}>
+                <span className="w-1 h-1 rounded-full shrink-0" style={{ background: 'var(--border-default)' }} />
+                {node}
+              </span>
+            ))}
+          </div>
+        )}
+        {secondaryRow.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            {secondaryRow.map(({ key, node }) => <Fragment key={key}>{node}</Fragment>)}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const segments: { key: string; node: ReactNode; fit?: boolean }[] = [];
-  if (isPhone && opened) segments.push({ key: 'opened', node: opened });
-  else if (completedAtMs > 0) segments.push({ key: 'completed', node: <span className="shrink-0">{formatRelativeTime(completedAtMs)}</span> });
+  if (completedAtMs > 0) segments.push({ key: 'completed', node: <span className="shrink-0">{formatRelativeTime(completedAtMs)}</span> });
   if (model) segments.push({ key: 'model', node: <span className="truncate">{shortModelName(model)}</span>, fit: true });
-  if (!isPhone && opened) segments.push({ key: 'opened', node: opened });
+  if (opened) segments.push({ key: 'opened', node: opened });
   if (folderIndicator) segments.push({ key: 'folder', node: folderIndicator, fit: true });
-  if (hasRevisionWarnings && !(isPhone && failedBlockCount > 0)) {
+  if (hasRevisionWarnings) {
     segments.push({ key: 'warnings', node: <span className="truncate" style={{ color: 'var(--warning-text)', fontWeight: 600 }}>Completata con avvisi</span>, fit: true });
   }
   if (failedBlockCount > 0) {
@@ -59,7 +101,7 @@ function SessionCardMeta({ completedAtMs, openedAtMs, model, folderIndicator, ha
   }
   return (
     <div
-      className={`session-card-meta flex items-center gap-x-2 gap-y-1 mt-0.5 text-xs min-w-0 ${isPhone ? 'flex-nowrap overflow-hidden' : 'flex-wrap'}`}
+      className="session-card-meta flex items-center gap-x-2 gap-y-1 mt-0.5 text-xs min-w-0 flex-wrap"
       style={{ color: 'var(--text-muted)' }}
     >
       {segments.map(({ key, node, fit }, index) => index === 0 ? <Fragment key={key}>{node}</Fragment> : (
@@ -127,6 +169,7 @@ function SessionCardFrame({
   extraClassName,
   extraStyle,
 }: SessionCardFrameProps) {
+  const isPhone = usePhoneLayout();
   const ts = session.completed_at_iso ? new Date(session.completed_at_iso).getTime() : 0;
   const openedAtMs = getOpenedAtMs(session, editorSessionsMap ?? loadAllEditorSessions());
   const [isRetryingBlocks, setIsRetryingBlocks] = useState(false);
@@ -151,13 +194,13 @@ function SessionCardFrame({
       {...rootProps}
       onClick={onOpen}
       onKeyDown={onKeyDown}
-      className={`archive-session-card flex items-center justify-between gap-3 px-4 py-3 ${extraClassName ? `${extraClassName} ` : ''}group/card ${selected ? 'is-selected' : ''} ${hasRevisionWarnings && !selected ? 'is-warning' : ''}`.trim()}
+      className={`archive-session-card flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4 py-3 ${extraClassName ? `${extraClassName} ` : ''}group/card ${selected ? 'is-selected' : ''} ${hasRevisionWarnings && !selected ? 'is-warning' : ''}`.trim()}
       style={{
         ...extraStyle,
         ...(hasRevisionWarnings && !selected ? { borderColor: 'var(--warning-ring)' } : {}),
       }}
     >
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
         {onToggleSelect && (
           <button
             type="button"
@@ -165,7 +208,7 @@ function SessionCardFrame({
               e.stopPropagation();
               onToggleSelect();
             }}
-            className={`touch-hit relative w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${
+            className={`touch-hit relative w-4 h-4 rounded flex items-center justify-center transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] shrink-0 cursor-pointer ${
               selected
                 ? 'bg-[var(--accent-text)] text-[var(--btn-primary-text)]'
                 : 'border border-[var(--border-strong)] bg-[var(--bg-input)] hover:border-[var(--accent-text)] opacity-70 group-hover/card:opacity-100'
@@ -176,7 +219,7 @@ function SessionCardFrame({
             {selected && <Check className="w-3 h-3 stroke-[3]" />}
           </button>
         )}
-        {leadingIcon(hasRevisionWarnings)}
+        {!isPhone && leadingIcon(hasRevisionWarnings)}
 
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold truncate tracking-tight text-[var(--text-primary)]"><MiddleTruncate text={session.name} /></p>
@@ -450,6 +493,7 @@ export function SortableSessionCard({
       kebabItems={kebabItems}
       rootRef={setNodeRef}
       rootProps={{ ...attributes, ...sortableListeners }}
+      extraClassName={isDragging ? 'is-dragging' : undefined}
       extraStyle={{
         transform: CSS.Transform.toString(transform),
         transition,

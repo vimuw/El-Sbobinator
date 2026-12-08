@@ -374,8 +374,10 @@ export function QueuePage({
           </React.Suspense>
         ) : (
           <>
-            {!hasWork && (
+            {!hasWork ? (
               <WelcomeDashboard archiveSessions={archiveSessions} isArchiveLoaded={isArchiveLoaded} />
+            ) : (
+              <h1 className="sr-only">Dashboard — El Sbobinator</h1>
             )}
             {/* Fade-through: the dropzone fades out, the slot settles to the banner's
                 height, then the banner fades in. Nothing slides across the page. */}

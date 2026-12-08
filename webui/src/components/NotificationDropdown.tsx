@@ -5,6 +5,7 @@ import {
   CheckCheck,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import { NotificationItem } from './notifications/NotificationItem';
 import { DURATION, enterTransition, popoverItemVariants, popoverVariants } from '../motion';
@@ -14,7 +15,7 @@ import { useEscapeToClose } from '../hooks/useEscapeToClose';
 
 export interface NotificationAction {
   label: string;
-  type: 'retry_failed_revision_blocks' | 'open_settings';
+  type: 'retry_failed_revision_blocks' | 'open_settings' | 'open_session';
   data?: unknown;
   loadingLabel?: string;
   errorSuffix?: string;
@@ -66,8 +67,8 @@ const ROW_VARIANTS = popoverItemVariants({ x: -4, blur: 4 });
 
 // The caret fades out of the panel edge once the frame has nearly settled.
 const CARET_VARIANTS = {
-  open: { opacity: 1, scale: 1, transition: enterTransition(DURATION.base, 0.08) },
-  closed: { opacity: 0, scale: 0.6, transition: { delay: DURATION.fast, duration: 0 } },
+  open: { opacity: 1, scale: 1, transition: enterTransition(DURATION.fast, 0.06) },
+  closed: { opacity: 0, scale: 0.9, transition: { delay: DURATION.fast, duration: 0 } },
 };
 
 export function NotificationDropdown({
@@ -87,6 +88,7 @@ export function NotificationDropdown({
   fitContent = false,
 }: NotificationDropdownProps) {
   const [activeTab, setActiveTab] = useState<'all' | 'unread'>('all');
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const unreadCount = notifications.filter((n) => !n.read).length;
   // The panel stays mounted so it can animate out, but at opacity 0 its buttons still took Tab
   // focus and screen readers still read it. Closed, it is inert at once (the exit keeps playing)
@@ -97,12 +99,21 @@ export function NotificationDropdown({
   // Esc closes the panel like the other menus. Focus goes back to whatever opened it (the bell),
   // since the panel turns inert as it closes and would otherwise drop focus on the page.
   const openerRef = useRef<HTMLElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setConfirmClearAll(false);
+      return;
+    }
     const active = document.activeElement;
     openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    panelRef.current?.focus({ preventScroll: true });
   }, [isOpen]);
   useEscapeToClose(isOpen, () => {
+    if (confirmClearAll) {
+      setConfirmClearAll(false);
+      return;
+    }
     onClose();
     if (openerRef.current?.isConnected) openerRef.current.focus();
   });
@@ -139,7 +150,7 @@ export function NotificationDropdown({
           opacity: isOpen ? 1 : 0,
           pointerEvents: isOpen ? 'auto' : 'none',
         }}
-        transition={{ duration: DURATION.fast }}
+        transition={enterTransition(DURATION.fast)}
         onClick={onClose}
         className="fixed inset-0 z-[var(--z-dismiss-layer)]"
         style={{ background: 'transparent' }}
@@ -148,9 +159,11 @@ export function NotificationDropdown({
       {/* The panel materialises out of its caret, so it reads as coming from the bell it points
           at. It is the app's largest popover, so it opens from further back than a menu. */}
       <motion.div
+        ref={panelRef}
         key="notification-popover"
         role="dialog"
         aria-label="Notifiche"
+        tabIndex={-1}
         initial={false}
         animate={isOpen ? 'open' : 'closed'}
         inert={!isOpen}
@@ -161,7 +174,7 @@ export function NotificationDropdown({
           y: hasCaret ? 0 : valign === 'bottom' ? 4 : -4,
           scale: 0.9,
           blur: 8,
-          duration: DURATION.slow,
+          duration: DURATION.base * 1.2,
         })}
         className={`fixed z-[var(--z-dialog)] flex flex-col ${
           isOpen ? 'pointer-events-auto' : 'pointer-events-none'
@@ -193,49 +206,83 @@ export function NotificationDropdown({
             <motion.div
               variants={HEADER_VARIANTS}
               custom={0}
-              className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-floating)]"
+              className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-floating)]"
             >
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
                   Notifiche
                 </h3>
-                {unreadCount > 0 && (
-                  <span className="status-pill is-quiet is-count shrink-0">{unreadCount}</span>
-                )}
               </div>
 
-              {/* Held at the buttons' height, so the header keeps its size once they go. */}
-              <div data-testid="notification-header-actions" className="flex items-center gap-1 min-h-[var(--icon-button-xs)]">
+              {/* Generous 36px touch-safe targets with spacing to prevent accidental destructive taps. */}
+              <div data-testid="notification-header-actions" className="flex items-center gap-2 min-h-[var(--icon-button-md)]">
                 {unreadCount > 0 && (
                   <button
                     type="button"
                     onClick={onMarkAllAsRead}
-                    className="w-[var(--icon-button-xs)] h-[var(--icon-button-xs)] rounded-lg transition-colors hover:bg-[var(--bg-selected-floating)] flex items-center justify-center text-[var(--accent-text)] hover:text-[var(--text-primary)]"
-                    style={{
-                      cursor: 'pointer',
-                    }}
+                    className="relative touch-hit w-[var(--icon-button-md)] h-[var(--icon-button-md)] rounded-lg transition-colors hover:bg-[var(--bg-selected-floating)] flex items-center justify-center text-[var(--accent-text)] hover:text-[var(--text-primary)]"
+                    style={{ cursor: 'pointer' }}
                     title="Segna tutte come lette"
-                    aria-label="Segna come già lette"
+                    aria-label="Segna tutte come lette"
                   >
-                    <CheckCheck className="w-4 h-4" />
+                    <CheckCheck className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
                 {notifications.length > 0 && onClearAll && (
                   <button
                     type="button"
-                    onClick={onClearAll}
-                    className="w-[var(--icon-button-xs)] h-[var(--icon-button-xs)] rounded-lg transition-colors hover:bg-[var(--error-subtle)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--error-text)]"
-                    style={{
-                      cursor: 'pointer',
-                    }}
+                    onClick={() => setConfirmClearAll(prev => !prev)}
+                    className={`relative touch-hit w-[var(--icon-button-md)] h-[var(--icon-button-md)] rounded-lg transition-colors hover:bg-[var(--error-subtle)] flex items-center justify-center ${confirmClearAll ? 'bg-[var(--error-subtle)] text-[var(--error-text)]' : 'text-[var(--text-muted)] hover:text-[var(--error-text)]'}`}
+                    style={{ cursor: 'pointer' }}
                     title="Cancella tutte le notifiche"
                     aria-label="Cancella tutte le notifiche"
+                    aria-expanded={confirmClearAll}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+                {fitContent && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="relative touch-hit w-[var(--icon-button-md)] h-[var(--icon-button-md)] rounded-lg transition-colors hover:bg-[var(--bg-hover-floating)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    style={{ cursor: 'pointer' }}
+                    title="Chiudi notifiche"
+                    aria-label="Chiudi notifiche"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
               </div>
             </motion.div>
+
+            {confirmClearAll && onClearAll && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--error-subtle)] text-xs"
+              >
+                <span className="font-medium text-[var(--error-text)]">Svuotare tutte le notifiche?</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="px-2.5 py-1 rounded-md font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    Annulla
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmClearAll(false);
+                      onClearAll();
+                    }}
+                    className="px-2.5 py-1 rounded-md font-semibold bg-[var(--btn-danger-bg)] text-[var(--btn-danger-text)] hover:bg-[var(--btn-danger-hover)] cursor-pointer"
+                  >
+                    Svuota
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Filters: Tutte & Non lette as pills, like the toolbar chips */}
             <motion.div

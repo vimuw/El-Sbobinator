@@ -14,34 +14,34 @@ button.theme-toggle-btn svg,
 button.theme-toggle-btn svg.lucide-sun > * {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft), color var(--duration-base) var(--ease-out);
+  transition: transform var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out);
 }
 
 button.theme-toggle-btn svg.lucide-moon.is-entering {
-  animation: theme-moon-in 460ms var(--ease-spring-soft) backwards;
+  animation: theme-moon-in 240ms var(--ease-out) backwards;
 }
 
 button.theme-toggle-btn svg.lucide-sun.is-entering circle {
-  animation: theme-sun-core-in 380ms var(--ease-spring-soft) backwards;
+  animation: theme-sun-core-in 200ms var(--ease-out) backwards;
 }
 
 button.theme-toggle-btn svg.lucide-sun.is-entering path {
-  animation: theme-sun-rays-in 460ms var(--ease-spring-soft) 60ms backwards;
+  animation: theme-sun-rays-in 240ms var(--ease-out) 40ms backwards;
 }
 
 @keyframes theme-moon-in {
-  from { transform: rotate(70deg) scale(0.55); opacity: 0; }
+  from { transform: rotate(35deg) scale(0.9); opacity: 0; }
 }
 
 @keyframes theme-sun-core-in {
-  from { transform: scale(0.4); opacity: 0; }
+  from { transform: scale(0.9); opacity: 0; }
 }
 
 @keyframes theme-sun-rays-in {
-  from { transform: rotate(-45deg) scale(0.5); opacity: 0; }
+  from { transform: rotate(-30deg) scale(0.9); opacity: 0; }
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   button.theme-toggle-btn:hover svg.lucide-sun path {
     transform: rotate(45deg);
   }
@@ -138,23 +138,28 @@ button.theme-toggle-btn svg.lucide-sun.is-entering path {
   position: absolute;
   bottom: -1px;
   left: 0;
-  width: 0;
+  width: 100%;
   height: 1px;
   background: currentColor;
-  transition: width var(--duration-base) var(--ease-out);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
-.footer-link:hover {
-  transform: scale(1.05);
-  opacity: 1 !important;
-}
+@media (hover: hover) and (pointer: fine) {
+  .footer-link:hover {
+    transform: scale(1.05);
+    opacity: 1 !important;
+  }
 
-.footer-link:hover::after {
-  width: 100%;
+  .footer-link:hover::after {
+    transform: scaleX(1);
+  }
 }
 
 .footer-link:active {
-  transform: scale(0.95);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 :root:not([data-theme="dark"]) .editor-toolbar {
@@ -192,7 +197,7 @@ button.theme-toggle-btn svg.lucide-sun.is-entering path {
   /* The one type scale for the interface, Tailwind's text-* included. xs, sm, base, lg and 2xl
      are Tailwind's own sizes; micro, caption, label and title fill the steps the app uses.
      The document page has its own sizes (--document-*), set in points like Google Docs. */
-  --text-micro: 0.625rem;    /* 10px: badges, counters */
+  --text-micro: 0.625rem;    /* 10px: counters (functional badges use --text-caption 11px+) */
   --text-caption: 0.6875rem; /* 11px: metadata, shortcuts, match counts */
   --text-xs: 0.75rem;        /* 12px */
   --text-label: 0.8125rem;   /* 13px: menu rows, chips, labels */
@@ -293,6 +298,24 @@ button {
   outline-offset: var(--focus-ring-offset);
 }
 
+/* Bordered text fields show one unified focus treatment: crisp accent border + soft halo,
+   never a double border with an outer outline. Forced-colors keeps the native outline. */
+:is(.app-input, .search-pill-input, .find-bar-input, .find-replace-dialog-input, .link-input):focus-visible {
+  outline: none;
+}
+
+:is(.app-input, .search-pill-input, .find-bar-input, .find-replace-dialog-input, .link-input):focus {
+  border-color: var(--focus-ring-color);
+  box-shadow: var(--focus-field-halo);
+}
+
+@media (forced-colors: active) {
+  :is(.app-input, .search-pill-input, .find-bar-input, .find-replace-dialog-input, .link-input):focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
 /* The document page shows focus with its caret, as Google Docs does; a ring round the whole
    page would only frame the text being written. */
 .tiptap-editor:focus-visible {
@@ -360,6 +383,12 @@ button {
   resize: vertical;
 }
 
+/* Ensure placeholder text clears WCAG AA 4.5:1 on white/dark input surfaces. */
+.app-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 /* Type scale for the queue page: one display title. */
 .page-title {
   font-size: var(--text-title);
@@ -367,6 +396,7 @@ button {
   line-height: var(--leading-tight);
   letter-spacing: var(--tracking-display);
   color: var(--text-primary);
+  text-wrap: balance;
 }
 
 /* Welcome summary: one friendly line under the greeting; the figures carry the accent. */
@@ -475,18 +505,21 @@ button {
   font-size: var(--text-sm);
   font-weight: var(--button-weight);
   box-shadow: var(--shadow-sm);
-  transition: transform var(--duration-state) var(--ease-spring), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out);
+  transition: transform var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out);
 }
 
-.queue-start-button:hover:not(:disabled),
-.settings-pill-button:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .queue-start-button:hover:not(:disabled),
+  .settings-pill-button:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
+    transform: translateY(-1px);
+  }
 }
 
 .queue-start-button:active:not(:disabled),
 .settings-pill-button:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .queue-start-button:disabled,
@@ -536,7 +569,7 @@ button {
   font-size: var(--text-xs);
   font-weight: var(--button-weight);
   color: var(--text-muted);
-  transition: color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
+  transition: color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
   min-height: var(--control-height-sm);
 }
 
@@ -550,6 +583,11 @@ button {
 .queue-text-button:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
+}
+
+.queue-text-button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .queue-start-hint .queue-text-button:hover {
@@ -648,8 +686,8 @@ button {
   color: var(--text-primary);
 }
 
-.icon-button:active {
-  transform: scale(0.94);
+.icon-button:active:not(:disabled) {
+  transform: scale(0.97);
   transition-duration: var(--duration-instant);
 }
 
@@ -718,7 +756,7 @@ button {
   font-weight: var(--button-weight);
   box-shadow: none;
   transition:
-    transform var(--duration-state) var(--ease-spring),
+    transform var(--duration-state) var(--ease-out),
     background var(--duration-state) var(--ease-out),
     border-color var(--duration-state) var(--ease-out),
     color var(--duration-state) var(--ease-out),
@@ -734,7 +772,8 @@ button {
 }
 
 .modal-action-button:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .modal-action-button:disabled {
@@ -754,10 +793,17 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
-.modal-action-button.is-primary:hover:not(:disabled) {
-  background: var(--btn-primary-hover);
-  color: var(--btn-primary-text);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .modal-action-button.is-primary:hover:not(:disabled) {
+    background: var(--btn-primary-hover);
+    color: var(--btn-primary-text);
+    transform: translateY(-1px);
+  }
+}
+
+.modal-action-button.is-primary:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .modal-action-button.is-primary:disabled {
@@ -773,11 +819,18 @@ button {
   font-weight: 600;
 }
 
-.modal-action-button.is-danger:hover:not(:disabled) {
-  background: var(--error-subtle);
-  color: var(--error-text);
-  border-color: var(--error-ring);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .modal-action-button.is-danger:hover:not(:disabled) {
+    background: var(--error-subtle);
+    color: var(--error-text);
+    border-color: var(--error-ring);
+    transform: translateY(-1px);
+  }
+}
+
+.modal-action-button.is-danger:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .modal-action-button.is-compact {
@@ -825,11 +878,26 @@ button {
 }
 
 .modal-unsaved-hint:not(:empty) {
-  animation: modal-unsaved-hint-in 0.2s var(--ease-out);
+  animation: modal-unsaved-hint-in var(--duration-base) var(--ease-out);
 }
 
 .modal-unsaved-hint.is-above-footer:not(:empty) {
   padding: 0 20px 12px;
+}
+
+@keyframes settings-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: settings-fade-in var(--duration-fast) var(--ease-out) backwards;
 }
 
 .app-button-secondary {
@@ -845,22 +913,25 @@ button {
   font-weight: var(--button-weight);
   cursor: pointer;
   transition:
-    transform var(--duration-state) var(--ease-spring),
+    transform var(--duration-state) var(--ease-out),
     background var(--duration-state) var(--ease-out),
     border-color var(--duration-state) var(--ease-out),
     color var(--duration-state) var(--ease-out),
     box-shadow var(--duration-state) var(--ease-out);
 }
 
-.app-button-secondary:hover:not(:disabled) {
-  background: var(--sidebar-active-bg);
-  border-color: var(--accent-bg);
-  color: var(--text-primary);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .app-button-secondary:hover:not(:disabled) {
+    background: var(--sidebar-active-bg);
+    border-color: var(--accent-bg);
+    color: var(--text-primary);
+    transform: translateY(-1px);
+  }
 }
 
 .app-button-secondary:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .app-button-secondary:disabled {
@@ -885,7 +956,17 @@ button {
   background: var(--bg-hover);
   border-color: var(--border-strong);
   color: var(--text-primary);
-  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-button-secondary.is-settings-action:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+.app-button-secondary.is-settings-action:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .app-button-secondary.is-settings-action.is-icon {
@@ -1333,12 +1414,15 @@ button {
   color: var(--text-muted);
 }
 
-.modal-icon-button:hover {
-  transform: translateY(-0.5px);
+@media (hover: hover) and (pointer: fine) {
+  .modal-icon-button:hover {
+    transform: translateY(-0.5px);
+  }
 }
 
-.modal-icon-button:active {
-  transform: scale(0.94);
+.modal-icon-button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 /* The queue's ghost text actions ("Chiavi di riserva", "Gestisci credenziali"): an md pill. */
@@ -1368,6 +1452,11 @@ button {
   background: var(--sidebar-active-bg);
   border-color: transparent;
   color: var(--text-primary);
+}
+
+.compact-button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .compact-icon-button {
@@ -1457,12 +1546,18 @@ button {
   transition:
     background var(--duration-state) var(--ease-out),
     color var(--duration-state) var(--ease-out),
-    border-color var(--duration-state) var(--ease-out);
+    border-color var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out);
 }
 
 .player-control:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.player-control:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .player-control.is-active {
@@ -1507,13 +1602,19 @@ button {
   transition:
     background var(--duration-state) var(--ease-out),
     color var(--duration-state) var(--ease-out),
-    border-color var(--duration-state) var(--ease-out);
+    border-color var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out);
 }
 
 .player-speed-btn:hover {
   background: var(--bg-hover);
   border-color: var(--border-strong);
   color: var(--text-primary);
+}
+
+.player-speed-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .player-speed-btn.is-active {
@@ -1531,8 +1632,11 @@ button {
 /* Two classes: .kebab-panel, declared later, would otherwise put its downward shadow back. */
 .kebab-panel.player-menu {
   box-shadow: var(--shadow-floating-up);
-  animation: player-menu-in 140ms var(--ease-out);
   transform-origin: bottom right;
+}
+
+.kebab-panel.player-menu.player-speed-panel {
+  transform-origin: bottom center;
 }
 
 .player-more-panel {
@@ -1548,25 +1652,6 @@ button {
 
 .player-more-panel.is-desktop {
   right: -12px;
-}
-
-/* The phone's ⋮ opens on a list whose first row is the speed; tapped, the speed panel takes
-   the list's place under a row that leads back. Each view slides in from the side it comes from,
-   as a settings page does: the speed from the right, the list back from the left. */
-.player-menu-view.is-entering-forward {
-  animation: player-menu-view-forward 160ms var(--ease-out);
-}
-
-.player-menu-view.is-entering-back {
-  animation: player-menu-view-back 160ms var(--ease-out);
-}
-
-@keyframes player-menu-view-forward {
-  from { opacity: 0; transform: translateX(12px); }
-}
-
-@keyframes player-menu-view-back {
-  from { opacity: 0; transform: translateX(-12px); }
 }
 
 .player-menu-value {
@@ -1628,11 +1713,16 @@ button {
   background: var(--bg-hover);
   color: var(--text-primary);
   cursor: pointer;
-  transition: background var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .player-round-btn:hover {
   background: color-mix(in srgb, var(--bg-hover) 60%, var(--border-strong));
+}
+
+.player-round-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .player-round-btn.is-plain {
@@ -1665,11 +1755,16 @@ button {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .player-speed-preset:hover {
   background: color-mix(in srgb, var(--bg-hover) 60%, var(--border-strong));
+}
+
+.player-speed-preset:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 /* In the light theme these chips rest on the floating hover, already lighter than the menu; a
@@ -1727,10 +1822,6 @@ button {
   }
 }
 
-@keyframes player-menu-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.98); }
-}
-
 /* Centered compact pill that expands smoothly into the full bar (hover on desktop, tap on touch). */
 .player-hover-pill {
   position: absolute;
@@ -1779,12 +1870,14 @@ button {
 .player-hover-pill-progress::after {
   content: '';
   display: block;
-  width: var(--progress, 0%);
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: var(--accent-text);
   opacity: 0.72;
-  transition: width var(--duration-base) linear;
+  transform-origin: left center;
+  transform: scaleX(var(--progress-ratio, 0));
+  transition: transform var(--duration-base) linear;
 }
 
 .player-pin-control svg {
@@ -1810,10 +1903,6 @@ button {
   transition:
     box-shadow var(--duration-base) var(--ease-out),
     border-color var(--duration-base) var(--ease-out);
-}
-
-.dropzone-card:focus-visible {
-  border-color: var(--accent-bg);
 }
 
 .dropzone-title {
@@ -1846,7 +1935,6 @@ button {
 }
 
 .dropzone-compact:focus-visible {
-  border-color: var(--accent-bg);
   background: color-mix(in srgb, var(--accent-subtle) 60%, transparent);
 }
 
@@ -1934,14 +2022,29 @@ button {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 132px;
-  height: 132px;
+  width: 220px;
+  height: 220px;
   border-radius: var(--radius-pill);
-  opacity: 0.55;
-  filter: blur(28px);
+  background: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 26%, transparent) 0%,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 14%, transparent) 34%,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 5%, transparent) 68%,
+    transparent 100%
+  );
+  opacity: 0.75;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  transition: background var(--duration-base) var(--ease-out);
+}
+
+:root[data-theme="dark"] .processing-hero-glow {
+  background: radial-gradient(
+    circle closest-side,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 34%, transparent) 0%,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 18%, transparent) 34%,
+    color-mix(in srgb, var(--hero-glow-color, var(--accent-bg)) 6%, transparent) 68%,
+    transparent 100%
+  );
 }
 
 /* While a step runs the halo breathes; the icon itself stays still. */
@@ -2050,13 +2153,18 @@ button {
   color: var(--text-secondary);
   font-size: var(--text-sm);
   font-weight: var(--button-weight);
-  transition: color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
+  transition: color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .processing-stop-button:hover:not(:disabled) {
   border-color: var(--error-ring);
   background: var(--error-subtle);
   color: var(--error-text);
+}
+
+.processing-stop-button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .processing-stop-button.is-pending {
@@ -2205,16 +2313,17 @@ button {
 
 .phase-segment-fill {
   position: relative;
-  overflow: hidden;
+  width: 100%;
   height: 100%;
   border-radius: inherit;
+  transform-origin: left center;
   transition: background var(--duration-base) var(--ease-out);
 }
 
 /* The running segment carries a narrow sheen that crosses it at a steady pace, once per beat:
-   it leaves the leading edge as the next one enters. A sheen that eased out and then rested for
-   half the beat read as the bar stopping halfway. */
-.phase-segment-fill.is-live::after {
+   it leaves the leading edge as the next one enters. Drawn on the unscaled track so scaleX
+   never squashes the gradient. */
+.phase-segment.is-live::after {
   content: "";
   position: absolute;
   top: 0;
@@ -2222,6 +2331,7 @@ button {
   left: 0;
   width: 40%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28) 50%, transparent);
+  pointer-events: none;
   transform: translateX(-100%);
   animation: processing-progress-sheen var(--processing-beat, 2.8s) linear infinite;
 }
@@ -2233,14 +2343,15 @@ button {
 }
 
 /* A soft light at the leading edge marks where the work is, even while the figure holds still. */
-.phase-segment-fill.is-live::before {
+.phase-segment.is-live::before {
   content: "";
   position: absolute;
   top: 0;
-  right: 0;
+  right: calc((1 - var(--fill-fraction, 0)) * 100%);
   bottom: 0;
   width: 14px;
   background: radial-gradient(circle at 100% 50%, rgba(255, 255, 255, 0.55), transparent 70%);
+  pointer-events: none;
   animation: processing-edge-breathe var(--processing-beat, 2.8s) ease-in-out infinite;
 }
 
@@ -2272,7 +2383,7 @@ button {
   100% { filter: brightness(1); }
 }
 
-.phase-segment-fill.is-settled::after {
+.phase-segment.is-settled::after {
   content: "";
   position: absolute;
   top: 0;
@@ -2280,8 +2391,9 @@ button {
   left: 0;
   width: 50%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5) 50%, transparent);
+  pointer-events: none;
   transform: translateX(-110%);
-  animation: processing-segment-sweep 0.75s var(--ease-move) 0.45s both;
+  animation: processing-segment-sweep 0.75s var(--ease-in-out) 0.45s both;
 }
 
 @keyframes processing-segment-sweep {
@@ -2379,10 +2491,6 @@ button {
 
 .app-input {
   padding: 0.95rem 1rem;
-}
-
-.app-input:focus {
-  border-color: var(--accent-bg);
 }
 
 /* ═══ EDITOR SHELL & PAGE ═══ */
@@ -2496,12 +2604,20 @@ button {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all var(--duration-state) var(--ease-out);
+  transition:
+    background var(--duration-state) var(--ease-out),
+    color var(--duration-state) var(--ease-out),
+    transform var(--duration-state) var(--ease-out);
 }
 
 .editor-bubble-btn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.editor-bubble-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .editor-bubble-btn.is-active {
@@ -2601,32 +2717,11 @@ button {
   justify-content: center;
 }
 
-/* CSS twin of popoverVariants in motion.ts: the dropdown grows from slightly further back out
-   of a soft blur, with no overshoot; the filter ends as none so text renders crisp. */
-@keyframes dropdownPop {
-  from {
-    opacity: 0;
-    transform: scale(0.94) translateY(-4px);
-    filter: blur(4px);
-  }
-  60% {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-    filter: none;
-  }
-}
-
-/* Toolbar dropdowns wear .kebab-panel / .kebab-item, the app's menu frame and rows; this rule
-   only adds the column layout and the opening animation. */
+/* Toolbar dropdowns wear .kebab-panel / .kebab-item, the app's menu frame and rows. */
 .editor-dropdown-panel {
   display: flex;
   flex-direction: column;
   min-width: 200px;
-  animation: dropdownPop 0.2s var(--ease-out) forwards;
-  transform-origin: top left;
 }
 
 
@@ -2739,10 +2834,6 @@ button {
   transition: border-color var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out);
 }
 
-.find-bar-input:focus {
-  border-color: var(--accent-bg);
-}
-
 .find-bar-count {
   font-size: var(--text-caption);
   color: var(--text-muted);
@@ -2768,23 +2859,14 @@ button {
   transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.find-bar-btn svg:not(.lucide-x) {
-  transition: transform var(--duration-state) var(--ease-out), opacity var(--duration-state) var(--ease-out);
-}
-
 .find-bar-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
 
-@media (hover: hover) {
-  .find-bar-btn:hover:not(:disabled) svg:not(.lucide-x) {
-    transform: scale(1.08);
-  }
-}
-
 .find-bar-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .find-replace-dialog {
@@ -2859,10 +2941,6 @@ button {
   transition: border-color var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out);
 }
 
-.find-replace-dialog-input:focus {
-  border-color: var(--accent-bg);
-}
-
 .find-replace-dialog-count {
   display: block;
   font-size: var(--text-caption);
@@ -2909,13 +2987,18 @@ button {
   font-weight: var(--button-weight);
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .find-replace-dialog-btn:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text-primary);
   border-color: var(--border-strong);
+}
+
+.find-replace-dialog-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .find-replace-dialog-btn:disabled {
@@ -2948,8 +3031,6 @@ button {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-floating);
   min-width: 260px;
-  animation: dropdownPop 0.2s var(--ease-out) forwards;
-  transform-origin: top left;
 }
 
 .link-input {
@@ -2961,11 +3042,7 @@ button {
   background: var(--bg-input);
   color: var(--text-primary);
   font-size: var(--text-xs);
-  transition: border-color var(--duration-state) var(--ease-out);
-}
-
-.link-input:focus {
-  border-color: var(--accent-bg);
+  transition: border-color var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out);
 }
 
 .link-apply-btn {
@@ -2978,12 +3055,17 @@ button {
   font-size: var(--text-xs);
   font-weight: var(--button-weight);
   cursor: pointer;
-  transition: background var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
   white-space: nowrap;
 }
 
 .link-apply-btn:hover {
   background: var(--btn-primary-hover);
+}
+
+.link-apply-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 /* Docs-style link card: address plus open, preview, copy, edit and remove. */
@@ -3085,7 +3167,8 @@ button {
 }
 
 .toc-left-close:active {
-  transform: scale(0.92);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .toc-empty {
@@ -3153,7 +3236,6 @@ button {
 .editor-toc-col {
   flex-shrink: 0;
   align-self: stretch;
-  transition: width var(--duration-base) var(--ease-out);
   padding-right: 8px;
 }
 
@@ -3162,7 +3244,6 @@ button {
 .editor-toc-spacer {
   flex-shrink: 1;
   min-width: 0;
-  transition: width var(--duration-base) var(--ease-out);
 }
 
 .editor-toc-sticky {
@@ -3173,7 +3254,7 @@ button {
   overflow: hidden;
 }
 
-/* Keep the index mounted while it fades; opening still reveals it immediately. */
+/* Keep the index mounted while it fades; opening animates opacity and transform on the compositor. */
 .editor-toc-content {
   position: absolute;
   inset: 0;
@@ -3181,14 +3262,16 @@ button {
   flex-direction: column;
   min-height: 0;
   opacity: 0;
+  transform: translateX(-8px);
   visibility: hidden;
-  transition: opacity var(--duration-fast) var(--ease-out), visibility 0s linear var(--duration-fast);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out), visibility 0s linear var(--duration-fast);
 }
 
 .editor-toc-open .editor-toc-content {
   opacity: 1;
+  transform: translateX(0);
   visibility: visible;
-  transition: none;
+  transition: opacity var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .editor-toc-trigger {
@@ -3279,6 +3362,11 @@ button {
   background: var(--bg-hover);
 }
 
+.editor-button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
+}
+
 .editor-button:disabled {
   opacity: 0.35;
   cursor: not-allowed;
@@ -3333,8 +3421,6 @@ button {
   flex-direction: column;
   gap: 8px;
   min-width: 160px;
-  animation: dropdownPop 0.2s var(--ease-out) forwards;
-  transform-origin: top left;
 }
 
 .color-row {
@@ -3350,11 +3436,13 @@ button {
   border: 2px solid transparent;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform var(--duration-fast) var(--ease-spring-soft), border-color var(--duration-fast) var(--ease-out);
+  transition: transform var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
 
-.color-swatch:hover {
-  transform: scale(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .color-swatch:hover {
+    transform: scale(1.06);
+  }
 }
 
 .color-swatch.is-selected {
@@ -3786,9 +3874,6 @@ button {
   max-width: 90vw;
   max-height: calc(var(--app-height) - 24px);
   overflow-y: auto;
-  /* It opens where the pointer was, as the toolbar menus open under their button. */
-  animation: dropdownPop 0.2s var(--ease-out) forwards;
-  transform-origin: top left;
 }
 
 /* Two classes so the denser rows win over .kebab-item, which is declared later. */
@@ -3836,12 +3921,14 @@ button {
   background: var(--bg-elevated);
   border: 2px solid var(--text-secondary);
   box-shadow: var(--shadow-sm);
-  transition: transform var(--duration-fast) var(--ease-spring-soft);
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 
-.custom-scrubber::-webkit-slider-thumb:hover,
-.custom-volume::-webkit-slider-thumb:hover {
-  transform: scale(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .custom-scrubber::-webkit-slider-thumb:hover,
+  .custom-volume::-webkit-slider-thumb:hover {
+    transform: scale(1.06);
+  }
 }
 
 /* ═══ UTILITY / ANIMATIONS ═══ */
@@ -3942,17 +4029,20 @@ input::-webkit-contacts-auto-fill-button {
 
 .sidebar-nav-item {
   border: 1px solid transparent;
-  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-spring-soft);
+  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.sidebar-nav-item:hover {
-  background: var(--sidebar-active-bg) !important;
-  color: var(--text-primary) !important;
-  transform: scale(1.02);
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-nav-item:hover {
+    background: var(--sidebar-active-bg) !important;
+    color: var(--text-primary) !important;
+    transform: scale(1.02);
+  }
 }
 
 .sidebar-nav-item:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 /* Each sidebar icon moves a part of itself on hover, once, and settles back when the pointer
@@ -3965,7 +4055,7 @@ input::-webkit-contacts-auto-fill-button {
 .sidebar-nav-item svg > * {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
 /* The lifted parts leave the 24x24 view box (the top layer's edge sits at y=1 and rises 2), and an
@@ -3974,7 +4064,7 @@ input::-webkit-contacts-auto-fill-button {
   overflow: visible;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .sidebar-nav-item:hover .lucide-layers > :first-child {
     transform: translateY(-2px);
   }
@@ -3989,103 +4079,43 @@ input::-webkit-contacts-auto-fill-button {
 
   .sidebar-nav-item:hover .lucide-bell {
     transform-origin: 50% 8%;
-    animation: sidebar-bell-swing 620ms var(--ease-out);
+    transform: rotate(-10deg);
   }
 
   .sidebar-nav-item:hover .lucide-bell > :first-child {
-    animation: sidebar-bell-clapper 620ms var(--ease-out);
+    transform: translateX(1px);
   }
 
-  /* The bubble tilts on its tail while the "!" pulses in place: the mark never leaves the
-     bubble's middle, so it cannot touch the top edge the way the old upward hop did. */
+  /* The bubble tilts on its tail while the "!" shifts subtly inside it. */
   .sidebar-nav-item:hover .lucide-message-square-warning {
     transform-origin: 12% 88%;
-    animation: sidebar-warning-tilt 560ms var(--ease-out);
+    transform: rotate(-6deg);
   }
 
   .sidebar-nav-item:hover .lucide-message-square-warning > :not(:first-child) {
-    transform-origin: 12px 11px;
-    animation: sidebar-warning-pulse 560ms var(--ease-out);
+    transform: translateY(-1px);
   }
 
-  /* The Drive cloud bobs up and lands back, and its mark plays its state again: the tick draws
-     itself from its short stroke, the slash of the unlinked cloud crosses it out once more, the
-     "!" shakes. A round in progress keeps its rising arrow (sidebar-drive-rise) under the bob. */
+  /* The Drive cloud lifts gently and shifts its mark; leaving mid-hover eases smoothly back. */
   .sidebar-nav-item:hover .sidebar-drive-cloud svg {
-    animation: sidebar-drive-bob 680ms var(--ease-out);
+    transform: translateY(-1.5px);
   }
 
-  /* The tick is about 11.3 units long; a negative offset reveals it from its end, the left. */
   .sidebar-nav-item:hover .sidebar-drive-cloud.is-ok svg > :first-child {
-    stroke-dasharray: 12 12;
-    animation: sidebar-drive-tick 420ms var(--ease-out) 120ms backwards;
+    transform: translateY(-1px);
   }
 
-  /* lucide's CloudOff draws the slash last, from the top left: about 28.3 units. */
   .sidebar-nav-item:hover .sidebar-drive-cloud.is-off svg > :last-child {
-    stroke-dasharray: 29 29;
-    animation: sidebar-drive-slash 460ms var(--ease-out) 80ms backwards;
+    transform: translate(-1px, -1px);
   }
 
   .sidebar-nav-item:hover .sidebar-drive-cloud:is(.is-reconnect, .is-error) .sidebar-drive-mark {
-    animation: sidebar-drive-shake 520ms var(--ease-out) 100ms;
+    transform: translateY(-1px);
   }
 
   .sidebar-nav-item:hover .lucide-settings > path {
     transform: rotate(60deg);
   }
-}
-
-@keyframes sidebar-bell-swing {
-  0%, 100% { transform: rotate(0); }
-  20% { transform: rotate(14deg); }
-  45% { transform: rotate(-10deg); }
-  70% { transform: rotate(5deg); }
-  88% { transform: rotate(-2deg); }
-}
-
-@keyframes sidebar-bell-clapper {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-1.5px); }
-  50% { transform: translateX(1.5px); }
-  75% { transform: translateX(-0.5px); }
-}
-
-@keyframes sidebar-warning-tilt {
-  0%, 100% { transform: rotate(0); }
-  30% { transform: rotate(-7deg); }
-  60% { transform: rotate(3deg); }
-  82% { transform: rotate(-1deg); }
-}
-
-@keyframes sidebar-warning-pulse {
-  0%, 100% { transform: scale(1); }
-  35% { transform: scale(1.14); }
-  65% { transform: scale(0.94); }
-}
-
-@keyframes sidebar-drive-bob {
-  0%, 100% { transform: translateY(0); }
-  35% { transform: translateY(-2.5px); }
-  65% { transform: translateY(0.5px); }
-  85% { transform: translateY(-0.5px); }
-}
-
-@keyframes sidebar-drive-tick {
-  from { stroke-dashoffset: -12; }
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes sidebar-drive-slash {
-  from { stroke-dashoffset: 29; }
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes sidebar-drive-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-1px); }
-  45% { transform: translateX(1px); }
-  70% { transform: translateX(-0.5px); }
 }
 
 /* ── Unified icon micro-animations across the app ─────────── */
@@ -4123,7 +4153,7 @@ svg.lucide-eye-off > :last-child {
   transform-box: view-box;
   transform-origin: 50% 50%;
   transition:
-    transform var(--duration-slow) var(--ease-spring-soft),
+    transform var(--duration-base) var(--ease-out),
     color var(--duration-state) var(--ease-out),
     opacity var(--duration-base) var(--ease-out);
 }
@@ -4137,7 +4167,7 @@ svg.lucide-cloud-sync > :not(:nth-child(3)) {
   transform-box: view-box;
   transform-origin: 12px 16px;
   transition:
-    transform var(--duration-slow) var(--ease-out),
+    transform var(--duration-base) var(--ease-out),
     color var(--duration-state) var(--ease-out),
     opacity var(--duration-base) var(--ease-out);
 }
@@ -4148,7 +4178,7 @@ svg.lucide-refresh-cw {
   transform-box: view-box;
   transform-origin: 50% 50%;
   transition:
-    transform var(--duration-slow) var(--ease-out),
+    transform var(--duration-base) var(--ease-out),
     color var(--duration-state) var(--ease-out),
     opacity var(--duration-base) var(--ease-out);
 }
@@ -4163,7 +4193,7 @@ svg.lucide-cloud {
   overflow: visible;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   /* Directions: back slides left, forward slides right, open steps up-right. */
   :is(button, a, [role="menuitem"]):hover:not(:disabled) svg.lucide-arrow-left {
     transform: translateX(-2px);
@@ -4272,19 +4302,16 @@ svg.lucide-cloud {
   }
 
   :is(button, a):hover:not(:disabled) svg.lucide-cloud {
-    animation: sidebar-drive-bob 680ms var(--ease-out);
+    transform: translateY(-1.5px);
   }
 
   :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-cloud-sync > :not(:nth-child(3)) {
     transform: rotate(-180deg);
   }
 
-  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(1) {
-    animation: hard-drive-led 560ms var(--ease-out);
-  }
-
+  :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(1),
   :is(button, [role="menuitem"]):hover:not(:disabled) svg.lucide-hard-drive > :nth-child(4) {
-    animation: hard-drive-led 560ms var(--ease-out) 110ms;
+    opacity: 0.45;
   }
 
   :is(button, a):hover:not(:disabled) svg.lucide-life-buoy {
@@ -4292,7 +4319,7 @@ svg.lucide-cloud {
   }
 
   :is(button, a):hover:not(:disabled) svg.lucide-bug {
-    animation: sidebar-warning-tilt 560ms var(--ease-out);
+    transform: rotate(-6deg);
   }
 
   :is(button, a):hover:not(:disabled) svg.lucide-mail {
@@ -4304,34 +4331,24 @@ svg.lucide-cloud {
     transform: translate(1px, -1px);
   }
 
-  /* Key visibility toggle: eye blinks, crossed eye replays its slash like CloudOff. */
+  /* Key visibility toggle: subtle interruptible squeeze / slash shift on hover. */
   button:hover:not(:disabled) svg.lucide-eye {
-    animation: eye-blink 280ms var(--ease-out);
+    transform: scaleY(0.82);
   }
 
   button:hover:not(:disabled) svg.lucide-eye-off > :last-child {
-    stroke-dasharray: 29 29;
-    animation: sidebar-drive-slash 460ms var(--ease-out) backwards;
+    transform: translate(-1px, -1px);
   }
 }
 
 .player-control:active .lucide-rotate-ccw {
   transform: rotate(-70deg);
+  transition-duration: var(--duration-instant);
 }
 
 .player-control:active .lucide-rotate-cw {
   transform: rotate(70deg);
-}
-
-@keyframes hard-drive-led {
-  0%, 100% { opacity: 1; }
-  35% { opacity: 0.25; }
-  65% { opacity: 1; }
-}
-
-@keyframes eye-blink {
-  0%, 100% { transform: scaleY(1); }
-  45% { transform: scaleY(0.18); }
+  transition-duration: var(--duration-instant);
 }
 
 /* The archive's sort button: the two arrows part, the up one up and the down one down, on hover
@@ -4343,7 +4360,7 @@ svg.lucide-cloud {
 
 .sort-menu-button svg > * {
   transform-box: view-box;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
 .sort-menu-button.is-open svg {
@@ -4358,7 +4375,7 @@ svg.lucide-cloud {
   transform: translateY(-1.5px);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .sort-menu-button:hover svg {
     opacity: 1;
   }
@@ -4376,11 +4393,11 @@ svg.lucide-cloud {
    component adds the class only after the state first changes (useChangedSinceMount). `backwards`
    only, so the hover transforms above keep working once it has played. */
 .icon-swap-in {
-  animation: icon-swap-in 240ms var(--ease-spring-soft) backwards;
+  animation: icon-swap-in var(--duration-state) var(--ease-out) backwards;
 }
 
 @keyframes icon-swap-in {
-  from { transform: scale(0.5); opacity: 0; }
+  from { transform: scale(0.9); opacity: 0; }
 }
 
 /* A tick that appears as a confirmation (copied, saved, relinked) draws itself from its short
@@ -4390,7 +4407,7 @@ svg.lucide-cloud {
 .editor-copied-toast .lucide-check path,
 .editor-autosave-badge .lucide-check path {
   stroke-dasharray: 23 23;
-  animation: icon-check-draw 360ms var(--ease-out) backwards;
+  animation: icon-check-draw 240ms var(--ease-out) backwards;
 }
 
 @keyframes icon-check-draw {
@@ -4543,26 +4560,6 @@ svg.lucide-cloud {
   padding: 4px;
 }
 
-/* CSS twin of popoverVariants.closed, for the popovers that open with dropdownPop or
-   player-menu-in (usePopoverPresence keeps them mounted for POPOVER_EXIT_MS): short and flat,
-   and no longer clickable while they fade. Two classes, after .kebab-panel.player-menu, so the
-   closing animation replaces the opening one. */
-@keyframes popover-close {
-  to {
-    opacity: 0;
-    transform: scale(0.97);
-    filter: blur(2px);
-  }
-}
-
-.kebab-panel.popover-closing,
-.color-picker-panel.popover-closing,
-.link-panel.popover-closing,
-.select-dropdown.popover-closing {
-  animation: popover-close 0.12s var(--ease-in) forwards;
-  pointer-events: none;
-}
-
 .kebab-separator {
   height: 1px;
   margin: 4px 8px;
@@ -4596,7 +4593,7 @@ svg.lucide-cloud {
   background: transparent;
   color: var(--text-primary);
   font-weight: 400;
-  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-spring);
+  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
   white-space: nowrap;
 }
 
@@ -4611,18 +4608,9 @@ svg.lucide-cloud {
   outline-offset: var(--focus-ring-inset);
 }
 
-.kebab-item:active {
+.kebab-item:active:not(:disabled) {
   transform: scale(0.98);
-}
-
-.kebab-item svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
-  transition: transform var(--duration-state) var(--ease-spring);
-}
-
-@media (hover: hover) {
-  .kebab-item:hover:not(:disabled) svg:not(.lucide-trash-2, .lucide-download, .lucide-upload, .lucide-refresh-cw, .lucide-rotate-ccw, .lucide-copy, .lucide-x, .lucide-hard-drive, .lucide-folder-plus, .lucide-folder-up, .lucide-log-out, .lucide-settings, .lucide-check) {
-    transform: scale(1.1);
-  }
+  transition-duration: var(--duration-instant);
 }
 
 .kebab-item.is-active {
@@ -4649,15 +4637,20 @@ svg.lucide-cloud {
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   box-shadow: var(--shadow-xs);
-  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-spring);
+  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .folder-card:hover {
   border-color: var(--border-strong);
 }
 
-.folder-card:active:not(:has(button:active, a:active, [role="button"]:active)) {
+.folder-card.is-dragging {
+  transition: none;
+}
+
+.folder-card:active:not(.is-dragging):not(:has(button:active, a:active, [role="button"]:active)) {
   transform: scale(0.98);
+  transition-duration: var(--duration-instant);
 }
 
 .folder-card-new {
@@ -4669,17 +4662,20 @@ svg.lucide-cloud {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-spring);
+  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.folder-card-new:hover {
-  border-color: var(--accent-bg);
-  background: var(--accent-subtle);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .folder-card-new:hover {
+    border-color: var(--accent-bg);
+    background: var(--accent-subtle);
+    transform: translateY(-1px);
+  }
 }
 
 .folder-card-new:active {
   transform: scale(0.98);
+  transition-duration: var(--duration-instant);
 }
 
 .folder-color-dot {
@@ -4689,11 +4685,6 @@ svg.lucide-cloud {
   height: 12px;
   background: var(--folder-color, var(--accent-bg));
   flex-shrink: 0;
-  transition: transform var(--duration-base) var(--ease-spring-soft);
-}
-
-.folder-card:hover .folder-color-dot {
-  transform: scale(1.05);
 }
 
 .folder-color-dot.is-small {
@@ -4712,7 +4703,7 @@ svg.lucide-cloud {
   background: var(--card-queued-bg);
   border: 1px solid var(--card-queued-border);
   border-radius: var(--radius-card);
-  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-spring-soft);
+  transition: border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), box-shadow var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
   box-shadow: none;
 }
 
@@ -4720,26 +4711,13 @@ svg.lucide-cloud {
   border-color: var(--border-strong);
 }
 
-.archive-session-card:active:not(:has(button:active, a:active, [role="button"]:active)) {
-  transform: scale(0.99);
+.archive-session-card.is-dragging {
+  transition: none;
 }
 
-.archive-session-card svg.lucide-file-text,
-.archive-session-card svg.lucide-file-audio {
-  transition: transform var(--duration-base) var(--ease-spring-soft);
-}
-
-.archive-session-card:hover svg.lucide-file-text,
-.archive-session-card:hover svg.lucide-file-audio {
-  transform: scale(1.05);
-}
-
-.archive-session-card .folder-color-dot {
-  transition: transform var(--duration-base) var(--ease-spring-soft);
-}
-
-.archive-session-card:hover .folder-color-dot {
-  transform: scale(1.05);
+.archive-session-card:active:not(.is-dragging):not(:has(button:active, a:active, [role="button"]:active)) {
+  transform: scale(0.985);
+  transition-duration: var(--duration-instant);
 }
 
 :root:not([data-theme="dark"]) .archive-session-card {
@@ -4792,7 +4770,7 @@ svg.lucide-cloud {
 
 .archive-session-card svg.session-card-icon {
   color: var(--text-muted);
-  transition: color var(--duration-state) var(--ease-out), transform var(--duration-base) var(--ease-spring-soft);
+  transition: color var(--duration-state) var(--ease-out), transform var(--duration-base) var(--ease-out);
 }
 
 .archive-session-card:hover .session-card-icon,
@@ -4835,7 +4813,6 @@ svg.lucide-cloud {
 }
 
 :root .archive-sticky-toolbar[data-stuck='true'] .search-pill-input:focus {
-  border-color: var(--accent-bg);
   background: var(--bg-surface);
 }
 
@@ -4907,7 +4884,7 @@ svg.lucide-cloud {
 }
 
 .search-pill-input:focus {
-  border-color: var(--accent-bg);
+  border-color: var(--focus-ring-color);
   background: var(--bg-surface);
 }
 
@@ -4922,8 +4899,8 @@ svg.lucide-cloud {
 }
 
 :root[data-theme="dark"] .search-pill-input:focus {
+  border-color: var(--focus-ring-color);
   background: var(--bg-panel);
-  border-color: var(--accent-bg);
 }
 
 .search-pill-icon {
@@ -4961,7 +4938,8 @@ svg.lucide-cloud {
 }
 
 .search-pill-clear:active {
-  transform: scale(0.92);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .search-pill-hint {
@@ -4970,6 +4948,22 @@ svg.lucide-cloud {
   pointer-events: none;
   display: inline-flex;
   align-items: center;
+}
+
+@media (max-width: 640px) {
+  .search-pill-hint {
+    display: none;
+  }
+
+  .search-pill-input {
+    padding-right: 0.85rem;
+  }
+
+  .filter-chip.is-icon-on-phone,
+  .filter-chip.sort-menu-button {
+    width: 36px;
+    padding: 0;
+  }
 }
 
 .search-pill-hint kbd {
@@ -5011,7 +5005,8 @@ svg.lucide-cloud {
 }
 
 .filter-chip:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 :root[data-theme="dark"] .filter-chip {
@@ -5152,8 +5147,8 @@ svg.lucide-cloud {
   from { opacity: 0; }
 }
 
-/* Unified centered dock (Google Docs style): keeps a constant footer height so the editor's bottom
-   inset never jumps while the centered pill morphs into the full bar and back. */
+/* Unified dock: keeps a constant footer height so the editor's bottom inset never jumps while
+   the pill morphs into the full bar and back. */
 .editor-fullpage-footer:has(.audio-player.is-hover-dock) {
   align-items: flex-end;
   min-height: 62px;
@@ -5166,13 +5161,9 @@ svg.lucide-cloud {
   justify-content: center;
   height: 46px;
   transition:
-    width var(--duration-base) var(--ease-move),
-    max-width var(--duration-base) var(--ease-move),
-    height var(--duration-base) var(--ease-move),
-    padding var(--duration-base) var(--ease-move),
-    border-radius var(--duration-base) var(--ease-move),
     opacity var(--duration-state) var(--ease-out),
-    transform var(--duration-state) var(--ease-out);
+    transform var(--duration-state) var(--ease-out),
+    clip-path var(--duration-base) var(--ease-in-out);
 }
 
 .editor-player-dock:has(> .audio-player.is-hover-dock):not(:has(.player-more-panel)) {
@@ -5238,6 +5229,7 @@ svg.lucide-cloud {
 .audio-player.is-hover-dock {
   height: 100%;
   min-height: 0;
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
 .audio-player.is-hover-dock.is-expanded > .player-hover-pill {
@@ -5276,13 +5268,18 @@ svg.lucide-cloud {
   color: var(--text-secondary);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .editor-fullpage-back:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
   border-color: transparent;
+}
+
+.editor-fullpage-back:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .editor-fullpage-title {
@@ -5504,12 +5501,6 @@ svg.lucide-cloud {
   font-size: var(--text-xs);
   font-weight: 600;
   white-space: nowrap;
-  animation: editor-copied-toast-in 0.16s var(--ease-out);
-}
-
-@keyframes editor-copied-toast-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
 }
 
 .editor-fullpage-utilities {
@@ -5584,7 +5575,8 @@ svg.lucide-cloud {
 }
 
 .archive-action-button:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .folder-add-lessons-badge {
@@ -5702,7 +5694,6 @@ svg.lucide-cloud {
   border: 1px solid var(--border-floating) !important;
   box-shadow: var(--shadow-floating) !important;
   border-radius: var(--radius-card) !important;
-  animation: dropdownPop 0.2s var(--ease-out) forwards;
   transform-origin: top center;
 }
 
@@ -5710,6 +5701,15 @@ svg.lucide-cloud {
   background: var(--bg-input);
   border: 1px solid var(--border-default);
   text-align: left;
+}
+
+.custom-select-trigger[aria-expanded="true"] {
+  border-color: var(--focus-ring-color);
+  box-shadow: var(--focus-field-halo);
+}
+
+.custom-select-trigger[aria-expanded="true"]:focus-visible {
+  outline: none;
 }
 
 /* Floating Elevated Components */
@@ -5752,12 +5752,17 @@ svg.lucide-cloud {
   font-size: var(--text-xs);
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
+  transition: background var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .notification-filter:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.notification-filter:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .notification-filter.is-active {
@@ -5912,7 +5917,7 @@ svg.lucide-cloud {
     transparent 85%
   );
   opacity: 0;
-  transition: opacity var(--duration-slow) var(--ease-out);
+  transition: opacity var(--duration-base) var(--ease-out);
   pointer-events: none;
 }
 
@@ -5944,9 +5949,15 @@ svg.lucide-cloud {
 }
 
 .app-input.is-settings-input.setup-key-input.is-valid { border-color: var(--success-ring); }
-.app-input.is-settings-input.setup-key-input.is-valid:focus { border-color: var(--success-text); }
+.app-input.is-settings-input.setup-key-input.is-valid:focus {
+  border-color: var(--success-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success-text) 18%, transparent);
+}
 .app-input.is-settings-input.setup-key-input.is-warning { border-color: var(--warning-ring); }
-.app-input.is-settings-input.setup-key-input.is-warning:focus { border-color: var(--warning-text); }
+.app-input.is-settings-input.setup-key-input.is-warning:focus {
+  border-color: var(--warning-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning-text) 18%, transparent);
+}
 
 .settings-pill-button.setup-save-button {
   min-height: var(--control-height-lg);
@@ -6138,10 +6149,16 @@ svg.lucide-cloud {
 }
 
 /* Hover blooms the halo outward along with the icon filling in. */
-.dropzone-card:hover .dropzone-glow,
 .dropzone-card:focus-visible .dropzone-glow {
   opacity: 1;
   transform: translate(-50%, -50%) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dropzone-card:hover .dropzone-glow {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 .dropzone-icon-wrap.is-live .dropzone-glow {
@@ -6159,17 +6176,24 @@ svg.lucide-cloud {
   background: var(--accent-subtle);
   color: var(--accent-text);
   transition:
-    transform var(--duration-base) var(--ease-spring),
+    transform var(--duration-base) var(--ease-out),
     background var(--duration-base) var(--ease-out),
     color var(--duration-base) var(--ease-out);
 }
 
 /* Hover previews the live state: the icon fills with the accent and lifts toward the pointer. */
-.dropzone-card:hover .dropzone-icon,
 .dropzone-card:focus-visible .dropzone-icon {
   background: var(--accent-bg);
   color: var(--btn-primary-text);
   transform: translateY(-2px) scale(1.05);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dropzone-card:hover .dropzone-icon {
+    background: var(--accent-bg);
+    color: var(--btn-primary-text);
+    transform: translateY(-2px) scale(1.05);
+  }
 }
 
 .dropzone-icon-wrap.is-live .dropzone-icon {
@@ -6202,13 +6226,12 @@ svg.lucide-cloud {
   background: var(--accent-subtle);
   color: var(--accent-text);
   transition:
-    transform var(--duration-state) var(--ease-spring),
+    transform var(--duration-state) var(--ease-out),
     background var(--duration-base) var(--ease-out),
     color var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out);
 }
 
-.dropzone-card:hover .dropzone-browse-button,
 .dropzone-card:focus-visible .dropzone-browse-button {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-text);
@@ -6216,8 +6239,18 @@ svg.lucide-cloud {
   transform: translateY(-1px);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .dropzone-card:hover .dropzone-browse-button {
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    box-shadow: var(--shadow-sm), 0 4px 16px color-mix(in srgb, var(--btn-primary-bg) 30%, transparent);
+    transform: translateY(-1px);
+  }
+}
+
 .dropzone-card:active .dropzone-browse-button {
-  transform: scale(0.985);
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 /* ═══ FULL-WINDOW DROP OVERLAY ═══ */
@@ -6269,7 +6302,8 @@ svg.lucide-cloud {
 
 /* Cards that open something also answer with a press. */
 .queue-card.cursor-pointer:active:not(:has(button:active, a:active, [role="button"]:active)) {
-  transform: scale(0.995);
+  transform: scale(0.985);
+  transition-duration: var(--duration-instant);
 }
 
 .queue-card.is-queued {
@@ -6331,16 +6365,16 @@ svg.lucide-cloud {
   font-size: var(--text-xs);
   font-weight: var(--button-weight);
   color: var(--text-secondary);
-  opacity: 0;
-  transform: translateX(-2px);
-  transition: opacity var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
+  opacity: 0.88;
+  transition: opacity var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out);
   min-height: var(--control-height-sm);
 }
 
 .queue-card:hover .completed-open-button,
 .queue-card:focus-within .completed-open-button {
   opacity: 1;
-  transform: none;
+  color: var(--accent-text);
+  border-color: var(--border-strong);
 }
 
 .completed-open-button:hover {
@@ -6365,7 +6399,7 @@ svg.lucide-cloud {
   border-radius: inherit;
   background: var(--success-subtle);
   pointer-events: none;
-  animation: queue-card-fresh 1.6s var(--ease-in) 0.2s both;
+  animation: queue-card-fresh 1.6s var(--ease-out) 0.2s both;
 }
 
 @keyframes queue-card-fresh {
@@ -6505,12 +6539,17 @@ svg.lucide-cloud {
   font-size: var(--text-label);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out);
+  transition: background-color var(--duration-state) var(--ease-out), color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
 .console-toggle:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.console-toggle:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .console-toggle-row {
@@ -6530,22 +6569,17 @@ svg.lucide-cloud {
 .console-toggle svg > * {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  transition: transform var(--duration-slow) var(--ease-spring-soft);
+  transition: transform var(--duration-base) var(--ease-out), opacity var(--duration-base) var(--ease-out);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .console-toggle:hover .lucide-terminal > :last-child {
     transform: translateX(1.5px);
   }
 
   .console-toggle:hover .lucide-terminal > :first-child {
-    animation: console-cursor-blink 960ms steps(1, end);
+    opacity: 0.45;
   }
-}
-
-@keyframes console-cursor-blink {
-  0%, 50%, 100% { opacity: 1; }
-  25%, 75% { opacity: 0; }
 }
 
 /* KaTeX Math Node */
@@ -6744,6 +6778,25 @@ svg.lucide-cloud {
   color: var(--text-primary);
 }
 
+/* Flatten nested card borders inside dashboard sections while preserving status rings. */
+.dashboard-section .queue-card:not(.is-processing):not(.is-canceling):not(.is-error):not(.is-warning) {
+  background: var(--bg-panel) !important;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.dashboard-section .queue-card:not(.is-processing):not(.is-canceling):not(.is-error):not(.is-warning):hover {
+  border-color: var(--border-default);
+}
+
+.archive-folder-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+}
+
+.sidebar-phone-label {
+  display: none;
+}
+
 /* ═══ TOUCH (web build on tablets) ═══
    A finger needs about 44px (Apple HIG). Dense rows (sidebar, editor toolbar, player) keep their
    look: an invisible ::after, centred on the control, widens only the area that takes the tap.
@@ -6863,6 +6916,23 @@ svg.lucide-cloud {
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-floating);
     --bg-hover: var(--bg-hover-floating);
+    opacity: 0;
+    transform: translateY(calc(100% + 16px));
+    transition:
+      transform var(--duration-state) var(--ease-drawer),
+      opacity var(--duration-fast) var(--ease-out),
+      visibility 0s linear var(--duration-state);
+  }
+
+  .editor-toc-open .editor-toc-content {
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      transform calc(var(--duration-base) * 1.1) var(--ease-drawer),
+      opacity var(--duration-state) var(--ease-out),
+      visibility 0s linear 0s;
   }
 
   .editor-toc-content .toc-item {
@@ -6882,11 +6952,7 @@ svg.lucide-cloud {
     display: none;
   }
 
-  /* The save state is an icon; an error keeps its words. */
-  .editor-autosave-badge[data-status="idle"] {
-    display: none;
-  }
-
+  /* The save state stays visible as a quiet icon on phone; an error keeps its words. */
   .editor-autosave-badge:not([data-status="error"]) {
     justify-content: center;
     width: 28px;
@@ -6975,9 +7041,22 @@ svg.lucide-cloud {
     white-space: pre;
   }
 
-  /* The whole card opens the sbobina: its title gets the room of the extra button. */
+  /* Keep a compact open cue visible on phone beside the remove button. */
   .completed-open-button {
-    display: none;
+    padding: 0;
+    width: var(--icon-button-sm);
+    min-width: var(--icon-button-sm);
+    justify-content: center;
+  }
+
+  .archive-folder-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  }
+
+  .archive-folder-grid .folder-card-title {
+    overflow-wrap: break-word;
+    height: auto;
+    min-height: 20px;
   }
 
   .recent-session-action {
@@ -6993,7 +7072,8 @@ svg.lucide-cloud {
 /* Phone navigation: the sidebar becomes a bar at the bottom, so every page gets its 54px back.
    Its inline sizes are the desktop ones, hence !important. */
 @media (max-width: 640px) {
-  .app-shell {
+  .app-shell,
+  .app-shell-backdrop {
     flex-direction: column-reverse;
   }
 
@@ -7005,10 +7085,10 @@ svg.lucide-cloud {
   .app-sidebar {
     flex-direction: row !important;
     align-items: center;
-    justify-content: space-between;
+    justify-content: space-around;
     width: 100% !important;
-    height: 56px !important;
-    padding: 0 8px;
+    height: 60px !important;
+    padding: 0 4px;
     position: relative !important;
     border-right: none !important;
     border-top: 1px solid var(--border-subtle);
@@ -7020,10 +7100,32 @@ svg.lucide-cloud {
   }
 
   .app-sidebar > div {
-    flex-direction: row;
-    flex: 0 0 auto;
-    padding: 0 !important;
-    border-top: none !important;
+    display: contents;
+  }
+
+  .app-sidebar .sidebar-phone-hide {
+    display: none !important;
+  }
+
+  .app-sidebar .sidebar-nav-item {
+    flex: 1 1 0;
+    width: auto !important;
+    min-width: 0;
+    height: 48px !important;
+    flex-direction: column;
+    gap: 3px;
+    padding: 4px 4px;
+  }
+
+  .app-sidebar .sidebar-phone-label {
+    display: block;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    line-height: var(--leading-none);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .app-sidebar .sidebar-tooltip {
@@ -7144,11 +7246,32 @@ svg.lucide-cloud {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+.phone-format-handle {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: grab;
+}
+
+.phone-format-handle:active {
+  cursor: grabbing;
+}
+
+.phone-format-handle-pill {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
 .phone-format-tabs,
 .phone-format-header {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  touch-action: none;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -7171,6 +7294,12 @@ svg.lucide-cloud {
   background: transparent;
   font-size: var(--text-base);
   color: var(--text-secondary);
+  transition: color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
+}
+
+.phone-format-tab:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--duration-instant);
 }
 
 .phone-format-tab.is-active {
@@ -7183,6 +7312,7 @@ svg.lucide-cloud {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 6px 16px 12px;
 }
 
@@ -7218,6 +7348,12 @@ svg.lucide-cloud {
   font-size: var(--text-base);
   text-align: left;
   color: var(--text-primary);
+  transition: color var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
+}
+
+button.phone-format-row:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: var(--duration-instant);
 }
 
 .phone-format-row.is-active {

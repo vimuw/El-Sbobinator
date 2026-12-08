@@ -13,11 +13,17 @@ interface AudioDockLoadingProps {
  * state, so a quick load swaps in the player without flashing or resizing the page.
  */
 export function AudioDockLoading({ initialTime, initialDuration }: AudioDockLoadingProps) {
-  const { expanded, primaryFocusRef, dockProps, hoverPillProps, foldClassName } = useDockFold<HTMLSpanElement>();
+  const { expanded, primaryFocusRef, dockProps, hoverPillProps, foldClassName, dragOffsetY, isSwiping } = useDockFold<HTMLSpanElement>();
   const progress = initialDuration && initialDuration > 0 ? Math.min(1, (initialTime ?? 0) / initialDuration) : 0;
+  const dockSwipeStyle: React.CSSProperties | undefined = dragOffsetY !== 0 || isSwiping
+    ? {
+        ...(dragOffsetY !== 0 ? { transform: `translateY(${dragOffsetY}px)` } : {}),
+        ...(isSwiping ? { transition: 'none' } : {}),
+      }
+    : undefined;
 
   return (
-    <div role="status" className={`${foldClassName} audio-dock-loading relative flex w-full min-w-0 items-center`} {...dockProps}>
+    <div role="status" className={`${foldClassName} audio-dock-loading relative flex w-full min-w-0 items-center`} style={dockSwipeStyle} {...dockProps}>
       <button
         {...hoverPillProps}
         type="button"
@@ -29,7 +35,7 @@ export function AudioDockLoading({ initialTime, initialDuration }: AudioDockLoad
         <span
           className="player-hover-pill-progress"
           aria-hidden="true"
-          style={{ '--progress': `${progress * 100}%` } as React.CSSProperties}
+          style={{ '--progress': `${progress * 100}%`, '--progress-ratio': String(progress) } as React.CSSProperties}
         />
       </button>
 

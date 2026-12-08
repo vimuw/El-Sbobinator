@@ -334,11 +334,11 @@ describe('QueuePage Component', () => {
       const props = { console: { ...defaultProps.console, setShowConsole } };
       const { rerender } = render(idle(props));
       // No run: below the lists, where the console opens.
-      const below = screen.getByRole('button', { name: 'Mostra console' });
+      const below = screen.getByRole('button', { name: 'Registro attività' });
       expect(screen.getByTestId('processing-slot').contains(below)).toBe(false);
 
       await startRun(rerender, props);
-      const toggles = screen.getAllByRole('button', { name: 'Mostra console' });
+      const toggles = screen.getAllByRole('button', { name: 'Registro attività' });
       expect(toggles).toHaveLength(1);
       expect(screen.getByTestId('processing-banner-slot').contains(toggles[0])).toBe(true);
       fireEvent.click(toggles[0]);
@@ -346,7 +346,7 @@ describe('QueuePage Component', () => {
       expect(localStorage.getItem(STORAGE_KEYS.SHOW_CONSOLE)).toBe('true');
 
       rerender(running({ console: { ...props.console, showConsole: true } }));
-      fireEvent.click(screen.getByRole('button', { name: 'Nascondi console' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Nascondi registro' }));
       expect(setShowConsole).toHaveBeenLastCalledWith(false);
       expect(localStorage.getItem(STORAGE_KEYS.SHOW_CONSOLE)).toBe('false');
     });
@@ -355,20 +355,20 @@ describe('QueuePage Component', () => {
       localStorage.setItem(STORAGE_KEYS.CONSOLE_HINT_V1, 'done');
       const { rerender } = render(idle());
       const slot = screen.getByTestId('console-slot');
-      expect(slot.contains(screen.getByRole('button', { name: 'Mostra console' }))).toBe(true);
+      expect(slot.contains(screen.getByRole('button', { name: 'Registro attività' }))).toBe(true);
 
       rerender(idle({ console: { ...defaultProps.console, showConsole: true } }));
       // The toggle leaves first; the console comes in once it has gone, never both at once.
-      expect(screen.getByRole('button', { name: 'Mostra console' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Chiudi console' })).toBeNull();
-      const close = await screen.findByRole('button', { name: 'Chiudi console' });
+      expect(screen.getByRole('button', { name: 'Registro attività' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Chiudi registro' })).toBeNull();
+      const close = await screen.findByRole('button', { name: 'Chiudi registro' });
       expect(slot.contains(close)).toBe(true);
-      expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
 
       rerender(idle());
-      expect(screen.getByRole('button', { name: 'Chiudi console' })).toBeTruthy();
-      expect(slot.contains(await screen.findByRole('button', { name: 'Mostra console' }))).toBe(true);
-      expect(screen.queryByRole('button', { name: 'Chiudi console' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Chiudi registro' })).toBeTruthy();
+      expect(slot.contains(await screen.findByRole('button', { name: 'Registro attività' }))).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Chiudi registro' })).toBeNull();
 
       // During a run the toggle sits under the progress and the slot is left empty.
       await startRun(rerender);
@@ -381,14 +381,14 @@ describe('QueuePage Component', () => {
       localStorage.setItem(STORAGE_KEYS.CONSOLE_HINT_V1, 'done');
       const open = { console: { ...defaultProps.console, showConsole: true } };
       const { rerender } = render(running(open));
-      const folding = (await screen.findByRole('button', { name: 'Chiudi console' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
+      const folding = (await screen.findByRole('button', { name: 'Chiudi registro' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
       expect(folding.style.overflow).toBe('');
       expect(folding.className).not.toContain('clip-path');
 
       rerender(running());
-      expect(screen.getByRole('button', { name: 'Chiudi console' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Chiudi registro' })).toBeTruthy();
       expect(folding.style.overflow).toBe('hidden');
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi console' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi registro' })).toBeNull());
     });
 
     // After a reload with the console open (its state persists, and so do completed files) the
@@ -420,18 +420,18 @@ describe('QueuePage Component', () => {
       });
       try {
         const { rerender } = render(page(true));
-        folding = (await screen.findByRole('button', { name: 'Chiudi console' })).closest('.console-shell')!.parentElement!.parentElement;
+        folding = (await screen.findByRole('button', { name: 'Chiudi registro' })).closest('.console-shell')!.parentElement!.parentElement;
         // The copy measured meanwhile is neither seen nor reachable.
-        expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
         const heights: string[] = [];
         const watch = new MutationObserver(() => heights.push((folding as HTMLElement).style.height));
         watch.observe(folding!, { attributes: true, attributeFilter: ['style'] });
 
         rerender(page(false));
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi console' })).toBeNull(), { timeout: 2000 });
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Chiudi registro' })).toBeNull(), { timeout: 2000 });
         watch.disconnect();
         expect(heights.at(-1)).toBe('56px');
-        expect(screen.getByTestId('console-slot').contains(screen.getByRole('button', { name: 'Mostra console' }))).toBe(true);
+        expect(screen.getByTestId('console-slot').contains(screen.getByRole('button', { name: 'Registro attività' }))).toBe(true);
       } finally {
         vi.restoreAllMocks();
       }
@@ -444,7 +444,7 @@ describe('QueuePage Component', () => {
       localStorage.setItem(STORAGE_KEYS.CONSOLE_HINT_V1, 'done');
       const open = { console: { ...defaultProps.console, showConsole: true } };
       const { rerender } = render(running(open));
-      const folding = (await screen.findByRole('button', { name: 'Chiudi console' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
+      const folding = (await screen.findByRole('button', { name: 'Chiudi registro' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
       // jsdom computes no layout: report the open console's height in px, as a browser does.
       const computed = window.getComputedStyle;
       vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -463,7 +463,7 @@ describe('QueuePage Component', () => {
         await act(() => new Promise<void>(resolve => setTimeout(resolve, 60)));
         expect(folding.style.overflow).toBe('hidden');
         rerender(running(open));
-        expect(screen.getByRole('button', { name: 'Chiudi console' }).closest('.console-shell')!.parentElement!.parentElement).toBe(folding);
+        expect(screen.getByRole('button', { name: 'Chiudi registro' }).closest('.console-shell')!.parentElement!.parentElement).toBe(folding);
         await waitFor(() => expect(folding.style.overflow).toBe(''));
         await act(() => new Promise<void>(resolve => setTimeout(resolve, 400)));
         expect(folding.style.opacity).toBe('1');
@@ -480,7 +480,7 @@ describe('QueuePage Component', () => {
       localStorage.setItem(STORAGE_KEYS.CONSOLE_HINT_V1, 'done');
       const open = { console: { ...defaultProps.console, showConsole: true } };
       const { rerender } = render(running(open));
-      const folding = (await screen.findByRole('button', { name: 'Chiudi console' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
+      const folding = (await screen.findByRole('button', { name: 'Chiudi registro' })).closest('.console-shell')!.parentElement!.parentElement as HTMLElement;
       // jsdom computes no layout: report the open console's height in px, as a browser does.
       const computed = window.getComputedStyle;
       vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -540,8 +540,8 @@ describe('QueuePage Component', () => {
         render(<Page />);
         await screen.findByTestId('processing-banner-slot');
         const page = screen.getByRole('main');
-        fireEvent.click(screen.getByRole('button', { name: 'Mostra console' }));
-        await screen.findByRole('button', { name: 'Chiudi console' });
+        fireEvent.click(screen.getByRole('button', { name: 'Registro attività' }));
+        await screen.findByRole('button', { name: 'Chiudi registro' });
 
         // Still on screen: the page stays put.
         grown = 150;
@@ -571,7 +571,7 @@ describe('QueuePage Component', () => {
       const { rerender } = render(idle());
       await startRun(rerender);
       expect(await screen.findByTestId('console-hint')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Mostra console' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Registro attività' })).toBeNull();
     });
   });
 

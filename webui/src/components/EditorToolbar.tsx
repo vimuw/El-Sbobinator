@@ -2,15 +2,14 @@ import React, { useRef } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { type Editor as TiptapEditor } from '@tiptap/core';
 import {
-  Baseline, Bold, ChevronDown, ImagePlus, Italic, Link2, List, ListOrdered, Plus, Quote, Redo2,
+  Baseline, Bold, ChevronDown, Ellipsis, ImagePlus, Italic, Link2, List, ListOrdered, Plus, Quote, Redo2,
   RemoveFormatting, Search, Sigma, SquarePlay, Strikethrough,
   Underline as UnderlineIcon, Undo2,
 } from 'lucide-react';
 import {
   ColorPickerButton, HighlightPickerButton, FontFamilySelect,
   FontSizeSelect, HeadingSelect, LinkButton, AlignDropdownButton,
-  InsertImageButton, InsertMathButton, InsertYoutubeButton,
-  ScriptDropdownButton, ZoomSelect,
+  ScriptDropdownButton, InsertMathButton, ZoomSelect,
 } from './EditorToolbarControls';
 import { editorIsBold } from '../editorBold';
 import { shortcutLabel } from '../keyboardLabels';
@@ -117,6 +116,21 @@ export const MenuBar = ({
   const prevMenuKeyRef = useRef('');
   const [groupsRef, overflowing] = useToolbarOverflow();
   const insertAnchorRef = useRef<HTMLSpanElement>(null);
+  const desktopInsertAnchorRef = useRef<HTMLSpanElement>(null);
+  const [linkMode, setLinkMode] = React.useState<'link' | 'youtube'>('link');
+  const [localLinkReq, setLocalLinkReq] = React.useState(0);
+  const openTypedLink = (mode: 'link' | 'youtube') => {
+    setLinkMode(mode);
+    setLocalLinkReq(n => n + 1);
+  };
+  // Ctrl+K and the menus' "Link" ask from outside (linkRequest): that is always a plain link, even
+  // right after "Video YouTube" left the shared field in its YouTube variant.
+  const [seenLinkRequest, setSeenLinkRequest] = React.useState(linkRequest ?? 0);
+  if ((linkRequest ?? 0) !== seenLinkRequest) {
+    setSeenLinkRequest(linkRequest ?? 0);
+    if (linkMode !== 'link') setLinkMode('link');
+  }
+  const effectiveLinkRequest = (linkRequest ?? 0) + localLinkReq;
   const [formatOpen, setFormatOpen] = React.useState(false);
   const formatButtonRef = useRef<HTMLButtonElement>(null);
   const refocusAfterFormatRef = useRef(false);
@@ -161,8 +175,9 @@ export const MenuBar = ({
       disabled={!editor.can?.()?.undo?.()}
       className="editor-button"
       title={shortcutLabel('Annulla (Ctrl+Z)')}
+      aria-label="Annulla"
     >
-      <Undo2 className="h-4 w-4" />
+      <Undo2 className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const redoButton = (
@@ -176,64 +191,42 @@ export const MenuBar = ({
       disabled={!editor.can?.()?.redo?.()}
       className="editor-button"
       title={shortcutLabel('Ripeti (Ctrl+Y)')}
+      aria-label="Ripeti"
     >
-      <Redo2 className="h-4 w-4" />
+      <Redo2 className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const zoomSelect = onZoomChange !== undefined && zoomLevel !== undefined
     ? <ZoomSelect zoomLevel={zoomLevel} onZoomChange={onZoomChange} />
     : null;
+  const isBold = editorIsBold(editor);
+  const isItalic = editor.isActive('italic');
+  const isUnderline = editor.isActive('underline');
+  const isBulletList = editor.isActive('bulletList');
+  const isOrderedList = editor.isActive('orderedList');
   const boldButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={btn(editorIsBold(editor))} title={shortcutLabel('Grassetto (Ctrl+B)')}>
-      <Bold className="h-4 w-4" />
+    <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={btn(isBold)} title={shortcutLabel('Grassetto (Ctrl+B)')} aria-label="Grassetto" aria-pressed={isBold}>
+      <Bold className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const italicButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={btn(editor.isActive('italic'))} title={shortcutLabel('Corsivo (Ctrl+I)')}>
-      <Italic className="h-4 w-4" />
+    <button type="button" onClick={() => editor.chain().focus().toggleItalic().run()} className={btn(isItalic)} title={shortcutLabel('Corsivo (Ctrl+I)')} aria-label="Corsivo" aria-pressed={isItalic}>
+      <Italic className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const underlineButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={btn(editor.isActive('underline'))} title={shortcutLabel('Sottolineato (Ctrl+U)')}>
-      <UnderlineIcon className="h-4 w-4" />
+    <button type="button" onClick={() => editor.chain().focus().toggleUnderline().run()} className={btn(isUnderline)} title={shortcutLabel('Sottolineato (Ctrl+U)')} aria-label="Sottolineato" aria-pressed={isUnderline}>
+      <UnderlineIcon className="h-4 w-4" aria-hidden="true" />
     </button>
-  );
-  const strikeButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleStrike().run()} className={btn(editor.isActive('strike'))} title="Barrato">
-      <Strikethrough className="h-4 w-4" />
-    </button>
-  );
-  const clearFormattingButton = (
-    <button
-      type="button"
-      onClick={() => editor.chain().focus().clearDocumentFormatting().run()}
-      className="editor-button"
-      title={shortcutLabel('Rimuovi formattazione (Ctrl+\\)')}
-    >
-      <RemoveFormatting className="h-4 w-4" />
-    </button>
-  );
-  const insertButtons = (
-    <>
-      <LinkButton editor={editor} openRequest={linkRequest} />
-      <InsertImageButton onOpenImagePicker={onOpenImagePicker} />
-      <InsertMathButton onOpenMath={onOpenMath} />
-      <InsertYoutubeButton onOpenLink={onOpenLink} />
-    </>
   );
   const bulletListButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={btn(editor.isActive('bulletList'))} title="Elenco puntato">
-      <List className="h-4 w-4" />
+    <button type="button" onClick={() => editor.chain().focus().toggleBulletList().run()} className={btn(isBulletList)} title="Elenco puntato" aria-label="Elenco puntato" aria-pressed={isBulletList}>
+      <List className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const orderedListButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={btn(editor.isActive('orderedList'))} title="Elenco numerato">
-      <ListOrdered className="h-4 w-4" />
-    </button>
-  );
-  const quoteButton = (
-    <button type="button" onClick={() => editor.chain().focus().toggleBlockquote().run()} className={btn(editor.isActive('blockquote'))} title="Citazione">
-      <Quote className="h-4 w-4" />
+    <button type="button" onClick={() => editor.chain().focus().toggleOrderedList().run()} className={btn(isOrderedList)} title="Elenco numerato" aria-label="Elenco numerato" aria-pressed={isOrderedList}>
+      <ListOrdered className="h-4 w-4" aria-hidden="true" />
     </button>
   );
   const findButton = (
@@ -242,8 +235,10 @@ export const MenuBar = ({
       onClick={onToggleFindReplace}
       className={btn(showFindReplace)}
       title={shortcutLabel('Trova e sostituisci (Ctrl+H)')}
+      aria-label="Trova e sostituisci"
+      aria-pressed={showFindReplace}
     >
-      <Search className="h-4 w-4" />
+      <Search className="h-4 w-4" aria-hidden="true" />
     </button>
   );
 
@@ -275,7 +270,7 @@ export const MenuBar = ({
             { label: 'Link', icon: <Link2 className="h-4 w-4" />, onClick: onOpenLink },
             { label: 'Immagine', icon: <ImagePlus className="h-4 w-4" />, onClick: onOpenImagePicker },
             { label: 'Formula', icon: <Sigma className="h-4 w-4" />, onClick: onOpenMath },
-            { label: 'Video YouTube', icon: <SquarePlay className="h-4 w-4" />, onClick: onOpenLink },
+            { label: 'Video YouTube', icon: <SquarePlay className="h-4 w-4" />, onClick: () => openTypedLink('youtube') },
           ]}
         />
       </span>
@@ -323,7 +318,7 @@ export const MenuBar = ({
           <AnimatePresence>
             {formatOpen && <PhoneFormatSheet key="format-sheet" editor={editor} anchorRef={formatButtonRef} onClose={closeFormat} />}
           </AnimatePresence>
-          <LinkButton editor={editor} openRequest={linkRequest} hideButton anchorRef={insertAnchorRef} />
+          <LinkButton editor={editor} openRequest={effectiveLinkRequest} hideButton anchorRef={insertAnchorRef} mode={linkMode} />
         </div>
       </div>
     );
@@ -376,19 +371,38 @@ export const MenuBar = ({
         </div>
         <div className="editor-toolbar-group">
           <div className="editor-separator" />
-          {insertButtons}
+          <InsertMathButton onOpenMath={onOpenMath} />
+          <span ref={desktopInsertAnchorRef} className="editor-insert-menu">
+            <KebabMenu
+              icon={<Plus className="h-4 w-4" />}
+              ariaLabel="Inserisci"
+              title="Inserisci link, immagine o video"
+              buttonClassName="editor-insert-menu-button"
+              items={[
+                { label: 'Link', icon: <Link2 className="h-4 w-4" />, onClick: () => openTypedLink('link') },
+                { label: 'Immagine', icon: <ImagePlus className="h-4 w-4" />, onClick: onOpenImagePicker },
+                { label: 'Video YouTube', icon: <SquarePlay className="h-4 w-4" />, onClick: () => openTypedLink('youtube') },
+              ]}
+            />
+          </span>
+          <LinkButton editor={editor} openRequest={effectiveLinkRequest} hideButton anchorRef={desktopInsertAnchorRef} mode={linkMode} />
         </div>
         <div className="editor-toolbar-group">
           <div className="editor-separator" />
           <AlignDropdownButton editor={editor} />
-        </div>
-        {/* The least used text tools; the quote is rare in a sbobina, so it folds with them. */}
-        <div className="editor-toolbar-group">
-          <div className="editor-separator" />
-          {strikeButton}
           <ScriptDropdownButton editor={editor} />
-          {quoteButton}
-          {clearFormattingButton}
+          <KebabMenu
+            icon={<Ellipsis className="h-4 w-4" />}
+            ariaLabel="Altra formattazione"
+            title="Altra formattazione"
+            buttonClassName="editor-insert-menu-button"
+            items={[
+              { label: 'Barrato', icon: <Strikethrough className="h-4 w-4" />, checked: editor.isActive('strike'), onClick: () => editor.chain().focus().toggleStrike().run() },
+              { label: 'Citazione', icon: <Quote className="h-4 w-4" />, checked: editor.isActive('blockquote'), onClick: () => editor.chain().focus().toggleBlockquote().run() },
+              { separator: true },
+              { label: 'Rimuovi formattazione', icon: <RemoveFormatting className="h-4 w-4" />, onClick: () => editor.chain().focus().clearDocumentFormatting().run() },
+            ]}
+          />
         </div>
         {zoomSelect && (
           <div className="editor-toolbar-group">

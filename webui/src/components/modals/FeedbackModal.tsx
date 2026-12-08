@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } 
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, CheckCircle2, Copy, ImagePlus, MessageSquareWarning, X } from 'lucide-react';
 import { APP_VERSION, BUG_REPORT_URL, SUPPORT_EMAIL } from '../../branding';
-import { DURATION, fade, fadeUp, modalCard } from '../../motion';
+import { fade, fadeUp, modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
 import { FeedbackImageError, MAX_FEEDBACK_IMAGES, encodeFeedbackImage, type FeedbackImage } from '../../feedback/images';
 import { rememberReport, reportExcerpt } from '../../feedback/history';
@@ -206,7 +206,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
     <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
       {/* The dimmed page fades in and out like Impostazioni's, not at once. */}
       <motion.div className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="feedback-backdrop"
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: DURATION.fast }} />
+        {...modalBackdrop} />
       {/* The form keeps one height (what it needs closed, within the screen): opening the tech
           preview, adding images or an error scroll its body instead of resizing the window. */}
       <motion.div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="feedback-dialog"
@@ -308,10 +308,10 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
                   </div>
                   <button type="button" role="switch" aria-checked={includeTech} aria-label="Allega informazioni tecniche" disabled={sending}
                     onClick={() => setIncludeTech(value => !value)}
-                    className={`touch-hit relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`touch-hit relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] disabled:opacity-50 disabled:cursor-not-allowed ${
                       includeTech ? 'bg-[var(--accent-bg)]' : 'bg-[var(--border-default)]'
                     }`}>
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-[var(--shadow-xs)] ring-0 transition duration-200 ease-in-out ${
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-[var(--shadow-xs)] ring-0 transition-transform duration-[var(--duration-state)] ease-[var(--ease-out)] ${
                       includeTech ? 'translate-x-5' : 'translate-x-0'
                     }`} />
                   </button>

@@ -7,9 +7,9 @@ import { Terminal } from 'lucide-react';
 export function ConsoleToggle({ open, onToggle, underProgress = false }: { open: boolean; onToggle: () => void; underProgress?: boolean }) {
   return (
     <div className={underProgress ? 'console-toggle-row is-under-progress' : 'console-toggle-row'}>
-      <button type="button" className="console-toggle" onClick={onToggle} data-testid="console-toggle">
+      <button type="button" className="console-toggle relative touch-hit" onClick={onToggle} data-testid="console-toggle">
         <Terminal size={14} aria-hidden="true" />
-        <span>{open ? 'Nascondi console' : 'Mostra console'}</span>
+        <span>{open ? 'Nascondi registro' : 'Registro attività'}</span>
       </button>
     </div>
   );

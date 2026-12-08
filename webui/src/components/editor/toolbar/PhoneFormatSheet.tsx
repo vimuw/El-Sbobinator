@@ -1,6 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
+import { motion, useDragControls } from 'motion/react';
 import { type ChainedCommands, type Editor as TiptapEditor } from '@tiptap/core';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Check, ChevronLeft, ChevronRight,
@@ -10,6 +10,7 @@ import {
 import { editorIsBold } from '../../../editorBold';
 import { setLastHighlightColor } from '../../../editorUtils';
 import { useEscapeToClose } from '../../../hooks/useEscapeToClose';
+import { EASE_DRAWER } from '../../../motion';
 import {
   COLOR_PALETTE, FONT_FAMILIES, HEADING_OPTIONS, HIGHLIGHT_COLORS, currentFontFamily, currentFontSize,
   currentHeading, setFontFamily, setFontSize, setHeading,
@@ -19,7 +20,8 @@ type SheetView = 'text' | 'paragraph' | 'style' | 'font' | 'color' | 'highlight'
 
 // It rises from the bottom and slides back down like the keyboard it replaces, with the curve of
 // iOS sheets. Like the rest of the app (MotionConfig in App.tsx) it moves even with reduced motion.
-const SHEET_TRANSITION = { duration: 0.22, ease: [0.32, 0.72, 0, 1] } as const;
+const SHEET_TRANSITION = { duration: 0.24, ease: EASE_DRAWER } as const;
+const SHEET_SNAP_SPRING = { type: 'spring', duration: 0.5, bounce: 0.15 } as const;
 
 const SUBVIEW_TITLES: Partial<Record<SheetView, string>> = {
   style: 'Stile',
@@ -54,7 +56,9 @@ export const PhoneFormatSheet = ({
   onClose: (refocus: boolean) => void;
 }) => {
   const [view, setView] = React.useState<SheetView>('text');
+  const [entered, setEntered] = React.useState(false);
   const sheetRef = React.useRef<HTMLDivElement>(null);
+  const dragControls = useDragControls();
   const tab: 'text' | 'paragraph' = view === 'paragraph' ? 'paragraph' : 'text';
 
   useEscapeToClose(true, () => onClose(true));
@@ -244,6 +248,9 @@ export const PhoneFormatSheet = ({
   };
 
   const subviewTitle = SUBVIEW_TITLES[view];
+  const startSheetDrag = (event: React.PointerEvent) => {
+    dragControls.start(event);
+  };
   return createPortal(
     <motion.div
       ref={sheetRef}
@@ -251,18 +258,32 @@ export const PhoneFormatSheet = ({
       role="dialog"
       aria-label="Formato"
       initial={{ y: '100%' }}
-      animate={{ y: 0, transition: SHEET_TRANSITION }}
+      animate={{ y: 0 }}
       exit={{ y: '100%', transition: SHEET_TRANSITION }}
+      transition={entered ? SHEET_SNAP_SPRING : SHEET_TRANSITION}
+      onAnimationComplete={() => setEntered(true)}
+      drag="y"
+      dragListener={false}
+      dragControls={dragControls}
+      dragConstraints={{ top: 0 }}
+      dragElastic={{ top: 0.12, bottom: 0.5 }}
+      dragSnapToOrigin
+      onDragEnd={(_, info) => {
+        if (info.offset.y > 72 || info.velocity.y > 110) onClose(false);
+      }}
     >
+      <div className="phone-format-handle" onPointerDown={startSheetDrag} aria-hidden="true">
+        <span className="phone-format-handle-pill" />
+      </div>
       {subviewTitle ? (
-        <div className="phone-format-header">
+        <div className="phone-format-header" onPointerDown={startSheetDrag}>
           <button type="button" className="editor-button" aria-label="Indietro" title="Indietro" onClick={() => setView('text')}>
             <ChevronLeft className="h-4 w-4" />
           </button>
           <span className="phone-format-title">{subviewTitle}</span>
         </div>
       ) : (
-        <div className="phone-format-tabs" role="tablist">
+        <div className="phone-format-tabs" role="tablist" onPointerDown={startSheetDrag}>
           <button type="button" role="tab" aria-selected={tab === 'text'} className={`phone-format-tab${tab === 'text' ? ' is-active' : ''}`} onClick={() => setView('text')}>Testo</button>
           <button type="button" role="tab" aria-selected={tab === 'paragraph'} className={`phone-format-tab${tab === 'paragraph' ? ' is-active' : ''}`} onClick={() => setView('paragraph')}>Paragrafo</button>
         </div>

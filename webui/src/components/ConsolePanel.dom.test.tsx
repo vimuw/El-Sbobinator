@@ -116,7 +116,7 @@ describe('ConsolePanel', () => {
 
   it('shows Console heading', () => {
     render(<ConsolePanel consoleLogs={[]} lastConsoleMessage="" appState="idle" />);
-    expect(screen.getByText('Console')).toBeTruthy();
+    expect(screen.getByText('Registro attività')).toBeTruthy();
   });
 
   it('expands when expand button is clicked and shows log entries', () => {

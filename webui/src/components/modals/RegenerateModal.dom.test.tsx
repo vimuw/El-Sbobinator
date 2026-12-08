@@ -70,6 +70,48 @@ describe('RegenerateModal', () => {
     expect(onAnswer).toHaveBeenCalledWith(false);
   });
 
+  // Regression: the prompt had no Tab trap of its own, so Tab past its last button reached the
+  // page behind, and closing it left the focus nowhere.
+  it('keeps Tab inside the prompt and gives the focus back to the control it came from', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      const prompt = { filename: 'x.mp3', mode: 'completed' as const };
+      const { rerender } = render(<RegenerateModal prompt={prompt} onAnswer={vi.fn()} onDismiss={vi.fn()} />);
+      expect(document.activeElement).toBe(screen.getByRole('alertdialog'));
+
+      const close = screen.getByLabelText('Chiudi finestra');
+      const regenerate = screen.getByRole('button', { name: 'Rigenera da zero' });
+      regenerate.focus();
+      expect(fireEvent.keyDown(regenerate, { key: 'Tab' })).toBe(false);
+      expect(document.activeElement).toBe(close);
+      expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
+      expect(document.activeElement).toBe(regenerate);
+
+      rerender(<RegenerateModal prompt={null} onAnswer={vi.fn()} onDismiss={vi.fn()} />);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
+  // Regression: Impostazioni also closes on a window-level Escape, so one Escape on the prompt
+  // shown above it closed both.
+  it('takes Escape for itself, leaving the dialog beneath open', () => {
+    const onDismiss = vi.fn();
+    const beneath = vi.fn();
+    window.addEventListener('keydown', beneath);
+    try {
+      render(<RegenerateModal prompt={{ filename: 'x.mp3', mode: 'resume' }} onAnswer={vi.fn()} onDismiss={onDismiss} />);
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Riprendi' }), { key: 'Escape' });
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(beneath).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', beneath);
+    }
+  });
+
   it('calls onDismiss when X button is clicked', () => {
     const onDismiss = vi.fn();
     render(

@@ -209,7 +209,7 @@ describe('SettingsModal — save behavior', () => {
   it('lets the mobile content column shrink so the footer remains inside the modal', () => {
     render(<SettingsModal {...makeProps()} />);
 
-    const footer = screen.getByText('Salva e Chiudi').closest('.modal-footer');
+    const footer = screen.getByRole('button', { name: 'Chiudi' }).closest('.modal-footer');
     const contentColumn = footer?.parentElement;
 
     expect(contentColumn?.className).toContain('min-h-0');
@@ -275,11 +275,23 @@ describe('SettingsModal — save behavior', () => {
     expect(screen.getByRole('button', { name: 'Generale' }).getAttribute('aria-current')).toBeNull();
   });
 
+  const renderDirtySettings = (overrides: MakePropsOverrides = {}) => {
+    const props = makeProps(overrides);
+    const rendered = render(<SettingsModal {...props} />);
+    rendered.rerender(
+      <SettingsModal
+        {...props}
+        models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }}
+      />,
+    );
+    return rendered;
+  };
+
   it('missing bridge: modal stays open, inline error displayed, console notified', async () => {
     const onClose = vi.fn();
     const appendConsole = vi.fn();
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} appendConsole={appendConsole} />);
+    renderDirtySettings({ onClose, appendConsole });
 
     await act(async () => {
       fireEvent.click(screen.getByText('Salva e Chiudi'));
@@ -298,7 +310,7 @@ describe('SettingsModal — save behavior', () => {
     setPywebview({ save_settings: mockSave });
     const onClose = vi.fn();
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    renderDirtySettings({ onClose });
 
     await act(async () => {
       fireEvent.click(screen.getByText('Salva e Chiudi'));
@@ -313,7 +325,7 @@ describe('SettingsModal — save behavior', () => {
     setPywebview({ save_settings: mockSave });
     const onClose = vi.fn();
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    renderDirtySettings({ onClose });
 
     await act(async () => {
       fireEvent.click(screen.getByText('Salva e Chiudi'));
@@ -329,7 +341,7 @@ describe('SettingsModal — save behavior', () => {
     const onClose = vi.fn();
     const onSettingsSaved = vi.fn().mockResolvedValue(undefined);
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} onSettingsSaved={onSettingsSaved} />);
+    renderDirtySettings({ onClose, onSettingsSaved });
 
     await act(async () => {
       fireEvent.click(screen.getByText('Salva e Chiudi'));
@@ -375,7 +387,7 @@ describe('SettingsModal — save behavior', () => {
     let resolveSave!: (value: { ok: boolean }) => void;
     setPywebview({ save_settings: vi.fn(() => new Promise(resolve => { resolveSave = resolve; })) });
     const onClose = vi.fn();
-    render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    renderDirtySettings({ onClose });
     await act(async () => { fireEvent.click(screen.getByText('Salva e Chiudi')); });
 
     fireEvent.click(screen.getByTestId('settings-backdrop'));
@@ -398,7 +410,7 @@ describe('SettingsModal — save behavior', () => {
     setPywebview({ save_settings: mockSave });
     const onClose = vi.fn();
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    renderDirtySettings({ onClose });
 
     const button = screen.getByText('Salva e Chiudi');
     fireEvent.click(button);
@@ -417,7 +429,7 @@ describe('SettingsModal — save behavior', () => {
     setPywebview({ save_settings: mockSave });
     const onClose = vi.fn();
 
-    const { container } = render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    const { container } = renderDirtySettings({ onClose });
 
     fireEvent.click(screen.getByText('Salva e Chiudi'));
 
@@ -436,7 +448,7 @@ describe('SettingsModal — save behavior', () => {
     setPywebview({ save_settings: mockSave });
     const onClose = vi.fn();
 
-    render(<SettingsModal {...makeProps()} onClose={onClose} />);
+    renderDirtySettings({ onClose });
 
     fireEvent.click(screen.getByText('Salva e Chiudi'));
 
@@ -557,6 +569,75 @@ describe('SettingsModal — main-section interactions', () => {
   });
 });
 
+describe('SettingsModal — keyboard in the dialogs it opens', () => {
+  afterEach(() => {
+    setHostCapabilities(DEFAULT_CAPABILITIES);
+  });
+
+  /** Fires Tab like a browser: returns whether a handler took the key (prevented its default move). */
+  const pressTab = (target: Element, shiftKey = false) => !fireEvent.keyDown(target, { key: 'Tab', shiftKey });
+
+  it('leaves Tab inside "Rimuovi chiave API", so "Rimuovi" stays reachable', () => {
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni chiave principale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi chiave' }));
+
+    const confirm = screen.getByRole('alertdialog', { name: 'Rimuovi chiave API' });
+    const cancel = within(confirm).getByRole('button', { name: 'Annulla' });
+    const remove = within(confirm).getByRole('button', { name: 'Rimuovi' });
+    expect(document.activeElement).toBe(cancel);
+
+    // Between the confirm's own controls the browser moves the focus: nobody takes the key.
+    expect(pressTab(cancel)).toBe(false);
+    expect(document.activeElement).toBe(cancel);
+
+    // At the confirm's edges its own trap wraps, and the Settings card behind keeps out.
+    remove.focus();
+    expect(pressTab(remove)).toBe(true);
+    expect(confirm.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Chiudi finestra' }));
+  });
+
+  it('leaves Tab inside "Segnala un problema" opened from Assistenza', async () => {
+    setHostCapabilities({ ...DEFAULT_CAPABILITIES, reportByEmail: false });
+    render(<SettingsModal {...makeProps()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Assistenza/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Segnala un problema' }));
+    });
+
+    const feedback = screen.getByTestId('feedback-dialog');
+    const message = feedback.querySelector<HTMLElement>('[data-autofocus]')!;
+    expect(document.activeElement).toBe(message);
+
+    expect(pressTab(message)).toBe(false);
+    expect(document.activeElement).toBe(message);
+
+    // "Annulla" is the last enabled control while "Invia" waits for a message: the form wraps it.
+    const cancel = within(feedback).getByRole('button', { name: 'Annulla' });
+    cancel.focus();
+    expect(pressTab(cancel)).toBe(true);
+    expect(feedback.contains(document.activeElement)).toBe(true);
+  });
+
+  it('traps Tab in the Settings card again once the confirm has closed', () => {
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890' })} />);
+    const settings = screen.getByRole('dialog');
+    fireEvent.click(screen.getByRole('button', { name: 'Opzioni chiave principale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rimuovi chiave' }));
+    const confirm = screen.getByRole('alertdialog', { name: 'Rimuovi chiave API' });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Annulla' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    onTestFinished(() => outside.remove());
+    outside.focus();
+    expect(pressTab(outside)).toBe(true);
+    expect(settings.contains(document.activeElement)).toBe(true);
+  });
+});
+
 describe('SettingsModal — model section', () => {
   it('shows the 3.6 Flash default badge and the "Più lento" note of the slower models', async () => {
     const models = [
@@ -577,10 +658,10 @@ describe('SettingsModal — model section', () => {
     });
     expect(screen.getByText('Modello di trascrizione')).toBeTruthy();
     const trigger = screen.getByRole('button', { name: /Gemini 3.6 Flash/i });
-    // The closed select shows only the choice; the Default badge appears while choosing
-    expect(trigger.textContent).not.toContain('Default');
+    // The closed select shows only the choice; the Predefinito badge appears while choosing
+    expect(trigger.textContent).not.toContain('Predefinito');
     fireEvent.click(trigger);
-    const selectedOption = screen.getByRole('option', { name: /^Gemini 3.6 Flash.*Default/i });
+    const selectedOption = screen.getByRole('option', { name: /^Gemini 3.6 Flash.*Predefinito/i });
     expect(selectedOption.getAttribute('aria-selected')).toBe('true');
     expect(selectedOption.textContent).not.toContain('Più lento');
     expect(screen.getAllByRole('option')).toHaveLength(3);
@@ -645,6 +726,63 @@ describe('SettingsModal — tabs and footer', () => {
     });
     expect(screen.getByRole('button', { name: 'Salva e Chiudi' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Annulla' })).toBeTruthy();
+  });
+
+  it('says in the footer of the other tabs that Generale has unsaved edits, and marks the Generale tab', async () => {
+    const props = makeProps();
+    const { rerender } = render(<SettingsModal {...props} />);
+    expect(screen.queryByLabelText('Modifiche non salvate')).toBeNull();
+
+    rerender(<SettingsModal {...props} models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }} />);
+    // On Generale the edits are in sight: no footer note, only the dot on its tab.
+    expect(screen.getByLabelText('Modifiche non salvate')).toBeTruthy();
+    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+
+    for (const tab of ['Archiviazione', 'Assistenza']) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: tab }));
+      });
+      expect(screen.getByText('Modifiche in Generale non ancora salvate.')).toBeTruthy();
+    }
+
+    // A click outside swaps it for the shared unsaved-changes hint instead of showing both.
+    fireEvent.click(screen.getByTestId('settings-backdrop'));
+    expect(screen.getByText(UNSAVED_CHANGES_HINT)).toBeTruthy();
+    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+  });
+
+  it('keeps the footer note away when nothing in Generale is pending', async () => {
+    render(<SettingsModal {...makeProps()} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Assistenza' }));
+    });
+    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+  });
+
+  it('switches the theme from Aspetto in Generale, naming the current one and the one the button gives', () => {
+    const setMode = vi.fn();
+    const { rerender } = render(<SettingsModal {...makeProps()} theme={{ mode: 'light', setMode }} />);
+    expect(screen.getByText('Aspetto')).toBeTruthy();
+    expect(screen.getByText('Tema attuale: Chiaro.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tema scuro' }));
+    expect(setMode).toHaveBeenCalledTimes(1);
+    const toggle = setMode.mock.calls[0][0] as (prev: 'light' | 'dark') => 'light' | 'dark';
+    expect(toggle('light')).toBe('dark');
+    expect(toggle('dark')).toBe('light');
+
+    rerender(<SettingsModal {...makeProps()} theme={{ mode: 'dark', setMode }} />);
+    expect(screen.getByText('Tema attuale: Scuro.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tema chiaro' })).toBeTruthy();
+    // The theme applies at once: it is not a pending edit that Annulla would undo.
+    expect(screen.queryByRole('button', { name: 'Salva e Chiudi' })).toBeNull();
+    expect(screen.queryByLabelText('Modifiche non salvate')).toBeNull();
+  });
+
+  it('leaves Aspetto out when the host gives no theme control', () => {
+    render(<SettingsModal {...makeProps()} />);
+    expect(screen.queryByText('Aspetto')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Tema (scuro|chiaro)$/ })).toBeNull();
   });
 
   it('renders sidebar tabs in the correct order: Generale, Archiviazione, Assistenza', () => {

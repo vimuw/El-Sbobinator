@@ -1,7 +1,7 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import { AnimatePresence, motion, useSpring, useTransform } from 'motion/react';
-import { DURATION, EASE_IN, EASE_OUT, enterTransition, staggerContainer, staggerItem } from '../motion';
+import { DURATION, EASE_OUT, enterTransition, exitTransition, staggerContainer, staggerItem } from '../motion';
 import {
   AudioLines,
   Bot,
@@ -23,6 +23,7 @@ import {
 import { formatLectureMinutes, shortModelName } from '../utils';
 import type { AppStatus, ProcessingWarning, WorkCounts } from '../appState';
 import { MascotSvg, type MascotMood, type MascotProp } from './MascotSvg';
+import { TooltipGroupProvider, useTooltipGroup } from './TooltipGroup';
 import {
   COMPLETED_PHASE,
   NOTICE_PREFIX,
@@ -207,11 +208,14 @@ function DrawnCheck() {
 
 const formatPercent = (latest: number) => `${Math.round(Math.min(100, Math.max(0, latest)))}%`;
 
-// Percent counts up smoothly instead of jumping; overdamped so it never passes the target.
-function ProgressNumber({ value }: { value: number }) {
+// Percent counts up smoothly instead of jumping; snaps straight to 100% on completion flash.
+function ProgressNumber({ value, snap = false }: { value: number; snap?: boolean }) {
   const spring = useSpring(value, { stiffness: 90, damping: 30 });
   const text = useTransform(spring, formatPercent);
-  useEffect(() => { spring.set(value); }, [spring, value]);
+  useEffect(() => {
+    if (snap && typeof spring.jump === 'function') spring.jump(value);
+    else spring.set(value);
+  }, [spring, value, snap]);
   return <motion.span>{text}</motion.span>;
 }
 
@@ -430,14 +434,33 @@ function StepCheck({ draw, color }: { draw: boolean; color: string }) {
 }
 
 function StepLabel({ state, label, accentColor, tooltip, live = false, settled = false }: { state: StepState; label: string; accentColor: string; tooltip: string; live?: boolean; settled?: boolean }) {
+  const id = useId();
+  const group = useTooltipGroup();
+  const [instant, setInstant] = useState(false);
+
+  const handleEnter = () => {
+    setInstant(group?.isWarm(id) ?? false);
+    group?.open(id);
+  };
+  const handleLeave = () => {
+    setInstant(group?.hasActivePeer(id) ?? false);
+    group?.close(id);
+  };
+
+  useEffect(() => () => { group?.close(id); }, [group, id]);
+
   const color = state === 'active' ? accentColor : state === 'done' ? 'var(--text-secondary)' : 'var(--text-muted)';
   return (
     <span
       className="processing-step-label group relative inline-flex min-w-0"
       tabIndex={0}
       aria-label={`${label}. ${tooltip}`}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+      onFocus={handleEnter}
+      onBlur={handleLeave}
     >
-      <span className={`flex cursor-help items-center gap-1 truncate text-xs ${state === 'active' ? 'font-semibold' : 'font-medium'}`} style={{ color, transition: 'color 0.2s ease-out' }}>
+      <span className={`flex cursor-help items-center gap-1 truncate text-xs ${state === 'active' ? 'font-semibold' : 'font-medium'}`} style={{ color, transition: 'color var(--duration-base) var(--ease-out)' }}>
         {state === 'done' && <StepCheck draw={settled} color={accentColor} />}
         {state === 'active' && live && (
           <span className="relative mr-0.5 flex h-1.5 w-1.5 shrink-0" aria-hidden="true" data-testid="step-live-dot">
@@ -449,12 +472,13 @@ function StepLabel({ state, label, accentColor, tooltip, live = false, settled =
       </span>
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-48 -translate-x-1/2 translate-y-1 rounded-xl border px-3 py-2 text-left text-caption leading-snug opacity-0 transition-all duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-48 -translate-x-1/2 translate-y-1 rounded-xl border px-3 py-2 text-left text-caption leading-snug opacity-0 transition-[opacity,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
         style={{
           background: 'var(--bg-floating)',
           borderColor: 'var(--border-floating)',
           color: 'var(--text-secondary)',
           boxShadow: 'var(--shadow-floating)',
+          transitionDuration: instant ? '0ms' : undefined,
         }}
       >
         {tooltip}
@@ -613,7 +637,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
       <div className="relative z-10 flex flex-col items-center gap-6 text-center">
         <motion.div {...staggerItem} className="flex w-full flex-col items-center gap-4">
           <span className="processing-hero-icon-wrap">
-            <span className={`processing-hero-glow${isLive ? ' is-live' : ''}`} style={{ background: accentSubtle }} aria-hidden="true" />
+            <span className={`processing-hero-glow${isLive ? ' is-live' : ''}`} style={{ '--hero-glow-color': accentColor } as React.CSSProperties} aria-hidden="true" />
             {kind === 'cancel' ? (
               <span className="processing-hero-icon" style={{ background: accentSubtle, color: accentColor }}>
                 <span className="flex"><XCircle className={ICON_CLASS} /></span>
@@ -642,7 +666,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
                 key={title}
                 initial={{ opacity: 0, y: 4, filter: 'blur(4px)' }}
                 animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition() }}
-                exit={{ opacity: 0, filter: 'blur(4px)', transition: { duration: DURATION.fast, ease: EASE_IN } }}
+                exit={{ opacity: 0, filter: 'blur(4px)', transition: exitTransition }}
                 className="processing-hero-title inline-flex items-center justify-center gap-2"
                 data-testid="processing-step-title"
               >
@@ -664,7 +688,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
 
         <motion.div {...staggerItem} className="flex flex-col items-center gap-2">
           <span className="processing-hero-percent" style={{ color: accentColor }} data-testid="progress-percent">
-            <ProgressNumber value={activeProgress} />
+            <ProgressNumber value={activeProgress} snap={kind === 'success'} />
           </span>
           {completionCaption && (
             <span
@@ -686,7 +710,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             aria-valuemax={100}
             aria-valuenow={activeProgress}
             aria-valuetext={progressValueDetail ? `${formatPercent(activeProgress)} — ${progressValueDetail}` : formatPercent(activeProgress)}
-            style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity 0.3s' }}
+            style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity var(--duration-base) var(--ease-out)' }}
           >
             {STEPS.map(({ key, span }) => {
               const state = stepperState?.[key] ?? 'pending';
@@ -698,8 +722,8 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               return (
                 <div
                   key={key}
-                  className={`phase-segment${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
-                  style={{ '--segment-accent': accentColor, flexGrow: span[1] - span[0] } as React.CSSProperties}
+                  className={`phase-segment${state === 'active' && isLive ? ' is-live' : ''}${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
+                  style={{ '--segment-accent': accentColor, '--fill-fraction': fraction, flexGrow: span[1] - span[0] } as React.CSSProperties}
                   data-testid={`phase-segment-${key}`}
                   data-state={state}
                   data-waiting={waitingStep === key || undefined}
@@ -708,7 +732,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
                     className={`phase-segment-fill${state === 'active' && isLive ? ' is-live' : ''}${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
                     style={{ background: state === 'active' && isLive ? ACTIVE_FILL : accentColor }}
                     initial={false}
-                    animate={{ width: `${fraction * 100}%` }}
+                    animate={{ scaleX: fraction }}
                     transition={
                       state === 'done' && settledStep === key && handingOff
                         ? enterTransition(HANDOFF_SECS)
@@ -722,21 +746,23 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             })}
           </div>
           {stepperState && (
-            <div className="flex gap-1.5">
-              {/* Each label sits centred under its segment, with the same width. */}
-              {STEPS.map(({ key, label, span }) => (
-                <div key={key} className="flex min-w-0 basis-0 justify-center" style={{ flexGrow: span[1] - span[0] }}>
-                  <StepLabel
-                    state={stepperState[key]}
-                    label={label}
-                    accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
-                    tooltip={STEP_TOOLTIPS[key]}
-                    live={isLive}
-                    settled={settledStep === key}
-                  />
-                </div>
-              ))}
-            </div>
+            <TooltipGroupProvider>
+              <div className="flex gap-1.5">
+                {/* Each label sits centred under its segment, with the same width. */}
+                {STEPS.map(({ key, label, span }) => (
+                  <div key={key} className="flex min-w-0 basis-0 justify-center" style={{ flexGrow: span[1] - span[0] }}>
+                    <StepLabel
+                      state={stepperState[key]}
+                      label={label}
+                      accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
+                      tooltip={STEP_TOOLTIPS[key]}
+                      live={isLive}
+                      settled={settledStep === key}
+                    />
+                  </div>
+                ))}
+              </div>
+            </TooltipGroupProvider>
           )}
         </motion.div>
 
@@ -746,7 +772,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               key="notice"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto', transition: enterTransition() }}
-              exit={{ opacity: 0, height: 0, transition: { duration: DURATION.fast, ease: EASE_IN } }}
+              exit={{ opacity: 0, height: 0, transition: exitTransition }}
               className="-my-1 w-full max-w-2xl overflow-hidden py-1 text-left"
             >
               {notice
@@ -773,7 +799,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               <div
                 className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums"
                 data-testid="processing-meta"
-                style={{ color: 'var(--text-secondary)', opacity: isDimmed ? 0.6 : 1, transition: 'opacity 0.3s' }}
+                style={{ color: 'var(--text-secondary)', opacity: isDimmed ? 0.6 : 1, transition: 'opacity var(--duration-base) var(--ease-out)' }}
               >
                 {metaItems.map(({ icon, label }, index) => (
                   <span key={index} className="flex items-center gap-1.5">

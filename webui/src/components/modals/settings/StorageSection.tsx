@@ -110,14 +110,26 @@ const partColor = (index: number) => PART_COLORS[index % PART_COLORS.length];
 function WebUsageSummary({ info, onShowKeptAudio }: { info: WebSessionInfo; onShowKeptAudio?: () => void }) {
   const parts = info.usage_breakdown ?? [];
   const used = parts.reduce((sum, part) => sum + part.bytes, 0);
+  const hasNonSessionBytes = parts.some(
+    part => part.bytes > 0 && part.kind !== 'session_audio' && !/sbobin/i.test(part.label),
+  );
   return (
-    <div data-testid="storage-usage" className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-3 space-y-3">
+    <div data-testid="storage-usage" className="rounded-lg bg-[var(--bg-panel)] p-3 space-y-3">
       {/* One headline figure read as a sentence, then a bar across the card showing what it is made of. */}
       <p className="flex flex-wrap items-baseline gap-x-2 min-w-0">
         <span data-testid="storage-total" className="text-2xl font-bold leading-tight text-[var(--text-primary)] tabular-nums">{formatSize(info.total_bytes)}</span>
         <span className="text-xs text-[var(--text-secondary)]">
-          occupati da <span data-testid="storage-count" className="font-semibold text-[var(--text-primary)] tabular-nums">{info.total_sessions}</span>
-          {info.total_sessions === 1 ? ' sbobina' : ' sbobine'}
+          {hasNonSessionBytes ? (
+            <>
+              occupati nel browser (<span data-testid="storage-count" className="font-semibold text-[var(--text-primary)] tabular-nums">{info.total_sessions}</span>
+              {info.total_sessions === 1 ? ' sbobina' : ' sbobine'} e file in coda)
+            </>
+          ) : (
+            <>
+              occupati da <span data-testid="storage-count" className="font-semibold text-[var(--text-primary)] tabular-nums">{info.total_sessions}</span>
+              {info.total_sessions === 1 ? ' sbobina' : ' sbobine'}
+            </>
+          )}
         </span>
       </p>
       {parts.length > 0 && (

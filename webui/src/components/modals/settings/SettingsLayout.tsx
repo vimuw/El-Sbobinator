@@ -214,7 +214,7 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ tone, children, title, minor = false }: StatusBadgeProps) {
   const size = minor
-    ? 'text-micro font-medium px-2'
+    ? 'text-caption font-medium px-2'
     : 'text-caption font-semibold px-2.5';
   return (
     <span

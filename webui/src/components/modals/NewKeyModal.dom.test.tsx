@@ -104,6 +104,49 @@ describe('NewKeyModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // Regression: the prompt had no Tab trap of its own, so Tab past "Continua" reached the page
+  // behind, and the input's autoFocus hid the control to return to on close.
+  it('keeps Tab inside the prompt and gives the focus back to the control it came from', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    try {
+      opener.focus();
+      const { rerender } = render(<NewKeyModal isOpen onClose={vi.fn()} />);
+      const input = screen.getByPlaceholderText('Incolla qui la nuova API Key...');
+      expect(document.activeElement).toBe(input);
+
+      fireEvent.change(input, { target: { value: 'AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345' } });
+      const close = screen.getByLabelText('Chiudi finestra');
+      const proceed = screen.getByRole('button', { name: 'Continua' });
+      proceed.focus();
+      expect(fireEvent.keyDown(proceed, { key: 'Tab' })).toBe(false);
+      expect(document.activeElement).toBe(close);
+      expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false);
+      expect(document.activeElement).toBe(proceed);
+
+      rerender(<NewKeyModal isOpen={false} onClose={vi.fn()} />);
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
+  // Regression: Impostazioni also closes on a window-level Escape, so one Escape on the prompt
+  // shown above it closed both.
+  it('takes Escape for itself, leaving the dialog beneath open', () => {
+    const onClose = vi.fn();
+    const beneath = vi.fn();
+    window.addEventListener('keydown', beneath);
+    try {
+      render(<NewKeyModal isOpen onClose={onClose} />);
+      fireEvent.keyDown(screen.getByPlaceholderText('Incolla qui la nuova API Key...'), { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(beneath).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', beneath);
+    }
+  });
+
   it('resets input when modal reopens', () => {
     const { rerender } = render(<NewKeyModal isOpen onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText('Incolla qui la nuova API Key...'), {

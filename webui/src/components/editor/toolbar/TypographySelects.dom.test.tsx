@@ -181,16 +181,14 @@ describe('TypographySelects', () => {
     } finally { editor.destroy(); }
   });
 
-  it('closes an open dropdown with a short exit, like the other menus, then removes it', async () => {
+  it('closes an open dropdown immediately on Escape (100+/day editor surface)', () => {
     const { editor } = createMockEditor();
     render(<FontFamilySelect editor={editor as unknown as TiptapEditor} />);
     fireEvent.click(screen.getByTitle('Carattere'));
     const panel = document.querySelector<HTMLElement>('.font-family-dropdown-panel')!;
-    fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(panel.isConnected).toBe(true);
-    expect(panel.classList.contains('popover-closing')).toBe(true);
-    expect(panel.hasAttribute('inert')).toBe(true);
-    await waitFor(() => expect(panel.isConnected).toBe(false));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(panel.isConnected).toBe(false);
   });
 
   it('closes an open dropdown on Esc without reaching the editor page', async () => {
