@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, X } from 'lucide-react';
 import { modalBackdrop, modalCard } from '../../motion';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 
 interface ConfirmActionModalProps {
   isOpen: boolean;
@@ -25,21 +26,15 @@ export function ConfirmActionModal({
 }: ConfirmActionModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
 
+  // The shared trap (Tab inside, focus back to the opener, stepping aside for a dialog on top);
+  // declared first, so it records the opener before "Annulla" takes the focus.
+  useDialogFocusTrap(dialogRef, isOpen, { autoFocus: false });
+
   useEffect(() => {
-    if (!isOpen) return;
-
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancelButtonRef.current?.focus();
-
-    return () => {
-      previousFocusRef.current?.focus();
-      previousFocusRef.current = null;
-    };
+    if (isOpen) cancelButtonRef.current?.focus();
   }, [isOpen]);
 
   useEffect(() => {
@@ -56,34 +51,6 @@ export function ConfirmActionModal({
     return () => window.removeEventListener('keydown', handleWindowKeyDown, true);
   }, [isOpen, onClose]);
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Tab' || !dialogRef.current) return;
-
-    const focusableElements = Array.from(
-      dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter(element => !element.hasAttribute('hidden'));
-
-    if (focusableElements.length === 0) {
-      event.preventDefault();
-      dialogRef.current.focus();
-      return;
-    }
-
-    const firstElement = focusableElements[0];
-    const lastElement = focusableElements[focusableElements.length - 1];
-    const activeElement = document.activeElement;
-
-    if (event.shiftKey && (activeElement === firstElement || !dialogRef.current.contains(activeElement))) {
-      event.preventDefault();
-      lastElement.focus();
-    } else if (!event.shiftKey && (activeElement === lastElement || !dialogRef.current.contains(activeElement))) {
-      event.preventDefault();
-      firstElement.focus();
-    }
-  };
-
   const content = (
     <AnimatePresence>
       {isOpen && (
@@ -99,13 +66,12 @@ export function ConfirmActionModal({
             aria-labelledby={titleId}
             aria-describedby={descriptionId}
             tabIndex={-1}
-            onKeyDown={handleKeyDown}
             {...modalCard}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             <div className="modal-header">
               <div className="flex items-center gap-3 min-w-0">
-                <AlertTriangle className="w-5 h-5 shrink-0 text-[var(--error-text)]" />
+                <AlertTriangle className="w-5 h-5 shrink-0 text-[var(--error-text)]" aria-hidden="true" />
                 <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
                   {title}
                 </h2>
@@ -115,7 +81,7 @@ export function ConfirmActionModal({
                 className="icon-button modal-icon-button"
                 aria-label="Chiudi finestra"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             <div className="modal-body">

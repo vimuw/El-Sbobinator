@@ -67,9 +67,9 @@ describe('move destination dialog', () => {
     expect(onConfirm).not.toHaveBeenCalled();
     const confirm = screen.getByRole('button', { name: 'Sposta qui' });
     confirm.focus();
-    fireEvent.keyDown(window, { key: 'Tab' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Nascondi titoli' }));
-    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(confirm);
     fireEvent.click(screen.getByRole('button', { name: 'Nascondi titoli' }));
     expect(screen.queryByRole('list', { name: 'Sbobine selezionate' })).toBeNull();
@@ -81,8 +81,8 @@ describe('move destination dialog', () => {
     render(<MoveToFolderModal folders={folders} onClose={onClose} onConfirm={vi.fn()} />);
     const close = screen.getByRole('button', { name: 'Chiudi finestra' });
     const confirm = screen.getByRole('button', { name: 'Sposta qui' });
-    confirm.focus(); fireEvent.keyDown(window, { key: 'Tab' }); expect(document.activeElement).toBe(close);
-    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true }); expect(document.activeElement).toBe(confirm);
+    confirm.focus(); fireEvent.keyDown(document.activeElement!, { key: 'Tab' }); expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true }); expect(document.activeElement).toBe(confirm);
     fireEvent.keyDown(window, { key: 'Escape' }); expect(onClose).toHaveBeenCalledOnce();
   });
 

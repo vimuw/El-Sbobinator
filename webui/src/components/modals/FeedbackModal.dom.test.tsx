@@ -149,6 +149,30 @@ describe('FeedbackModal', () => {
     expect(send.mock.calls[0][0]).toMatchObject({ kind: 'idea', techReport: undefined, email: undefined });
   });
 
+  it('keeps Tab inside with the shared trap, and gives the focus back to the opener on close', () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    try {
+      const onClose = vi.fn();
+      const { unmount } = render(<FeedbackModal onClose={onClose} send={vi.fn()} loadReport={async () => REPORT} />);
+      // The description takes the focus first, as before.
+      expect(document.activeElement).toBe(screen.getByLabelText('Descrizione'));
+      const close = screen.getByRole('button', { name: 'Chiudi finestra' });
+      const cancel = screen.getByRole('button', { name: 'Annulla' });
+      // "Invia" is off with nothing written: "Annulla" is the last stop, and Tab wraps to the X.
+      cancel.focus();
+      fireEvent.keyDown(document, { key: 'Tab' });
+      expect(document.activeElement).toBe(close);
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(cancel);
+      unmount();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
+
   it('keeps the form one height when the tech preview opens, and lets the thanks shrink', async () => {
     setup();
     const dialog = screen.getByTestId('feedback-dialog');
