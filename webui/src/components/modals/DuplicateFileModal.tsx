@@ -1,9 +1,10 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, Info, X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
 import type { FileItem } from '../../appState';
 import { modalBackdrop, modalCard } from '../../motion';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 
 export type AlreadyProcessedMatch =
   | { source: 'done'; existingFile: FileItem; incoming: FileItem }
@@ -22,16 +23,21 @@ interface DuplicateFileModalProps {
 
 export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateFileModalProps) {
   const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(dialogRef, prompt !== null);
   useEffect(() => {
     if (!prompt) return;
+    // Captured and stopped here: the prompt sits above Impostazioni and the editor, whose own
+    // window listeners would otherwise close them on the same Escape.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onDismiss();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [prompt, onDismiss]);
 
   return (
@@ -44,9 +50,11 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
           />
           <motion.div
             {...modalCard}
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
+            tabIndex={-1}
             className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
           >
             {prompt.kind === 'in-queue' ? (
