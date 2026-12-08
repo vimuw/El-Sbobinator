@@ -214,6 +214,26 @@ export function EditorFullPage({
     };
   }, []);
 
+  // The control that opened the editor (a session card, "Apri") gets the focus back on close.
+  // The page behind is inert meanwhile, which only blurs it; App lifts inert in the same commit
+  // that closes the editor, before this effect's cleanup runs.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const isOpen = previewContent !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    const root = rootRef.current;
+    return () => {
+      // Only when the focus is still in the editor or was dropped: never pull it out of elsewhere.
+      const current = document.activeElement;
+      const focusLeftInEditor = !current || current === document.body || Boolean(root?.contains(current));
+      if (focusLeftInEditor && opener?.isConnected && !opener.closest('[inert]')) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [isOpen]);
+
   const [confirmDiscardClose, setConfirmDiscardClose] = useState(false);
 
   const {
@@ -372,6 +392,7 @@ export function EditorFullPage({
     <AnimatePresence>
       {previewContent !== null && (
         <motion.div
+          ref={rootRef}
           className="editor-fullpage"
           style={keyboard.bottom ? { top: keyboard.top, bottom: keyboard.bottom } : undefined}
           initial={{ opacity: 0 }}

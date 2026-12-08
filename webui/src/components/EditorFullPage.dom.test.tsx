@@ -229,6 +229,31 @@ describe('EditorFullPage autosave', () => {
     expect(saveHtmlContent).toHaveBeenCalledWith('/sessions/out.html', '<p>changed content</p>', expect.any(Number));
   });
 
+  // Regression: closing the editor left the focus on <body>, so the keyboard restarted from the
+  // top of the page instead of the session card or "Apri" that opened it.
+  it('gives the focus back to the control that opened it on close, unless it moved elsewhere', async () => {
+    const opener = document.createElement('button');
+    const elsewhere = document.createElement('button');
+    document.body.append(opener, elsewhere);
+    try {
+      opener.focus();
+      const { rerender } = render(<EditorFullPage {...baseProps} />);
+      await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+      screen.getByRole('button', { name: 'Torna indietro' }).focus();
+      rerender(<EditorFullPage {...baseProps} previewContent={null} />);
+      expect(document.activeElement).toBe(opener);
+
+      rerender(<EditorFullPage {...baseProps} />);
+      await waitFor(() => expect(screen.getByTestId('rich-text-editor')).toBeTruthy());
+      elsewhere.focus();
+      rerender(<EditorFullPage {...baseProps} previewContent={null} />);
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      opener.remove();
+      elsewhere.remove();
+    }
+  });
+
   it('asks before discarding on Escape when the save fails; Escape again closes only the confirm', async () => {
     const onClose = vi.fn();
     const saveHtmlContent = vi.fn().mockResolvedValue({ ok: false, saved: false, error: 'quota' });
