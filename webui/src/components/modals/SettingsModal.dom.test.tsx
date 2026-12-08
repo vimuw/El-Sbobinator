@@ -759,21 +759,23 @@ describe('SettingsModal — tabs and footer', () => {
     expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
   });
 
-  it('switches the theme from Aspetto in Generale, naming the current one and the one the button gives', () => {
-    const setMode = vi.fn();
-    const { rerender } = render(<SettingsModal {...makeProps()} theme={{ mode: 'light', setMode }} />);
+  it('chooses Chiaro, Scuro or Sistema from Aspetto in Generale, marking the chosen one', () => {
+    const setPreference = vi.fn();
+    const { rerender } = render(<SettingsModal {...makeProps()} theme={{ preference: 'system', setPreference }} />);
     expect(screen.getByText('Aspetto')).toBeTruthy();
-    expect(screen.getByText('Tema attuale: Chiaro.')).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'Aspetto' });
+    const pressed = () => within(group).getAllByRole('button')
+      .filter(button => button.getAttribute('aria-pressed') === 'true')
+      .map(button => button.textContent);
+    expect(within(group).getAllByRole('button').map(button => button.textContent)).toEqual(['Chiaro', 'Scuro', 'Sistema']);
+    expect(pressed()).toEqual(['Sistema']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tema scuro' }));
-    expect(setMode).toHaveBeenCalledTimes(1);
-    const toggle = setMode.mock.calls[0][0] as (prev: 'light' | 'dark') => 'light' | 'dark';
-    expect(toggle('light')).toBe('dark');
-    expect(toggle('dark')).toBe('light');
+    fireEvent.click(within(group).getByRole('button', { name: 'Scuro' }));
+    expect(setPreference).toHaveBeenCalledWith('dark');
 
-    rerender(<SettingsModal {...makeProps()} theme={{ mode: 'dark', setMode }} />);
-    expect(screen.getByText('Tema attuale: Scuro.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Tema chiaro' })).toBeTruthy();
+    rerender(<SettingsModal {...makeProps()} theme={{ preference: 'dark', setPreference }} />);
+    expect(pressed()).toEqual(['Scuro']);
+    expect(screen.queryByText(/Tema attuale/)).toBeNull();
     // The theme applies at once: it is not a pending edit that Annulla would undo.
     expect(screen.queryByRole('button', { name: 'Salva e Chiudi' })).toBeNull();
     expect(screen.queryByLabelText('Modifiche non salvate')).toBeNull();

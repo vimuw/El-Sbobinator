@@ -53,7 +53,7 @@ export default function App() {
 
   const { consoleLogs, appendConsole } = useConsole();
   const handleDismissRunOutcome = useCallback(() => dispatch({ type: 'outcome/clear' }), []);
-  const { themeMode, setThemeMode } = useTheme();
+  const { themeMode, setThemeMode, themePreference, setThemePreference } = useTheme();
   const {
     apiReady,
     bridgeDelayed,
@@ -651,8 +651,8 @@ export default function App() {
               onShowKeptAudio: handleShowKeptAudio,
             }}
             theme={{
-              mode: themeMode,
-              setMode: setThemeMode,
+              preference: themePreference,
+              setPreference: setThemePreference,
             }}
           />
           <MountSignal onMount={markSettingsMounted} />

@@ -1,7 +1,8 @@
 import { reportClientError } from '../../diagnostics';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud, Sun, Moon } from 'lucide-react';
+import { Settings, HardDrive, SlidersHorizontal, Loader2, X, LifeBuoy, Tag, Cloud, Sun, Moon, Monitor, SunMoon } from 'lucide-react';
+import type { ThemePreference } from '../../hooks/useTheme';
 import type { ApiUsageResult, ModelOption } from '../../bridge';
 import { hasDriveSync } from '../../hostCapabilities';
 import { UnsavedChangesHint } from './UnsavedChangesHint';
@@ -51,9 +52,15 @@ export interface SettingsStorageProps {
 }
 
 export interface SettingsThemeProps {
-  mode: 'light' | 'dark';
-  setMode: React.Dispatch<React.SetStateAction<'light' | 'dark'>>;
+  preference: ThemePreference;
+  setPreference: (preference: ThemePreference) => void;
 }
+
+const THEME_OPTIONS = [
+  { value: 'light', label: 'Chiaro', Icon: Sun },
+  { value: 'dark', label: 'Scuro', Icon: Moon },
+  { value: 'system', label: 'Sistema', Icon: Monitor },
+] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string; Icon: typeof Sun }>;
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -177,6 +184,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const contentRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const themeHeadingId = useId();
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
   useDialogFocusTrap(dialogRef, isOpen);
 
@@ -558,21 +566,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {theme && (
                         <>
                           <SettingsDivider />
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <SettingsSectionHeading icon={theme.mode === 'dark' ? Moon : Sun}>Aspetto</SettingsSectionHeading>
-                              <p className="text-xs text-[var(--text-secondary)] mt-1">
-                                Tema attuale: {theme.mode === 'dark' ? 'Scuro' : 'Chiaro'}.
-                              </p>
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <SettingsSectionHeading icon={SunMoon} id={themeHeadingId}>Aspetto</SettingsSectionHeading>
+                            <div role="group" aria-labelledby={themeHeadingId} className="settings-segmented">
+                              {THEME_OPTIONS.map(({ value, label, Icon }) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  aria-pressed={theme.preference === value}
+                                  onClick={() => theme.setPreference(value)}
+                                  className={`settings-segment${theme.preference === value ? ' is-active' : ''}`}
+                                >
+                                  <Icon className="w-4 h-4" aria-hidden="true" />
+                                  <span>{label}</span>
+                                </button>
+                              ))}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => theme.setMode(prev => prev === 'dark' ? 'light' : 'dark')}
-                              className="app-button-secondary is-settings-action shrink-0"
-                            >
-                              {theme.mode === 'dark' ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
-                              <span>{theme.mode === 'dark' ? 'Tema chiaro' : 'Tema scuro'}</span>
-                            </button>
                           </div>
                         </>
                       )}
