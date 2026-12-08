@@ -2426,7 +2426,8 @@ button {
   to { transform: translateX(250%); }
 }
 
-/* A soft light at the leading edge marks where the work is, even while the figure holds still. */
+/* A soft light at the leading edge marks where the work is, even while the figure holds still.
+   Its right end is rounded like the fill's, or its corners would paint a square white cut over the track. */
 .phase-segment.is-live::before {
   content: "";
   position: absolute;
@@ -2434,6 +2435,7 @@ button {
   right: calc((1 - var(--fill-fraction, 0)) * 100%);
   bottom: 0;
   width: 14px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: radial-gradient(circle at 100% 50%, rgba(255, 255, 255, 0.55), transparent 70%);
   pointer-events: none;
   animation: processing-edge-breathe var(--processing-beat, 2.8s) ease-in-out infinite;
