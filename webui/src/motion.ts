@@ -99,6 +99,13 @@ export const popoverVariants = ({ x = 0, y = 0, scale = 0.94, blur = 4, duration
   },
 });
 
+// The caret of a sidebar popover (notifications, Google Drive) fades out of the panel edge once
+// the frame has nearly settled, and goes at once when the panel closes.
+export const popoverCaretVariants = {
+  open: { opacity: 1, scale: 1, transition: enterTransition(DURATION.fast, 0.06) },
+  closed: { opacity: 0, scale: 0.9, transition: { delay: DURATION.fast, duration: 0 } },
+};
+
 // A popover's contents follow its frame one beat at a time; `custom` is the beat index. Long
 // lists share the last beat so they don't trail in. Contents reset only once the frame has
 // faded, so closing never shows them leaving.

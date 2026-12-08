@@ -68,7 +68,35 @@ describe('SidebarAccount', () => {
     expect(menu.textContent).toContain('le ritrovi sugli altri dispositivi');
     expect(menu.textContent).toContain('audio e chiavi API restano in questo browser');
     expect(menu.querySelector('[data-testid="sidebar-account-leave"]')).toBeNull();
-    expect(within(menu).getAllByRole('button').map(button => button.textContent)).toEqual(['Collega Google Drive']);
+    // Its own X to close, as the notifications on a phone, then the button that links.
+    expect(within(menu).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
+      .toEqual(['Chiudi Google Drive', 'Collega Google Drive']);
+  });
+
+  it('on a phone the X closes the menu and gives the focus back to the cloud', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    setup(createFakeDrive());
+    render(<SidebarAccount />);
+    const button = await screen.findByRole('button', { name: 'Collega Google Drive' });
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: 'Chiudi Google Drive' }));
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('opening moves the focus into the menu, as the notifications panel does', async () => {
+    setup(createFakeDrive());
+    render(<SidebarAccount />);
+    const button = await screen.findByRole('button', { name: 'Collega Google Drive' });
+    button.focus();
+    fireEvent.click(button);
+    const menu = screen.getByRole('dialog', { name: 'Account Google Drive' });
+    expect(document.activeElement).toBe(menu);
+    // Not a stop of its own in the Tab order, and no X on a computer: the page beside closes it.
+    expect(menu.getAttribute('tabindex')).toBe('-1');
+    expect(within(menu).queryByRole('button', { name: 'Chiudi Google Drive' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(button);
   });
 
   it('never grows its cloud on hover, so the float plays at the size of the icon itself', async () => {
@@ -223,12 +251,13 @@ describe('SidebarAccount', () => {
     await waitFor(() => expect(drive.files().length).toBeGreaterThan(0));
     const kept = drive.files().length;
     const menu = screen.getByRole('dialog', { name: 'Account Google Drive' });
-    // One row as in the settings: "Sincronizza" with its word, then the way out as an icon
-    // named for touch and screen readers; no line of its own, no way to the settings.
+    // One row as in the settings: "Sincronizza", then the way out, both with their word; no line
+    // of its own, no way to the settings.
     const leave = within(menu).getByRole('button', { name: 'Scollega Drive' });
     const row = within(menu).getByTestId('sidebar-account-actions');
     expect(Array.from(row.children)).toEqual([within(menu).getByRole('button', { name: 'Sincronizza' }), leave]);
-    expect(leave.textContent).toBe('');
+    expect(leave.textContent).toBe('Scollega');
+    expect(leave.className).not.toContain('is-icon');
     expect(leave.getAttribute('title')).toBe('Scollega Drive');
     expect(menu.textContent).not.toContain('Scollega Drive');
     expect(menu.textContent).not.toMatch(/Impostazioni/);

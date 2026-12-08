@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, CloudCheck, CloudOff, CloudSync, Loader2, LogOut, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { DRIVE_EXPIRED_ERROR } from '../bridge';
 import { DRIVE_HEALTH_LABEL, DRIVE_WAITING_FOR_RUN, driveHealth, formatLastSync, useDriveStatus, type DriveHealth } from '../hooks/useDriveStatus';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
-import { popoverVariants } from '../motion';
+import { popoverCaretVariants, popoverVariants } from '../motion';
 import { CloudTransfer, CloudWarning } from './driveCloudIcons';
 import { DriveAvatar } from './modals/settings/WebDriveSection';
 import { DRIVE_LINK_REASONS, DRIVE_STAYS_HERE } from './modals/settings/webDriveCopy';
@@ -60,6 +60,18 @@ export function SidebarAccount() {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ bottom: number; caret: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // As the notifications panel: opening moves the focus into the menu, so Tab walks its actions
+  // first and a screen reader announces it; Esc gives it back to the cloud.
+  useLayoutEffect(() => {
+    if (open) menuRef.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +109,7 @@ export function SidebarAccount() {
     drive.choose('drive');
     drive.connect();
   };
-  const spinner = <Loader2 className="w-4 h-4 animate-spin" />;
+  const spinner = <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />;
 
   return (
     <>
@@ -130,9 +142,11 @@ export function SidebarAccount() {
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={menuRef}
             key="sidebar-account-menu"
             role="dialog"
             aria-label="Account Google Drive"
+            tabIndex={-1}
             initial="closed"
             animate="open"
             exit="closed"
@@ -143,10 +157,24 @@ export function SidebarAccount() {
               : { left: MENU_LEFT, bottom: anchor?.bottom ?? 16, width: 300, transformOrigin: anchor ? `left calc(100% - ${anchor.caret}px)` : 'left bottom' }}
           >
             {/* Header like the notifications panel, named like its settings page, with
-                the state right after the title as in the settings sections. */}
-            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--border-subtle)]">
+                the state right after the title as in the settings sections. On a phone, where
+                no page beside it is there to tap, it closes from its own X like the notifications. */}
+            <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-[var(--border-subtle)]">
               <h3 className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">Google Drive</h3>
               <StatusBadge tone={connected ? BADGE_TONE[health] : 'neutral'}>{connected ? MENU_BADGE_LABEL[health] : 'Non collegato'}</StatusBadge>
+              {isPhone && (
+                <button
+                  type="button"
+                  onClick={close}
+                  className="relative touch-hit ml-auto w-[var(--icon-button-md)] h-[var(--icon-button-md)] rounded-lg transition-colors hover:bg-[var(--bg-hover-floating)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  style={{ cursor: 'pointer' }}
+                  title="Chiudi Google Drive"
+                  aria-label="Chiudi Google Drive"
+                  data-testid="sidebar-account-close"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
 
             <div className={isPhone ? 'p-3 space-y-2.5' : 'p-4 space-y-3'}>
@@ -172,14 +200,14 @@ export function SidebarAccount() {
                   {status?.error && !(health === 'reconnect' && status.error === DRIVE_EXPIRED_ERROR) && (
                     <p role="alert" className="text-xs text-[var(--error-text)]">{status.error}</p>
                   )}
-                  {/* One row as in the settings: the daily action with its word, then the way out as
-                      an icon. "Scollega Drive" asks nothing: the sbobine stay here and the copy on
-                      Drive is kept, so linking again brings everything back; erasing Drive stays in
-                      the settings. "Scollega", not "Esci": there is no app account. */}
+                  {/* One row as in the settings: the daily action, then the way out, quieter, both
+                      with their word. "Scollega Drive" asks nothing: the sbobine stay here and the
+                      copy on Drive is kept, so linking again brings everything back; erasing Drive
+                      stays in the settings. "Scollega", not "Esci": there is no app account. */}
                   <div className="flex items-center gap-2" data-testid="sidebar-account-actions">
                     {health === 'reconnect' ? (
                       <button type="button" onClick={drive.connect} disabled={busy !== null} className="modal-action-button is-primary flex-1 justify-center">
-                        {busy === 'connect' ? spinner : <RefreshCw className="w-4 h-4" />}<span>Riconnetti</span>
+                        {busy === 'connect' ? spinner : <RefreshCw className="w-4 h-4" aria-hidden="true" />}<span>Riconnetti</span>
                       </button>
                     ) : (
                       <button type="button" onClick={drive.syncNow} disabled={busy !== null || Boolean(status?.syncing || status?.waiting_for_run)} className="app-button-secondary is-settings-action flex-1 justify-center">
@@ -195,9 +223,10 @@ export function SidebarAccount() {
                       aria-label="Scollega Drive"
                       title="Scollega Drive"
                       data-testid="sidebar-account-leave"
-                      className="app-button-secondary is-settings-action is-icon shrink-0"
+                      className="app-button-secondary is-settings-action shrink-0"
                     >
                       {busy === 'disconnect' ? spinner : <LogOut className="w-4 h-4" aria-hidden="true" />}
+                      <span>Scollega</span>
                     </button>
                   </div>
                 </>
@@ -220,13 +249,13 @@ export function SidebarAccount() {
                   </ul>
                   {status?.error && <p role="alert" className="text-xs text-[var(--error-text)]">{status.error}</p>}
                   <button type="button" onClick={linkDrive} disabled={busy !== null} className="modal-action-button is-primary w-full justify-center">
-                    {busy === 'connect' ? spinner : <Cloud className="w-4 h-4" />}<span>Collega Google Drive</span>
+                    {busy === 'connect' ? spinner : <Cloud className="w-4 h-4" aria-hidden="true" />}<span>Collega Google Drive</span>
                   </button>
                 </>
               )}
             </div>
 
-            {!isPhone && anchor && <PopoverCaret centerFromBottom={anchor.caret} />}
+            {!isPhone && anchor && <PopoverCaret centerFromBottom={anchor.caret} variants={popoverCaretVariants} />}
           </motion.div>
         )}
       </AnimatePresence>

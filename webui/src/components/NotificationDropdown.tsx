@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { NotificationItem } from './notifications/NotificationItem';
-import { DURATION, enterTransition, popoverItemVariants, popoverVariants } from '../motion';
+import { DURATION, enterTransition, popoverCaretVariants, popoverItemVariants, popoverVariants } from '../motion';
 import { PopoverCaret } from './sidebarParts';
 import { caretCenterFromBottom } from './sidebarCaret';
 import { useEscapeToClose } from '../hooks/useEscapeToClose';
@@ -64,12 +64,6 @@ const CARET_ANCHOR = '[data-sidebar-anchor="notifications"]';
 // The content lands in three beats after the frame: header, filters, then rows.
 const HEADER_VARIANTS = popoverItemVariants({ y: -4, blur: 4 });
 const ROW_VARIANTS = popoverItemVariants({ x: -4, blur: 4 });
-
-// The caret fades out of the panel edge once the frame has nearly settled.
-const CARET_VARIANTS = {
-  open: { opacity: 1, scale: 1, transition: enterTransition(DURATION.fast, 0.06) },
-  closed: { opacity: 0, scale: 0.9, transition: { delay: DURATION.fast, duration: 0 } },
-};
 
 export function NotificationDropdown({
   isOpen,
@@ -195,7 +189,7 @@ export function NotificationDropdown({
         }}
       >
         {/* Left pointer triangle pointing towards the sidebar trigger */}
-        {hasCaret && <PopoverCaret centerFromBottom={caretCenter} variants={CARET_VARIANTS} />}
+        {hasCaret && <PopoverCaret centerFromBottom={caretCenter} variants={popoverCaretVariants} />}
 
         {/* Inner bordered panel matching design system .notification-dropdown-panel */}
         <div
