@@ -139,14 +139,17 @@ interface SettingsCalloutProps {
   role?: string;
   /** Accessible name, for a callout that is a group (InlineConfirm). */
   label?: string;
+  /** A flat panel instead of a bordered card, where the same place shows one in another state
+      (the Drive account: unlinked → linked keeps the same surface). */
+  flat?: boolean;
 }
 
 // A suggestion inside a section (link Drive, mind the browser's cleanup): a quiet card with a
 // tinted icon and the title and text in the usual colours, so it stands out without shouting like
 // a full-colour alert. The action sits on the text's right so the card has no empty half.
-export function SettingsCallout({ icon: Icon, tone, title, children, action, footer, testId, role, label }: SettingsCalloutProps) {
+export function SettingsCallout({ icon: Icon, tone, title, children, action, footer, testId, role, label, flat = false }: SettingsCalloutProps) {
   return (
-    <div data-testid={testId} role={role} aria-label={label} className={`settings-callout is-${tone}${Icon ? '' : ' is-plain'}`}>
+    <div data-testid={testId} role={role} aria-label={label} className={`settings-callout is-${tone}${Icon ? '' : ' is-plain'}${flat ? ' is-flat' : ''}`}>
       {Icon && <span className="settings-callout-icon" aria-hidden="true"><Icon className="w-4 h-4" /></span>}
       <div className="settings-callout-body">
         <div className="settings-callout-main">

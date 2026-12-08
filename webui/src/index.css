@@ -1316,6 +1316,15 @@ button {
   border: 1px solid var(--border-default);
 }
 
+/* The same surface as the linked Drive account panel (WebDriveSection: p-2.5, rounded-lg,
+   bg-panel, no border), so linking Drive does not change the box's shape. */
+.settings-callout.is-flat {
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  border: 0;
+}
+
 .settings-callout-icon {
   flex-shrink: 0;
   display: inline-flex;

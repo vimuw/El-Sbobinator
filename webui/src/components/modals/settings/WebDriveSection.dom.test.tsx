@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -89,9 +90,10 @@ describe('WebDriveSection', () => {
     expect(expired.textContent).toContain('non vanno su Drive finché non riconnetti');
     expect(expired.className).toContain('--warning-text');
     expect(screen.queryByRole('button', { name: 'Sincronizza' })).toBeNull();
-    // Urgent reconnect CTA is promoted to a primary labelled button matching SidebarAccount.
+    // Urgent reconnect CTA is promoted to a primary labelled button (the settings' filled pill),
+    // matching SidebarAccount.
     expect(reconnect.textContent).toBe('Riconnetti');
-    expect(reconnect.className).toContain('is-primary');
+    expect(reconnect.className).toBe('settings-pill-button');
     expect(svgPaths(reconnect)).toContain(REFRESH_ARROW);
     fireEvent.click(reconnect);
     expect(login.calls).toEqual(['link']);
@@ -127,6 +129,40 @@ describe('WebDriveSection', () => {
     const account = await screen.findByTestId('web-drive-account');
     expect(account.className).toContain('bg-[var(--bg-panel)]');
     expect(account.className).not.toMatch(/(^|\s)border(\s|$)/);
+  });
+
+  it('"Collega Google Drive" and "Riconnetti" are the settings\' primary pill, as tall as "Sincronizza" and "Scollega"', async () => {
+    let linked = false;
+    window.pywebview = { api: { get_drive_status: async () => ({
+      available: true, connected: linked, email: linked ? 'studente@example.com' : null, needs_reconnect: linked, syncing: false,
+      last_sync_at: null, error: null,
+    }) } };
+    const { unmount } = render(<DriveCards />);
+    // Not the modal footer's button (40px, 14px): the pill of "Aggiungi" in the API keys (36px, 13px).
+    expect((await screen.findByRole('button', { name: 'Collega Google Drive' })).className).toBe('settings-pill-button');
+    unmount();
+
+    linked = true;
+    render(<DriveCards />);
+    expect((await screen.findByRole('button', { name: 'Riconnetti' })).className).toBe('settings-pill-button');
+    expect(screen.getByRole('button', { name: 'Scollega Drive' }).className).toContain('is-settings-action');
+  });
+
+  it('unlinked, the "Collega" card is the same flat panel as the linked account, so linking keeps the box', async () => {
+    window.pywebview = { api: { get_drive_status: async () => ({
+      available: true, connected: false, email: null, needs_reconnect: false, syncing: false, last_sync_at: null, error: null,
+    }) } };
+    render(<DriveCards />);
+    const card = await screen.findByTestId('web-drive-link');
+    expect(card.className).toContain('settings-callout');
+    expect(card.className).toContain('is-flat');
+    // The variant's rule mirrors the linked panel's classes (p-2.5, rounded-lg, bg-panel, no border).
+    const css = readFileSync('src/index.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = css.match(/\.settings-callout\.is-flat\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/background:\s*var\(--bg-panel\)/);
+    expect(rule).toMatch(/border:\s*0/);
+    expect(rule).toMatch(/border-radius:\s*var\(--radius-lg\)/);
+    expect(rule).toMatch(/padding:\s*10px/);
   });
 
   it('"Sincronizza" during an elaborazione says it waits for its end instead of seeming to do nothing', async () => {
