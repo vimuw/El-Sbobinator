@@ -23,11 +23,13 @@ export default defineConfig({
         'src/components/archive/**',
         'src/components/EditorFullPage.tsx',
       ],
+      // About 2 points under the measured totals (2026-12-08: lines 94.0, statements 91.0,
+      // functions 90.3, branches 84.4). Raise as coverage grows; never lower to land a change.
       thresholds: {
-        lines: 75,
-        branches: 70,
-        functions: 75,
-        statements: 75,
+        lines: 92,
+        branches: 82,
+        functions: 88,
+        statements: 89,
       },
     },
     projects: [
