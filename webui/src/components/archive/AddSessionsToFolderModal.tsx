@@ -7,6 +7,7 @@ import { formatRelativeTime } from '../../utils';
 import { MiddleTruncate } from '../MiddleTruncate';
 import { DURATION, enterTransition, exitTransition, modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 
 export interface AddSessionsToFolderModalProps {
@@ -25,7 +26,12 @@ export function AddSessionsToFolderModal({
   const [search, setSearch] = useState('');
   const [selectedDirs, setSelectedDirs] = useState<Set<string>>(new Set());
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+
+  // As the other raccolte dialogs: Tab stays inside and the focus goes back to the opener on
+  // close. The search takes the focus a beat later, once the card has started to appear.
+  useDialogFocusTrap(dialogRef, true, { autoFocus: false });
 
   useEffect(() => {
     const timer = setTimeout(() => searchInputRef.current?.focus(), 80);
@@ -68,14 +74,16 @@ export function AddSessionsToFolderModal({
   };
 
   useEffect(() => {
+    // Taken first, as in the other archive dialogs, so Esc closes this window and nothing under it.
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [onClose]);
 
   // The search alone loses nothing worth a shake; a selection does.
@@ -94,6 +102,7 @@ export function AddSessionsToFolderModal({
         data-testid="add-sessions-backdrop"
       />
       <motion.div
+        ref={dialogRef}
         {...modalCard}
         role="dialog"
         aria-modal="true"
@@ -118,7 +127,7 @@ export function AddSessionsToFolderModal({
             className="icon-button modal-icon-button"
             aria-label="Chiudi finestra"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

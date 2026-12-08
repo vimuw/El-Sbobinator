@@ -96,7 +96,7 @@ export const WebTrashSection: React.FC<WebTrashSectionProps> = ({ onArchiveChang
           title="Svuota cestino"
           className="app-button-secondary is-settings-action is-icon is-danger shrink-0"
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
     >
@@ -116,7 +116,7 @@ export const WebTrashSection: React.FC<WebTrashSectionProps> = ({ onArchiveChang
                 <>
                   <button type="button" onClick={() => setConfirmEmpty(false)} disabled={busy !== null} className="app-button-secondary is-settings-action">Annulla</button>
                   <button type="button" onClick={() => void emptyTrash()} disabled={busy !== null} className="app-button-secondary is-settings-action is-danger">
-                    {busy === 'empty' && <Loader2 className="w-4 h-4 animate-spin" />}<span>Elimina</span>
+                    {busy === 'empty' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}<span>Elimina</span>
                   </button>
                 </>
               )}
@@ -145,7 +145,7 @@ export const WebTrashSection: React.FC<WebTrashSectionProps> = ({ onArchiveChang
                     aria-label={`Ripristina ${session.name}`}
                     className="app-button-secondary is-settings-action"
                   >
-                    {busy === session.session_dir ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                    {busy === session.session_dir ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RotateCcw className="w-4 h-4" aria-hidden="true" />}
                     <span>Ripristina</span>
                   </button>
                 </li>

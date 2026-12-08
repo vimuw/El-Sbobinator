@@ -5,7 +5,7 @@ import type { ValidationCheck } from '../bridge';
 import { GEMINI_KEY_PATTERN } from '../utils';
 import { BrandLogo } from './BrandLogo';
 import { SetupErrorNotice } from './SetupErrorNotice';
-import { enterTransition } from '../motion';
+import { fadeUp } from '../motion';
 import { useChangedSinceMount } from '../hooks/useChangedSinceMount';
 
 interface SetupPageProps {
@@ -65,10 +65,9 @@ export function SetupPage({
   };
 
   return (
+    // The page's shared entrance, as the dashboard's: a short rise, not a slide.
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={enterTransition()}
+      {...fadeUp}
       className="w-full max-w-2xl mx-auto"
     >
       {/* Document Header */}
@@ -109,7 +108,7 @@ export function SetupPage({
                   if (setupKeySaving) return;
                   await handleSetupSave();
                 }}
-                placeholder="Incolla qui la tua API Key (AIzaSy... o AQ...)"
+                placeholder="Incolla qui la tua API Key (AIzaSy… o AQ.…)"
                 autoComplete="off"
                 data-lpignore="true"
                 data-1p-ignore="true"
@@ -121,14 +120,16 @@ export function SetupPage({
                   !setupKeyShowRaw ? 'obscured-text' : ''
                 } ${trimmedKey ? (isValidFormat ? 'is-valid' : 'is-warning') : ''}`}
               />
+              {/* The same round toggle as the key field in Impostazioni, reachable with Tab too. It sits
+                  inside the field's 2.5rem right padding (index.css), so right-1 + w-9 is exactly 40px. */}
               <button
                 type="button"
                 onClick={() => setSetupKeyShowRaw(v => !v)}
-                tabIndex={-1}
-                className="touch-hit absolute inset-y-0 right-3.5 z-10 flex items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="touch-hit absolute right-1 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                 aria-label={setupKeyShowRaw ? 'Nascondi chiave' : 'Mostra chiave'}
+                title={setupKeyShowRaw ? 'Nascondi chiave' : 'Mostra chiave'}
               >
-                {setupKeyShowRaw ? <EyeOff className={`w-3.5 h-3.5${visibilitySwap}`} /> : <Eye className={`w-3.5 h-3.5${visibilitySwap}`} />}
+                {setupKeyShowRaw ? <EyeOff className={`w-4 h-4${visibilitySwap}`} aria-hidden="true" /> : <Eye className={`w-4 h-4${visibilitySwap}`} aria-hidden="true" />}
               </button>
             </div>
 
@@ -139,9 +140,9 @@ export function SetupPage({
               className="settings-pill-button setup-save-button"
             >
               {setupKeySaving ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
               ) : (
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
               <span>{setupKeySaving ? 'Salvataggio…' : 'Salva e inizia'}</span>
             </button>
@@ -155,14 +156,14 @@ export function SetupPage({
             }`}
           >
             {isValidFormat ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
             <span className="truncate">
               {isValidFormat
                 ? 'Formato valido — premi Salva per continuare'
-                : 'Formato non valido — le chiavi iniziano con AIzaSy... o AQ.'}
+                : 'Formato non valido — le chiavi iniziano con AIzaSy… o AQ.…'}
             </span>
           </div>
         ) : null}
@@ -199,7 +200,7 @@ export function SetupPage({
                 className="font-medium text-[var(--accent-text)] hover:underline inline-flex items-center gap-0.5"
               >
                 <span>aistudio.google.com/apikey</span>
-                <ExternalLink className="w-3 h-3 shrink-0" />
+                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             </span>
           </li>

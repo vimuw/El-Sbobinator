@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import type { ArchiveSession } from '../../bridge';
 import { modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 
 export function RenameSessionModal({ session, onSave, onClose }: {
@@ -23,8 +24,10 @@ export function RenameSessionModal({ session, onSave, onClose }: {
   const errorId = useId();
 
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  // The shared trap (Tab inside, focus back to the opener); declared first, so it records the
+  // opener before the name field takes the focus.
+  useDialogFocusTrap(dialogRef, true, { autoFocus: false });
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     inputRef.current?.focus();
     inputRef.current?.select();
     const handler = (event: KeyboardEvent) => {
@@ -34,18 +37,9 @@ export function RenameSessionModal({ session, onSave, onClose }: {
         event.stopPropagation();
         if (!pendingRef.current) onCloseRef.current();
       }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? []);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     window.addEventListener('keydown', handler, true);
-    return () => {
-      window.removeEventListener('keydown', handler, true);
-      if (previous?.isConnected) previous.focus();
-    };
+    return () => window.removeEventListener('keydown', handler, true);
   }, []);
 
   const handleSubmit = async (event: FormEvent) => {
@@ -75,7 +69,7 @@ export function RenameSessionModal({ session, onSave, onClose }: {
         className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md overflow-hidden`} {...modalCard}>
         <div className="modal-header">
           <h2 id={titleId} className="text-lg font-semibold">Rinomina sbobina</h2>
-          <button type="button" className="icon-button modal-icon-button" aria-label="Chiudi finestra" disabled={saving} onClick={onClose}><X className="w-4 h-4" /></button>
+          <button type="button" className="icon-button modal-icon-button" aria-label="Chiudi finestra" disabled={saving} onClick={onClose}><X className="w-4 h-4" aria-hidden="true" /></button>
         </div>
         <form onSubmit={handleSubmit} aria-busy={saving}>
           <div className="modal-body space-y-3">

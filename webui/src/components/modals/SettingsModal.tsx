@@ -469,7 +469,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`settings-nav-item ${activeTab === 'drive' ? 'is-active' : ''}`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Cloud className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'drive' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} />
+                      <Cloud className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'drive' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} aria-hidden="true" />
                       {/* Named after the service, in full as Google asks: shorter than "Archiviazione",
                           it fits the phone's tab row too. */}
                       <span className="truncate">Google Drive</span>
@@ -484,7 +484,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className={`settings-nav-item ${activeTab === 'storage' ? 'is-active' : ''}`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <HardDrive className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'storage' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} />
+                    <HardDrive className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'storage' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} aria-hidden="true" />
                     <span className="truncate">Archiviazione</span>
                   </div>
                 </button>
@@ -496,7 +496,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className={`settings-nav-item ${activeTab === 'diagnostics' ? 'is-active' : ''}`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <LifeBuoy className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'diagnostics' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} />
+                    <LifeBuoy className={`w-4 h-4 shrink-0 transition-colors ${activeTab === 'diagnostics' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'}`} aria-hidden="true" />
                     <span className="truncate">Assistenza</span>
                   </div>
                 </button>

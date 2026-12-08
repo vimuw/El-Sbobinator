@@ -67,7 +67,12 @@ describe('StorageSection component', () => {
 
     rerender(<StorageSection {...webProps} drive="connected" />);
     const note = screen.getByTestId('storage-persist-warning');
-    expect(note.className).toContain('is-info');
+    // The same callout as the unlinked warning, in the accent tone, not the older full alert card.
+    expect(note.className).toContain('settings-callout');
+    expect(note.className).toContain('is-accent');
+    expect(note.className).not.toContain('alert-card');
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.querySelector('.settings-callout-title')!.textContent).toBe('Le sbobine sono copiate nel tuo Google Drive');
     expect(note.textContent).toContain('copiate nel tuo Google Drive');
     expect(note.textContent).toContain('Gli audio delle lezioni restano solo qui');
     expect(screen.getByText('Salvate anche su Drive')).toBeTruthy();

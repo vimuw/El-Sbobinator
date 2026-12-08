@@ -1,15 +1,17 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckCircle2, Copy, ImagePlus, MessageSquareWarning, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, ImagePlus, Loader2, MessageSquareWarning, X } from 'lucide-react';
 import { APP_VERSION, BUG_REPORT_URL, SUPPORT_EMAIL } from '../../branding';
 import { fade, fadeUp, modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { FeedbackImageError, MAX_FEEDBACK_IMAGES, encodeFeedbackImage, type FeedbackImage } from '../../feedback/images';
 import { rememberReport, reportExcerpt } from '../../feedback/history';
 import { openReportEmail } from '../../feedback/reportEmail';
 import type { FeedbackInput, FeedbackKind, FeedbackResult } from '../../monitoring/sentry';
 import { scrubText } from '../../monitoring/scrub';
 import { CustomSelect } from './settings/CustomSelect';
+import { SettingsMoreInfo } from './settings/SettingsLayout';
 import { UnsavedChangesHint } from './UnsavedChangesHint';
 
 // "Segnala un problema" in web builds with a Sentry DSN (piano-feedback.md): the user writes what
@@ -103,8 +105,11 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
 
   const dirtyRef = useRef(dirty);
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+  // Tab stays inside, as in the other dialogs, links included (the email after a failed send), and
+  // the focus goes back to the opener on close. Declared before the effect below, so it records
+  // the opener before the description takes the focus.
+  useDialogFocusTrap(dialogRef, true, { autoFocus: false });
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     dialogRef.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     const handler = (event: KeyboardEvent) => {
       if (event.key === '/') event.stopPropagation();
@@ -118,18 +123,9 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
         // With words written, only "Annulla" drops them, as a click outside does not.
         if (!busyRef.current && !dirtyRef.current) onCloseRef.current();
       }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type="file"]), textarea:not(:disabled), summary') ?? []);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     window.addEventListener('keydown', handler, true);
-    return () => {
-      window.removeEventListener('keydown', handler, true);
-      if (previous?.isConnected) previous.focus();
-    };
+    return () => window.removeEventListener('keydown', handler, true);
   }, []);
 
   const backdrop = useBackdropDismiss({ dirty, onClose, blocked: busy });
@@ -216,7 +212,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
             <MessageSquareWarning className="w-5 h-5 text-[var(--accent-text)]" aria-hidden="true" />
             Segnala un problema
           </h2>
-          <button type="button" className="icon-button modal-icon-button" aria-label="Chiudi finestra" disabled={busy} onClick={onClose}><X className="w-4 h-4" /></button>
+          <button type="button" className="icon-button modal-icon-button" aria-label="Chiudi finestra" disabled={busy} onClick={onClose}><X className="w-4 h-4" aria-hidden="true" /></button>
         </div>
 
         {/* Form and thanks cross-fade instead of swapping at once. */}
@@ -292,7 +288,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
                       <li key={image.previewUrl} className="relative">
                         <img src={image.previewUrl} alt={`Immagine ${index + 1}`} className="h-20 w-20 rounded-lg border border-[var(--border-default)] object-cover" />
                         <button type="button" className="icon-button modal-icon-button absolute -right-2 -top-2" disabled={sending}
-                          aria-label={`Rimuovi immagine ${index + 1}`} onClick={() => removeImage(index)}><X className="w-3.5 h-3.5" /></button>
+                          aria-label={`Rimuovi immagine ${index + 1}`} onClick={() => removeImage(index)}><X className="w-3.5 h-3.5" aria-hidden="true" /></button>
                       </li>
                     ))}
                   </ul>
@@ -316,14 +312,15 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
                     }`} />
                   </button>
                 </div>
+                {/* Folded like the settings' longer explanations, on a flat panel as the other
+                    surfaces inside a window. */}
                 {includeTech && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-[var(--accent-text)]">Mostra cosa viene inviato</summary>
-                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 text-[var(--text-secondary)]" data-testid="feedback-tech-report">
+                  <SettingsMoreInfo label="Mostra cosa viene inviato">
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg-panel)] p-3 text-[var(--text-secondary)]" data-testid="feedback-tech-report">
                       {techReport ?? 'Versione e browser.'}
                       {'\n'}Più le ultime azioni nell’app (pagine aperte, pulsanti premuti), senza i testi.
                     </pre>
-                  </details>
+                  </SettingsMoreInfo>
                 )}
               </div>
 
@@ -360,6 +357,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
             <div className="modal-footer">
               <button type="button" onClick={onClose} disabled={busy} className="modal-action-button flex-1">Annulla</button>
               <button type="submit" disabled={!canSend || busy} className={`modal-action-button is-primary flex-1${backdrop.shaking ? ' is-attention' : ''}`}>
+                {sending && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {sending ? 'Invio…' : 'Invia'}
               </button>
             </div>

@@ -102,6 +102,33 @@ describe('WebDriveSection', () => {
     expect(svgPaths(sync)).not.toContain(REFRESH_ARROW);
   });
 
+  it('"Riconnetti", a primary button, spins in its own text colour like "Collega Google Drive"', async () => {
+    const status = {
+      available: true, connected: true, email: 'studente@example.com', needs_reconnect: true, syncing: false,
+      last_sync_at: null, error: null,
+    };
+    // The Google window stays open: the tap is still running.
+    window.pywebview = { api: { get_drive_status: async () => status, connect_drive: () => new Promise(() => {}) } };
+    render(<DriveCards />);
+    const reconnect = await screen.findByRole('button', { name: 'Riconnetti' });
+    fireEvent.click(reconnect);
+    await waitFor(() => expect(reconnect.querySelector('svg.animate-spin')).not.toBeNull());
+    const spin = reconnect.querySelector('svg.animate-spin')!;
+    expect(spin.getAttribute('class')).not.toContain('--accent-text');
+    expect(spin.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('the linked account sits on a flat panel, like the other settings surfaces, not a bordered card', async () => {
+    window.pywebview = { api: { get_drive_status: async () => ({
+      available: true, connected: true, email: 'studente@example.com', needs_reconnect: false, syncing: false,
+      last_sync_at: '2026-11-10T08:00:00.000Z', error: null,
+    }) } };
+    render(<DriveCards />);
+    const account = await screen.findByTestId('web-drive-account');
+    expect(account.className).toContain('bg-[var(--bg-panel)]');
+    expect(account.className).not.toMatch(/(^|\s)border(\s|$)/);
+  });
+
   it('"Sincronizza" during an elaborazione says it waits for its end instead of seeming to do nothing', async () => {
     let waiting = false;
     const status = () => ({

@@ -5,6 +5,7 @@ import type { ArchiveFolder, ArchiveSession } from '../../bridge';
 import { getFolderChildren, getFolderColor, getFolderSubtreeIds } from '../../archiveFolders';
 import { FolderBreadcrumbs } from './FolderBreadcrumbs';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
+import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { UnsavedChangesHint } from '../modals/UnsavedChangesHint';
 import { modalBackdrop, modalCard } from '../../motion';
 
@@ -22,6 +23,7 @@ export function MoveToFolderModal({ folders, movingFolderId, movingSessions = []
   const [name, setName] = useState('');
   const [showTitles, setShowTitles] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const allFolders = [...folders, ...created];
   const current = allFolders.find(folder => folder.id === parentId);
@@ -37,26 +39,23 @@ export function MoveToFolderModal({ folders, movingFolderId, movingSessions = []
 
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
+  // The shared trap (Tab inside, focus back to the opener); declared first, so it records the
+  // opener before the X takes the focus.
+  useDialogFocusTrap(dialogRef, true, { autoFocus: false });
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const handler = (event: KeyboardEvent) => {
       if (event.key === '/') event.stopPropagation();
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCloseRef.current(); }
-      if (event.key !== 'Tab') return;
-      const controls = Array.from(closeRef.current?.closest('[role="dialog"]')?.querySelectorAll<HTMLElement>('button:not(:disabled), input, [tabindex="0"]') ?? []);
-      const first = controls[0]; const last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
     window.addEventListener('keydown', handler, true);
-    return () => { window.removeEventListener('keydown', handler, true); previous?.focus(); };
+    return () => window.removeEventListener('keydown', handler, true);
   }, []);
 
   return (
     <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
       <motion.div {...modalBackdrop} className="modal-overlay absolute inset-0" onClick={backdrop.onBackdropClick} data-testid="move-folder-backdrop" />
-      <motion.div {...modalCard} role="dialog" aria-modal="true" aria-labelledby="move-folder-title" className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col`}>
+      <motion.div ref={dialogRef} {...modalCard} role="dialog" aria-modal="true" aria-labelledby="move-folder-title" className={`modal-card${backdrop.shaking ? ' is-shaking' : ''} relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col`}>
         <div className="modal-header">
           <div className="min-w-0 flex-1">
             <h2 id="move-folder-title" className="text-lg font-semibold">Sposta in…</h2>
@@ -81,7 +80,7 @@ export function MoveToFolderModal({ folders, movingFolderId, movingSessions = []
               </div>
             )}
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} className="icon-button modal-icon-button shrink-0 self-start" aria-label="Chiudi finestra"><X className="w-4 h-4" /></button>
+          <button ref={closeRef} type="button" onClick={onClose} className="icon-button modal-icon-button shrink-0 self-start" aria-label="Chiudi finestra"><X className="w-4 h-4" aria-hidden="true" /></button>
         </div>
         <div className="modal-body overflow-y-auto app-scroll space-y-3">
           <FolderBreadcrumbs folder={current} folders={allFolders} emphasizeCurrent onNavigate={id => { setParentId(id); setCreating(false); }} />
