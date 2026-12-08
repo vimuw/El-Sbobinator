@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProcessingStatusBanner, SLOW_BLOCK_SECS } from './ProcessingStatusBanner';
@@ -465,6 +467,14 @@ describe('ProcessingStatusBanner', () => {
     );
     expect(container.querySelector('.is-settled')).toBeNull();
     expect(screen.queryByTestId('step-drawn-check')).toBeNull();
+  });
+
+  it('rounds the leading-edge glow like the fill, so its corners leave no square cut over the track', () => {
+    // jsdom computes no pseudo-element styles: the stylesheet is the contract.
+    const css = readFileSync(resolve(import.meta.dirname, '../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const glow = css.match(/\n\.phase-segment\.is-live::before \{([^}]*)\}/)?.[1] ?? '';
+    expect(glow).toMatch(/width:\s*\d+px;/);
+    expect(glow).toMatch(/border-radius:\s*0 var\(--radius-pill\) var\(--radius-pill\) 0;/);
   });
 
   describe('segmented phase track', () => {
