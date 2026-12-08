@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetupPage } from './SetupPage';
+import { GEMINI_KEY_PATTERN } from '../utils';
 
 const baseProps = {
   onSaved: vi.fn(),
@@ -60,6 +63,54 @@ describe('SetupPage', () => {
     fireEvent.click(screen.getByLabelText('Nascondi chiave'));
     expect(input.classList.contains('obscured-text')).toBe(true);
     expect(input.getAttribute('data-masked')).toBe('true');
+  });
+
+  it('draws the eye as the key field in Impostazioni: round, reachable with Tab', () => {
+    render(<SetupPage {...baseProps} />);
+    const input = screen.getByLabelText('Chiave API Gemini');
+    expect(input.getAttribute('placeholder')).toBe('Incolla qui la tua API Key (AIzaSy… o AQ.…)');
+    const eye = screen.getByRole('button', { name: 'Mostra chiave' });
+    expect(eye.hasAttribute('tabindex')).toBe(false);
+    expect(eye.getAttribute('title')).toBe('Mostra chiave');
+    for (const token of ['w-9', 'h-9', 'rounded-full', 'hover:bg-[var(--bg-hover)]']) expect(eye.className).toContain(token);
+    expect(eye.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('keeps the eye inside the key field right padding, clear of the typed key', () => {
+    render(<SetupPage {...baseProps} />);
+    const input = screen.getByLabelText('Chiave API Gemini');
+    const eye = screen.getByRole('button', { name: 'Mostra chiave' });
+    // The field's padding comes from unlayered rules in index.css, which beat Tailwind's layered
+    // utilities: a pr-* class on the input would be dead, so the stylesheet is the contract.
+    expect(input.className).not.toMatch(/(?:^|\s)pr-/);
+    const css = readFileSync(resolve(import.meta.dirname, '../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (selector: string) =>
+      css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    const rem = (value: string | undefined) => Number(value?.match(/^([\d.]+)rem$/)?.[1]) * 16;
+    const paddingRight = (block: string) =>
+      block.match(/padding-right:\s*([^;]+);/)?.[1].trim() ?? block.match(/padding:\s*([^;]+);/)?.[1].trim().split(/\s+/)[1];
+    const padding = rem(paddingRight(rule('.app-input.is-settings-input.setup-key-input')) ?? paddingRight(rule('.app-input.is-settings-input')));
+    expect(padding).toBeGreaterThan(0);
+    // Tailwind spacing is 0.25rem (4px) a step: right-1 + w-9 = 4 + 36 px from the field's edge.
+    const step = (prefix: string) => Number(eye.className.match(new RegExp(`(?:^|\\s)${prefix}-([\\d.]+)(?:\\s|$)`))?.[1]) * 4;
+    expect(step('right') + step('w')).toBeLessThanOrEqual(padding);
+  });
+
+  it('names every key prefix the format check accepts, in the placeholder and in the invalid-format hint', () => {
+    // Both prefixes are real keys: AIzaSy is the classic AI Studio key, AQ. the newer one.
+    const accepted = [
+      { prefix: 'AIzaSy', key: 'AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ012345' },
+      { prefix: 'AQ.', key: 'AQ.abcdefghijklmnopqrstuvwxyz012345' },
+    ];
+    render(<SetupPage {...baseProps} />);
+    const input = screen.getByLabelText('Chiave API Gemini');
+    fireEvent.change(input, { target: { value: 'bad-key' } });
+    const hint = screen.getByText(/Formato non valido/).textContent ?? '';
+    for (const { prefix, key } of accepted) {
+      expect(GEMINI_KEY_PATTERN.test(key)).toBe(true);
+      expect(input.getAttribute('placeholder')).toContain(`${prefix}…`);
+      expect(hint).toContain(`${prefix}…`);
+    }
   });
 
   it('shows valid format hint for a valid AIzaSy key', () => {
