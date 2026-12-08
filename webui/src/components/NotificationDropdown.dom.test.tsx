@@ -402,6 +402,83 @@ describe('NotificationDropdown component', () => {
     expect(handleClearAll).toHaveBeenCalledTimes(1);
   });
 
+  it('insets the clear-all confirmation as a rounded card instead of an edge strip', () => {
+    // A square, full-width strip stopped short at the caret frame's 6px padding and looked cut off.
+    render(
+      <NotificationDropdown
+        isOpen={true}
+        onClose={vi.fn()}
+        notifications={mockNotifications}
+        onMarkAsRead={vi.fn()}
+        onMarkAllAsRead={vi.fn()}
+        onDelete={vi.fn()}
+        onClearAll={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancella tutte le notifiche/i }));
+    const confirm = screen.getByTestId('notification-clear-confirm');
+    expect(confirm.getAttribute('role')).toBe('alert');
+    expect(confirm.className).toContain('rounded-[var(--radius-lg)]');
+    expect(confirm.className).not.toContain('border-b');
+  });
+
+  it('frames the clear-all confirmation like the rows: padded all round and short of the scrollbar', () => {
+    // With only mt-1 the card's bottom edge touched the filters band, and it ran 10px past the rows
+    // on the right, where the list keeps its thin scrollbar.
+    render(
+      <NotificationDropdown
+        isOpen={true}
+        onClose={vi.fn()}
+        notifications={mockNotifications}
+        onMarkAsRead={vi.fn()}
+        onMarkAllAsRead={vi.fn()}
+        onDelete={vi.fn()}
+        onClearAll={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancella tutte le notifiche/i }));
+    const frame = screen.getByTestId('notification-clear-confirm-frame');
+    const list = screen.getByTestId('notification-list');
+    expect(frame.contains(screen.getByTestId('notification-clear-confirm'))).toBe(true);
+    const classesOf = (el: HTMLElement) => el.className.split(/\s+/);
+    // Same padding on every side as the list gives its rows, and the same reserved gutter.
+    for (const shared of ['p-1', 'scrollbar-thin', '[scrollbar-gutter:stable]']) {
+      expect(classesOf(frame)).toContain(shared);
+      expect(classesOf(list)).toContain(shared);
+    }
+    expect(screen.getByTestId('notification-clear-confirm').className).not.toMatch(/\bm[xytb]?-/);
+  });
+
+  it('keeps the clear-all confirmation whole when a long list fills the panel', () => {
+    // The frame clips its overflow for the scrollbar gutter, which drops a flex item's minimum
+    // height to 0: on a 375x812 phone with 8 notifications the panel squeezed the frame to 26px
+    // around a 41px card, cutting "Svuotare tutte le notifiche?" and its buttons in half.
+    render(
+      <NotificationDropdown
+        isOpen={true}
+        onClose={vi.fn()}
+        notifications={mockNotifications}
+        onMarkAsRead={vi.fn()}
+        onMarkAllAsRead={vi.fn()}
+        onDelete={vi.fn()}
+        onClearAll={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancella tutte le notifiche/i }));
+    const classesOf = (el: HTMLElement) => el.className.split(/\s+/);
+    const frame = screen.getByTestId('notification-clear-confirm-frame');
+    expect(classesOf(frame)).toContain('overflow-hidden');
+    expect(classesOf(frame)).toContain('shrink-0');
+    // The list is the one that gives up the room, scrolling its rows.
+    const list = screen.getByTestId('notification-list');
+    expect(classesOf(list)).toContain('flex-1');
+    expect(classesOf(list)).toContain('overflow-y-auto');
+    expect(classesOf(list)).not.toContain('shrink-0');
+  });
+
   it('keeps the header as tall once clearing all removes its buttons', () => {
     // Emptied, the header keeps its 36px min-height so the filters never shift.
     const props = {
