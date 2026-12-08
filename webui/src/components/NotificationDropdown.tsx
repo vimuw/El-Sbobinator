@@ -250,30 +250,43 @@ export function NotificationDropdown({
               </div>
             </motion.div>
 
+            {/* Inset like the rows below (same radius, text on the title's 16px line), so it reads as a
+                card hanging off the trash button rather than a strip cut short by the frame. Its frame
+                pads it as the list pads its rows (4px all round, so it never touches the filters band)
+                and reserves the same thin scrollbar gutter, so its right edge meets the rows' too.
+                The gutter needs overflow, and overflow lets a flex item shrink below its content: on a
+                phone the panel only has a max-height, so a long list squeezed the frame and cut the
+                card in half. shrink-0 keeps it whole and leaves the list to give up the room. */}
             {confirmClearAll && onClearAll && (
               <div
-                role="alert"
-                className="flex items-center justify-between gap-2 px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--error-subtle)] text-xs"
+                data-testid="notification-clear-confirm-frame"
+                className="shrink-0 p-1 overflow-hidden scrollbar-thin [scrollbar-gutter:stable]"
               >
-                <span className="font-medium text-[var(--error-text)]">Svuotare tutte le notifiche?</span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="px-2.5 py-1 rounded-md font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                  >
-                    Annulla
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmClearAll(false);
-                      onClearAll();
-                    }}
-                    className="px-2.5 py-1 rounded-md font-semibold bg-[var(--btn-danger-bg)] text-[var(--btn-danger-text)] hover:bg-[var(--btn-danger-hover)] cursor-pointer"
-                  >
-                    Svuota
-                  </button>
+                <div
+                  role="alert"
+                  data-testid="notification-clear-confirm"
+                  className="flex items-center justify-between gap-2 rounded-[var(--radius-lg)] px-3 py-2 bg-[var(--error-subtle)] text-xs"
+                >
+                  <span className="font-medium text-[var(--error-text)]">Svuotare tutte le notifiche?</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="px-2.5 py-1 rounded-md font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                    >
+                      Annulla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmClearAll(false);
+                        onClearAll();
+                      }}
+                      className="px-2.5 py-1 rounded-md font-semibold bg-[var(--btn-danger-bg)] text-[var(--btn-danger-text)] hover:bg-[var(--btn-danger-hover)] cursor-pointer"
+                    >
+                      Svuota
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -304,9 +317,11 @@ export function NotificationDropdown({
               </button>
             </motion.div>
 
-            {/* Notification items list */}
+            {/* Notification items list. Its gutter is always reserved, so the rows keep one width as the
+                list fills up and line up with the clear-all confirmation above. */}
             <div
-              className="flex-1 overflow-y-auto flex flex-col gap-0.5 p-1 scrollbar-thin"
+              data-testid="notification-list"
+              className="flex-1 overflow-y-auto flex flex-col gap-0.5 p-1 scrollbar-thin [scrollbar-gutter:stable]"
             >
               {filteredNotifications.length === 0 ? (
                 <div

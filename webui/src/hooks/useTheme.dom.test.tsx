@@ -141,6 +141,88 @@ describe('useTheme', () => {
     }
   });
 
+  describe('system preference', () => {
+    let systemDark = false;
+    const listeners = new Set<() => void>();
+    let originalMatchMedia: typeof window.matchMedia;
+
+    const flipSystem = (dark: boolean) => {
+      systemDark = dark;
+      listeners.forEach(listener => listener());
+    };
+
+    beforeEach(() => {
+      systemDark = false;
+      listeners.clear();
+      originalMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        get matches() { return systemDark; },
+        media: query,
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }) as unknown as MediaQueryList);
+    });
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    it('starts on Sistema with no saved choice and follows the device while open', async () => {
+      const { result } = renderHook(() => useTheme());
+      expect(result.current.themePreference).toBe('system');
+      expect(result.current.themeMode).toBe('light');
+
+      await act(async () => { flipSystem(true); });
+      expect(result.current.themeMode).toBe('dark');
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(localStorage.getItem(THEME_KEY)).toBe('system');
+    });
+
+    it('restores a saved Sistema choice instead of fixing the theme it resolved to', async () => {
+      localStorage.setItem(THEME_KEY, 'system');
+      systemDark = true;
+      const { result } = renderHook(() => useTheme());
+      expect(result.current.themePreference).toBe('system');
+      expect(result.current.themeMode).toBe('dark');
+      await act(async () => { flipSystem(false); });
+      expect(result.current.themeMode).toBe('light');
+    });
+
+    it('fixes the flipped theme when a quick toggle is used on Sistema, and stops following the device', async () => {
+      const { result } = renderHook(() => useTheme());
+      await act(async () => { result.current.setThemeMode(prev => prev === 'dark' ? 'light' : 'dark'); });
+      expect(result.current.themePreference).toBe('dark');
+      expect(result.current.themeMode).toBe('dark');
+
+      await act(async () => { flipSystem(false); });
+      expect(result.current.themeMode).toBe('dark');
+      expect(localStorage.getItem(THEME_KEY)).toBe('dark');
+    });
+
+    it('leaves the page to the owner when a second, passive copy (the editor fallback) sees the device flip', async () => {
+      const app = renderHook(() => useTheme());
+      const editorFallback = renderHook(() => useTheme({ owner: false }));
+      await act(async () => { app.result.current.setThemeMode('dark'); });
+      expect(document.documentElement.dataset.theme).toBe('dark');
+
+      // The fallback still holds the Sistema it read on mount: it must not repaint the page.
+      await act(async () => { flipSystem(true); });
+      await act(async () => { flipSystem(false); });
+      expect(editorFallback.result.current.themeMode).toBe('light');
+      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(localStorage.getItem(THEME_KEY)).toBe('dark');
+    });
+
+    it('goes back to the device theme when Sistema is chosen again', async () => {
+      localStorage.setItem(THEME_KEY, 'dark');
+      const { result } = renderHook(() => useTheme());
+      expect(result.current.themeMode).toBe('dark');
+      await act(async () => { result.current.setThemePreference('system'); });
+      expect(result.current.themeMode).toBe('light');
+      expect(localStorage.getItem(THEME_KEY)).toBe('system');
+    });
+  });
+
   it('tolerates localStorage.setItem throwing errors when setting theme', async () => {
     const originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = vi.fn().mockImplementation(() => {

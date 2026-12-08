@@ -413,6 +413,21 @@ describe('EditorFullPage autosave', () => {
     fireEvent.click(themeBtn);
     expect(setThemeMode).toHaveBeenCalled();
   });
+
+  it('leaves the page theme to its host when given one, instead of applying its own fallback copy', () => {
+    localStorage.removeItem('el-sbobinator.theme.v1');
+    document.documentElement.dataset.theme = 'light';
+    try {
+      // The host (App) owns the theme: the editor's fallback, which would resolve to dark here,
+      // must neither repaint the page nor save a choice.
+      render(<EditorFullPage {...baseProps} themeMode="light" setThemeMode={vi.fn()} />);
+      expect(document.documentElement.dataset.theme).toBe('light');
+      expect(localStorage.getItem('el-sbobinator.theme.v1')).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
   it('copies the edited document as formatted HTML and plain text', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');

@@ -81,13 +81,15 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
       >
         {/* The reasons and, on their right, the action that answers them, in one card: the wide
             card keeps no empty band. Where it is too narrow (phone) the button wraps under them,
-            as in the sidebar's narrow menu. What goes to Drive is the detail after it. */}
+            as in the sidebar's narrow menu. What goes to Drive is the detail after it. Flat, as the
+            account panel that takes its place once linked. */}
         <SettingsCallout
           testId="web-drive-link"
           tone="accent"
+          flat
           title="Collega il tuo account Google"
           action={(
-            <button type="button" onClick={link} disabled={!status || busy !== null} className="modal-action-button is-primary">
+            <button type="button" onClick={link} disabled={!status || busy !== null} className="settings-pill-button">
               {busy === 'connect' ? primarySpinner : <Cloud className="w-4 h-4" aria-hidden="true" />}
               <span>Collega Google Drive</span>
             </button>
@@ -142,7 +144,7 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
               type="button"
               onClick={connect}
               disabled={busy !== null}
-              className="modal-action-button is-primary is-settings-action"
+              className="settings-pill-button"
             >
               {busy === 'connect' ? primarySpinner : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
               <span>Riconnetti</span>

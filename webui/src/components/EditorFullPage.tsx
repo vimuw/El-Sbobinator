@@ -135,7 +135,8 @@ export function EditorFullPage({
   const propThemeMode = themeProp?.mode ?? flatThemeMode;
   const propSetThemeMode = themeProp?.setMode ?? flatSetThemeMode;
   const onScrollTopChange = propOnScrollTopChange ?? (() => {});
-  const fallbackTheme = useTheme();
+  // Only an editor with no theme from its host owns the page's theme.
+  const fallbackTheme = useTheme({ owner: propThemeMode === undefined });
   const themeMode = propThemeMode ?? fallbackTheme.themeMode;
   const setThemeMode = propSetThemeMode ?? fallbackTheme.setThemeMode;
   const [isTocOpen, setIsTocOpen] = useState(false);
