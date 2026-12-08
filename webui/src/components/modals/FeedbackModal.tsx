@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckCircle2, Copy, ImagePlus, MessageSquareWarning, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, ImagePlus, Loader2, MessageSquareWarning, X } from 'lucide-react';
 import { APP_VERSION, BUG_REPORT_URL, SUPPORT_EMAIL } from '../../branding';
 import { fade, fadeUp, modalBackdrop, modalCard } from '../../motion';
 import { useBackdropDismiss } from '../../hooks/useBackdropDismiss';
@@ -11,6 +11,7 @@ import { openReportEmail } from '../../feedback/reportEmail';
 import type { FeedbackInput, FeedbackKind, FeedbackResult } from '../../monitoring/sentry';
 import { scrubText } from '../../monitoring/scrub';
 import { CustomSelect } from './settings/CustomSelect';
+import { SettingsMoreInfo } from './settings/SettingsLayout';
 import { UnsavedChangesHint } from './UnsavedChangesHint';
 
 // "Segnala un problema" in web builds with a Sentry DSN (piano-feedback.md): the user writes what
@@ -311,14 +312,15 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
                     }`} />
                   </button>
                 </div>
+                {/* Folded like the settings' longer explanations, on a flat panel as the other
+                    surfaces inside a window. */}
                 {includeTech && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-[var(--accent-text)]">Mostra cosa viene inviato</summary>
-                    <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 text-[var(--text-secondary)]" data-testid="feedback-tech-report">
+                  <SettingsMoreInfo label="Mostra cosa viene inviato">
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--bg-panel)] p-3 text-[var(--text-secondary)]" data-testid="feedback-tech-report">
                       {techReport ?? 'Versione e browser.'}
                       {'\n'}Più le ultime azioni nell’app (pagine aperte, pulsanti premuti), senza i testi.
                     </pre>
-                  </details>
+                  </SettingsMoreInfo>
                 )}
               </div>
 
@@ -355,6 +357,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
             <div className="modal-footer">
               <button type="button" onClick={onClose} disabled={busy} className="modal-action-button flex-1">Annulla</button>
               <button type="submit" disabled={!canSend || busy} className={`modal-action-button is-primary flex-1${backdrop.shaking ? ' is-attention' : ''}`}>
+                {sending && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {sending ? 'Invio…' : 'Invia'}
               </button>
             </div>

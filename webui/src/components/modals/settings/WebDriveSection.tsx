@@ -19,7 +19,10 @@ const HEALTH_TONE: Record<DriveHealth, StatusBadgeTone> = {
   error: 'error',
 };
 
-const spinner = <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" />;
+// On outline buttons: tinted. On a primary button it takes the button's own text colour, as
+// "Collega Google Drive" and the sidebar's "Riconnetti" do.
+const spinner = <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-text)]" aria-hidden="true" />;
+const primarySpinner = <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />;
 
 /** The round initial of the linked account, as in the sidebar. */
 export function DriveAvatar({ email, size = 32 }: { email: string | null; size?: number }) {
@@ -85,7 +88,7 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
           title="Collega il tuo account Google"
           action={(
             <button type="button" onClick={link} disabled={!status || busy !== null} className="modal-action-button is-primary">
-              {busy === 'connect' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
+              {busy === 'connect' ? primarySpinner : <Cloud className="w-4 h-4" aria-hidden="true" />}
               <span>Collega Google Drive</span>
             </button>
           )}
@@ -115,8 +118,9 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
     >
       {/* The account with its two actions: the daily one, then the way out, quieter. The avatar
           stays beside the text, which keeps at least 14rem: when the actions don't fit next to it
-          (phone, tablet) they wrap under it, on the right. */}
-      <div data-testid="web-drive-account" className="flex flex-wrap items-center gap-3 p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)]">
+          (phone, tablet) they wrap under it, on the right. A flat panel, as the other surfaces
+          inside the settings: no bordered card nested in the modal. */}
+      <div data-testid="web-drive-account" className="flex flex-wrap items-center gap-3 p-2.5 rounded-lg bg-[var(--bg-panel)]">
         <div data-testid="web-drive-identity" className="flex items-center gap-3 min-w-0 flex-[1_1_14rem]">
           <DriveAvatar email={status?.email ?? null} />
           <div className="min-w-0 flex-1">
@@ -138,10 +142,9 @@ export const WebDriveSection: React.FC<{ drive: DriveController }> = ({ drive })
               type="button"
               onClick={connect}
               disabled={busy !== null}
-              aria-label="Riconnetti"
               className="modal-action-button is-primary is-settings-action"
             >
-              {busy === 'connect' ? spinner : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
+              {busy === 'connect' ? primarySpinner : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
               <span>Riconnetti</span>
             </button>
           ) : (
@@ -212,7 +215,7 @@ export const WebDriveExportRow: React.FC<{ drive: DriveController }> = ({ drive 
           title="Esporta tutte le sbobine nel mio Drive"
           className="app-button-secondary is-settings-action shrink-0"
         >
-          {drive.busy === 'export' ? spinner : <FolderUp className="w-4 h-4" />}
+          {drive.busy === 'export' ? spinner : <FolderUp className="w-4 h-4" aria-hidden="true" />}
           <span>Esporta</span>
         </button>
       </SettingsRow>
@@ -255,7 +258,7 @@ export const WebDriveEraseSection: React.FC<{ drive: DriveController }> = ({ dri
           title="Elimina tutti i miei dati da Drive"
           className="app-button-secondary is-settings-action is-icon is-danger shrink-0"
         >
-          <Trash2 className="w-4 h-4" />
+          <Trash2 className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
     >

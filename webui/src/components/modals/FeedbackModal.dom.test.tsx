@@ -173,6 +173,21 @@ describe('FeedbackModal', () => {
     }
   });
 
+  it('folds the tech info like the settings, on a flat panel, and spins "Invio…" while it goes', async () => {
+    let finish: (result: FeedbackResult) => void = () => {};
+    const send = vi.fn(() => new Promise<FeedbackResult>(resolve => { finish = resolve; }));
+    render(<FeedbackModal onClose={vi.fn()} send={send} loadReport={async () => REPORT} />);
+    const preview = await screen.findByTestId('feedback-tech-report');
+    expect(preview.closest('details')!.className).toContain('settings-more-info');
+    expect(preview.className).toContain('bg-[var(--bg-panel)]');
+    expect(preview.className).not.toMatch(/(^|\s)border(\s|$)/);
+
+    await sendReport();
+    const sending = screen.getByRole('button', { name: 'Invio…' });
+    expect(sending.querySelector('svg.animate-spin')?.getAttribute('aria-hidden')).toBe('true');
+    await act(async () => { finish({ ok: true, code: 'A1B2C3D4' }); });
+  });
+
   it('keeps the form one height when the tech preview opens, and lets the thanks shrink', async () => {
     setup();
     const dialog = screen.getByTestId('feedback-dialog');

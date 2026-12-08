@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, HardDrive, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Cloud, HardDrive, ShieldCheck } from 'lucide-react';
 import type { StorageUsagePart } from '../../../bridge';
 import { formatSize } from '../../../utils';
 import { SettingsCallout, SettingsMoreInfo, SettingsPanel, StatusBadge } from './SettingsLayout';
@@ -60,13 +60,19 @@ export const StorageSection: React.FC<StorageSectionProps> = React.memo(function
       )}
 
       {ready && sessionInfo.persisted === false && (onDrive ? (
-        <div data-testid="storage-persist-warning" role="note" className="alert-card is-info text-xs space-y-1.5">
-          <p className="font-semibold">Le sbobine sono copiate nel tuo Google Drive</p>
+        // The same quiet card as the unlinked warning below, in the accent tone: a reassurance, not an alarm.
+        <SettingsCallout
+          testId="storage-persist-warning"
+          role="note"
+          tone="accent"
+          icon={Cloud}
+          title="Le sbobine sono copiate nel tuo Google Drive"
+        >
           <p>
             Il browser può comunque svuotare questa memoria se non apri il sito per qualche giorno o manca spazio:
             le sbobine le ritrovi ricollegando Drive. Gli audio delle lezioni restano solo qui: se ti servono, scaricali con un backup.
           </p>
-        </div>
+        </SettingsCallout>
       ) : (
         <SettingsCallout
           testId="storage-persist-warning"
