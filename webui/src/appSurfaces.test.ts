@@ -882,6 +882,18 @@ describe('app surfaces', () => {
     expect(index).toMatch(/\.archive-sticky-toolbar\[data-stuck='true'\] \{[^}]*background: var\(--bg-floating\);/);
   });
 
+  it('keeps the accent border on the pinned Archive search while the pointer rests on it', () => {
+    // The pinned bar clears the field's border at rest and on hover with selectors that outrank
+    // every :focus rule, so the focused field lost its green border under the pointer.
+    const pinned = ":root .archive-sticky-toolbar[data-stuck='true'] .search-pill-input";
+    const focus = rule(`${pinned}:focus`);
+    expect(focus).toMatch(/border-color: var\(--focus-ring-color\);/);
+    expect(focus).toMatch(/box-shadow: var\(--focus-field-halo\);/);
+    const hoverAt = index.indexOf(`${pinned}:hover`);
+    expect(hoverAt).toBeGreaterThan(-1);
+    expect(index.indexOf(`${pinned}:focus {`)).toBeGreaterThan(hoverAt);
+  });
+
   it('keeps the X of a banner in its corner on touch screens', () => {
     // The touch rule makes compact icon buttons relative for their 44px tap area; on a phone that
     // pulled the run banner's absolute X into the flex row, under the text and the actions.

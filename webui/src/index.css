@@ -4898,8 +4898,12 @@ svg.lucide-cloud {
   background: var(--bg-hover);
 }
 
+/* Focus restores the field's own accent frame: the rules above outrank every :focus rule, so
+   without this the border vanished while the pointer rested on the field (and never showed in light). */
 :root .archive-sticky-toolbar[data-stuck='true'] .search-pill-input:focus {
+  border-color: var(--focus-ring-color);
   background: var(--bg-surface);
+  box-shadow: var(--focus-field-halo);
 }
 
 /* Solid like the menus and the player, not glass: nothing else in the app blurs what is behind it. */
