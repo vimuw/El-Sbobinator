@@ -1,0 +1,13 @@
+# Coverage gate lives in webui/vitest.config.ts (thresholds); Codecov only reports.
+# Project: fail if overall coverage drops more than 1 point against the base.
+# Patch: informational, so UI-only changes covered by the browser suite don't turn red.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: 70%
+        informational: true

@@ -57,7 +57,12 @@ pnpm-debug.log*
 # Agent scratchpads and temporary workspace files
 # Keep project agent skills and other agent files private to this checkout.
 /.agents/
+/.agent/
 /.claude/
+/.impeccable/
+/plans/
+/PRODUCT.md
+/skills-lock.json
 progress.md
 ORIGINAL_REQUEST.md
 learning_proposal.md
