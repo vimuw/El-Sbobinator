@@ -4,8 +4,8 @@ import type { FileDescriptor } from '../appState';
 // through a synthetic path local://<id>/<name>. The page keeps the File in memory; the web host also
 // copies it into IndexedDB (webMedia.ts) under the same id, so the path still resolves after a reload.
 export const WEB_FILE_PREFIX = 'local://';
-export const WEB_MEDIA_ACCEPT = '.mp3,.m4a,.mp4,audio/mpeg,audio/mp4,video/mp4';
-const SUPPORTED_EXTENSIONS = ['.mp3', '.m4a', '.mp4'];
+export const WEB_MEDIA_ACCEPT = '.mp3,.m4a,.aac,.mp4,audio/mpeg,audio/mp4,audio/aac,video/mp4';
+const SUPPORTED_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.mp4'];
 
 const files = new Map<string, File>();
 

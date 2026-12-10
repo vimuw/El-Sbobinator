@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { expectAutosaved } from '../autosave';
 
@@ -226,6 +227,27 @@ test('plays the lecture in the editor; after a reload asks for the file and keep
   await openFromArchive(page, 'Anatomia');
   await expectAudioPlays(page);
   expect(asked).toBe(0);
+});
+
+// Regression: the site refused .aac files by their extension, though the chunker reads raw AAC (ADTS).
+test('accepts a raw AAC (.aac) recording, transcribes it and plays it in the editor', async ({ page }) => {
+  const log = await fakeGemini(page);
+  await startWithKey(page);
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i }).click();
+  // Chromium on Windows labels .aac as audio/vnd.dlna.adts.
+  await (await chooserPromise).setFiles({
+    name: 'Registratore.aac', mimeType: 'audio/vnd.dlna.adts',
+    buffer: fs.readFileSync(new URL('../fixtures/silence-6s.aac', import.meta.url)),
+  });
+  await expect(page.locator('.queue-card', { hasText: 'Registratore' })).toBeVisible();
+  await page.getByRole('button', { name: /Avvia sbobinatura/i }).click();
+
+  await expect(page.getByText('Sbobinatura completata!')).toBeVisible({ timeout: 40_000 });
+  expect(log.generate[0].audio).not.toBeNull();
+  await page.locator('.queue-card.is-completed', { hasText: 'Registratore' }).click();
+  await expect(page.locator('.tiptap-editor h1')).toHaveText('Registratore');
+  await expectAudioPlays(page);
 });
 
 test('after a reload during a run, starts again without picking the file', async ({ page }) => {

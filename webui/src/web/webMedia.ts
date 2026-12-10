@@ -2,7 +2,7 @@ import { MEDIA, MEDIA_BY_SESSION, inTransaction, requestValue } from './webDatab
 
 // Audio files kept in this browser (IndexedDB store `media`, one record per picked file): a queued
 // file survives a reload while it is processed, and a sbobina keeps its lecture only when the user
-// asks for it in the editor. The original file is stored as it is: MP3/M4A plays and seeks in every
+// asks for it in the editor. The original file is stored as it is: MP3/M4A/AAC plays and seeks in every
 // browser, Safari included. A record without sessionDir belongs to the queue; linking it to a
 // sbobina keeps it until the sbobina is deleted or the user stops keeping its audio.
 
@@ -35,7 +35,7 @@ export interface WebMediaStore {
   prune(keepIds: ReadonlySet<string>, before: number): Promise<number>;
 }
 
-const MIME_BY_EXTENSION: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'video/mp4' };
+const MIME_BY_EXTENSION: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', mp4: 'video/mp4' };
 
 /** A type the media element can rely on: some browsers leave it empty for .m4a. */
 export function mediaType(name: string, type: string): string {

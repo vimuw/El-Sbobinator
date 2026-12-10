@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 
 // Two seconds of 16 kHz mono silence, as a WAV the player can actually play. The specs
-// name the file .mp3, since the web site accepts only .mp3, .m4a and .mp4; Chromium plays
+// name the file .mp3, since the web site accepts only .mp3, .m4a, .aac and .mp4; Chromium plays
 // it by its content.
 export function writeSilentWav(file: string): string {
   const samples = 32000;

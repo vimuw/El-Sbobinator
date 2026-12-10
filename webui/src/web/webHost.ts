@@ -385,7 +385,7 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
         const descriptor = registerWebFile(file);
         keepInBrowser(descriptor.id, file);
         descriptors.push(descriptor);
-      } else emit('appendConsole', `⚠ Formato non supportato nella versione web: ${file.name}. Usa un file MP3, M4A o MP4.`);
+      } else emit('appendConsole', `⚠ Formato non supportato nella versione web: ${file.name}. Usa un file MP3, M4A, AAC o MP4.`);
     }
     return descriptors;
   };
@@ -493,7 +493,7 @@ export function createWebPywebviewApi(emit: EmitBridgeEvent, options: WebHostOpt
       const [file] = await promptWebFiles(false);
       if (!file) return null;
       if (!isWebSupportedMedia(file.name)) {
-        emit('appendConsole', `⚠ Formato non supportato nella versione web: ${file.name}. Usa un file MP3, M4A o MP4.`);
+        emit('appendConsole', `⚠ Formato non supportato nella versione web: ${file.name}. Usa un file MP3, M4A, AAC o MP4.`);
         return null;
       }
       return registerWebFile(file);
