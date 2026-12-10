@@ -123,15 +123,15 @@ describe('web host', () => {
     fetchSpy.mockRestore();
   });
 
-  it('accepts only MP3, M4A and MP4 and keeps the file in the page', async () => {
+  it('accepts only MP3, M4A, AAC and MP4 and keeps the file in the page', async () => {
     const { events, emit } = recorder();
     const api = createWebPywebviewApi(emit);
 
     const accepted = await api.upload_browser_files!([
-      new File(['a'], 'lezione.mp3'), new File(['b'], 'note.wav'), new File(['c'], 'video.MP4'),
+      new File(['a'], 'lezione.mp3'), new File(['b'], 'note.wav'), new File(['c'], 'video.MP4'), new File(['d'], 'registratore.aac'),
     ]);
 
-    expect(accepted.map(file => file.name)).toEqual(['lezione.mp3', 'video.MP4']);
+    expect(accepted.map(file => file.name)).toEqual(['lezione.mp3', 'video.MP4', 'registratore.aac']);
     expect(accepted[0].path).toMatch(/^local:\/\/[^/]+\/lezione\.mp3$/);
     expect(events).toEqual([{ name: 'appendConsole', payload: expect.stringContaining('note.wav') }]);
     expect(await api.check_path_exists!(accepted[0].path!)).toEqual({ ok: true, exists: true });

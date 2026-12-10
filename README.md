@@ -51,7 +51,7 @@ Apri [**elsbobinator.com**](https://elsbobinator.com), incolla la chiave nel cam
 
 ### 3. Scegli la registrazione e avvia
 Trascina il file nella pagina oppure sceglilo dal dispositivo (puoi mettere più registrazioni in coda) e clicca su **Avvia sbobinatura**.
-- **Formati supportati**: `.mp3`, `.m4a` (audio) e `.mp4` (video).
+- **Formati supportati**: `.mp3`, `.m4a`, `.aac` (audio) e `.mp4` (video).
 
 ### 4. Rivedi ed esporta
 Al termine dell'elaborazione apri la lezione nell'editor per riascoltare l'audio e correggere il testo. Usa **Copia documento** per incollarla con la formattazione in un altro editor, oppure **Scarica .docx**: da iPad, telefono o Safari è il modo per portare anche le immagini in Google Docs.

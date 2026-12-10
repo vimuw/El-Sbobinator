@@ -114,6 +114,7 @@ describe('audio kept in the browser', () => {
     expect(mediaType('a.MP3', '')).toBe('audio/mpeg');
     expect(mediaType('a.m4a', '')).toBe('audio/mp4');
     expect(mediaType('a.mp4', '')).toBe('video/mp4');
+    expect(mediaType('a.AAC', '')).toBe('audio/aac');
     expect(mediaType('a.m4a', 'audio/x-m4a')).toBe('audio/x-m4a');
   });
 });

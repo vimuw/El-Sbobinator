@@ -13,14 +13,14 @@ interface DropZoneProps {
 }
 
 // The web build cuts audio in the browser without re-encoding, which only works for these.
-const WEB_FORMATS = '.mp3 · .m4a · .mp4';
-const WEB_FORMATS_SUMMARY = 'Audio o video · MP3, M4A o MP4';
+const WEB_FORMATS = '.mp3 · .m4a · .aac · .mp4';
+const WEB_FORMATS_SUMMARY = 'Audio o video · MP3, M4A, AAC o MP4';
 
 function formatHints() {
   return {
     title: `Formati supportati: ${WEB_FORMATS}`,
     summary: WEB_FORMATS_SUMMARY,
-    short: 'MP3, M4A o MP4',
+    short: 'MP3, M4A, AAC o MP4',
   };
 }
 

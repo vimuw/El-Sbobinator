@@ -182,7 +182,7 @@ export default function App() {
     appendConsole,
     onFilesAddedToBatch: useCallback((count: number) => onFilesAddedToBatchRef.current(count), []),
     onFilesRejected: useCallback((names: string[]) => {
-      addNotification('Formato non supportato', `${names.join(', ')}: la versione web accetta solo file MP3, M4A o MP4.`, 'warning', 'system');
+      addNotification('Formato non supportato', `${names.join(', ')}: la versione web accetta solo file MP3, M4A, AAC o MP4.`, 'warning', 'system');
     }, [addNotification]),
   });
 

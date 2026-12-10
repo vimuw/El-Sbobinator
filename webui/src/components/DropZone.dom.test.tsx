@@ -16,15 +16,15 @@ describe('DropZone', () => {
 
   it('summarises supported formats and keeps the full list in the tooltip', () => {
     render(<DropZone {...baseProps} />);
-    const summary = screen.getByText('Audio o video · MP3, M4A o MP4');
-    expect(summary.getAttribute('title')).toBe('Formati supportati: .mp3 · .m4a · .mp4');
+    const summary = screen.getByText('Audio o video · MP3, M4A, AAC o MP4');
+    expect(summary.getAttribute('title')).toBe('Formati supportati: .mp3 · .m4a · .aac · .mp4');
   });
 
   it('lists only the formats the web build can cut', () => {
     try {
       render(<DropZone {...baseProps} />);
-      const summary = screen.getByText('Audio o video · MP3, M4A o MP4');
-      expect(summary.getAttribute('title')).toBe('Formati supportati: .mp3 · .m4a · .mp4');
+      const summary = screen.getByText('Audio o video · MP3, M4A, AAC o MP4');
+      expect(summary.getAttribute('title')).toBe('Formati supportati: .mp3 · .m4a · .aac · .mp4');
     } finally {
       setHostCapabilities(DEFAULT_CAPABILITIES);
     }
