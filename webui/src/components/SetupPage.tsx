@@ -70,23 +70,33 @@ export function SetupPage({
       {...fadeUp}
       className="w-full max-w-2xl mx-auto"
     >
-      {/* Document Header */}
+      {/* Document Header. The first screen of every new visitor, and the one search engines
+          index (they keep no key): it says what the app does before asking for anything. */}
       <div className="space-y-3 text-left">
         <BrandLogo size={52} welcome />
         <div className="space-y-1.5">
           <h1 className="page-title">
-            Configura la tua API Key
+            Dalle lezioni registrate alle sbobine
           </h1>
-          <p className="text-base leading-relaxed text-[var(--text-muted)]">
-            El Sbobinator usa Google Gemini per trascrivere audio e video. Inserisci una chiave API gratuita per iniziare.
+          <p className="text-base leading-relaxed text-[var(--text-muted)]" data-testid="setup-intro">
+            El Sbobinator trascrive con Google Gemini l’audio o il video di una lezione e lo riordina in una sbobina dettagliata e fedele all’audio, con capitoli ed elenchi. È gratis: ti basta una chiave Gemini gratuita.
           </p>
         </div>
       </div>
 
       {/* Main Setup Section */}
-      <div className="mt-5 space-y-1.5">
-        <div className="space-y-1.5">
-          <label htmlFor="gemini-setup-api-key" className="dashboard-section-title block select-none">
+      <section className="mt-6 space-y-1.5" aria-labelledby="setup-key-title">
+        {/* The explanation reads as its own paragraph: more room above the field than within it. */}
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <h2 id="setup-key-title" className="dashboard-section-title">
+              Configura la tua API Key
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--text-muted)]" data-testid="setup-key-explainer">
+              La chiave API è un codice personale che Google ti dà gratis con il tuo account: permette a El Sbobinator di usare Gemini per conto tuo, con la quota gratuita che Google ti concede ogni giorno.
+            </p>
+          </div>
+          <label htmlFor="gemini-setup-api-key" className="sr-only">
             Chiave API Gemini
           </label>
 
@@ -177,7 +187,7 @@ export function SetupPage({
             La chiave resta solo in questo browser e viene inviata solo a Google. Su un dispositivo condiviso rimuovila da Impostazioni quando hai finito.
           </p>
         )}
-      </div>
+      </section>
 
       {/* Callout Guide */}
       <section className="setup-guide mt-4" aria-labelledby="setup-guide-title">

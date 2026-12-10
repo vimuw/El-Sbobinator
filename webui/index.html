@@ -17,6 +17,49 @@
     <script src="./diagnostics-boot.js"></script>
     <script src="./boot-theme.js"></script>
     <title>El Sbobinator</title>
+    <!-- What search engines and link previews say of the site: the app itself renders only after
+         its script runs. The canonical address gathers www., pages.dev and branch previews on
+         elsbobinator.com; the JSON-LD names the site, "elsbobinator" included, as people type it. -->
+    <meta name="description" content="Carica una lezione registrata: El Sbobinator la trasforma in una sbobina dettagliata e fedele all’audio, con capitoli ed elenchi. Gratis, con una chiave Gemini gratuita." />
+    <link rel="canonical" href="https://elsbobinator.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="El Sbobinator" />
+    <meta property="og:title" content="El Sbobinator" />
+    <meta property="og:description" content="Dalle lezioni registrate alle sbobine: trascrizione con Google Gemini, sbobina dettagliata e fedele all’audio, con capitoli ed elenchi. Gratis, dal browser." />
+    <meta property="og:url" content="https://elsbobinator.com/" />
+    <meta property="og:image" content="https://elsbobinator.com/icon.png" />
+    <meta property="og:locale" content="it_IT" />
+    <meta name="twitter:card" content="summary" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://elsbobinator.com/#website",
+            "name": "El Sbobinator",
+            "alternateName": ["elsbobinator", "Sbobinator"],
+            "url": "https://elsbobinator.com/",
+            "inLanguage": "it"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://elsbobinator.com/#app",
+            "name": "El Sbobinator",
+            "alternateName": ["elsbobinator", "Sbobinator"],
+            "url": "https://elsbobinator.com/",
+            "description": "App web gratuita che trascrive con Google Gemini la registrazione audio o video di una lezione e la trasforma in una sbobina dettagliata e fedele all'audio, con capitoli ed elenchi, da modificare nell'editor ed esportare in Word. Serve solo una chiave API Gemini gratuita.",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "browserRequirements": "Chrome, Edge o Safari aggiornati",
+            "inLanguage": "it",
+            "isAccessibleForFree": true,
+            "image": "https://elsbobinator.com/icon.png",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+          }
+        ]
+      }
+    </script>
     <link rel="icon" type="image/png" href="./icon.png" />
     <link rel="apple-touch-icon" href="./icon.png" />
     <style>

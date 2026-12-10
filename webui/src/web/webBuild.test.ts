@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MAX_REPORT_HISTORY, REPORT_EXCERPT_LENGTH, REPORT_MAX_AGE_DAYS } from '../feedback/history';
 import { SESSION_COOKIE, SESSION_MAX_AGE_S } from './drive/server/driveServer';
+import { CANONICAL_WEB_URL } from '../movedAddress';
 import { SEARCH_CONSOLE_VERIFICATION, WEB_CSP, WEB_STATIC_PAGES, driveClientId, sentryDsn, toWebDevIndexHtml, toWebDevStaticPageHtml, toWebIndexHtml, webBuildVersion, webCsp, webHeadersFile, webStaticPages } from './webBuild';
 
 function directive(csp: string, name: string): string {
@@ -104,7 +105,11 @@ describe('privacy page of the web site', () => {
   it('runs under that policy: no inline scripts and nothing loaded from other sites', () => {
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
     expect(scripts.map(([, attributes, body]) => [attributes.trim(), body.trim()])).toEqual([['src="./boot-theme.js"', '']]);
-    expect(html).not.toMatch(/<(?:link|img|iframe|source)\b[^>]*\b(?:href|src)="(?:https?:)?\/\//i);
+    // rel="canonical" only names the official address to search engines: the browser loads nothing.
+    const external = [...html.matchAll(/<(?:link|img|iframe|source)\b[^>]*\b(?:href|src)="(?:https?:)?\/\/[^>]*>/gi)]
+      .map(([tag]) => tag)
+      .filter(tag => !/\brel="canonical"/.test(tag));
+    expect(external).toEqual([]);
     expect(html).not.toMatch(/\son[a-z]+="/i);
     expect(html).not.toMatch(/style="/i);
   });
@@ -271,6 +276,50 @@ describe('privacy page of the web site', () => {
     expect(terms).toContain('AS IS');
     expect(html).not.toContain('DISCLAIMER.md');
     expect(html.slice(html.indexOf('id="eta"'), html.indexOf('id="diritti"'))).toContain('href="#condizioni"');
+  });
+});
+
+describe('what search engines read of the web site', () => {
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const index = read('../../index.html');
+  const canonical = (html: string) => /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+
+  it('describes the app in the page head, which is all there is before its script runs', () => {
+    const description = /<meta name="description" content="([^"]+)"/.exec(index)?.[1] ?? '';
+    expect(description).toContain('El Sbobinator');
+    expect(description).toContain('lezione');
+    // Google cuts snippets at about 160 characters.
+    expect(description.length).toBeLessThanOrEqual(170);
+    expect(index).toMatch(/<meta property="og:description" content="[^"]+"/);
+  });
+
+  it('names the site as people type it, "elsbobinator" included, in valid JSON-LD', () => {
+    const json = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(index)?.[1];
+    expect(json).toBeDefined();
+    const graph = (JSON.parse(json!) as { '@graph': Array<Record<string, unknown>> })['@graph'];
+    const site = graph.find(node => node['@type'] === 'WebSite')!;
+    expect(site.name).toBe('El Sbobinator');
+    expect(site.alternateName).toContain('elsbobinator');
+    expect(site.url).toBe(`${CANONICAL_WEB_URL}/`);
+    expect(graph.find(node => node['@type'] === 'WebApplication')?.isAccessibleForFree).toBe(true);
+  });
+
+  it('points every copy of a page (www., pages.dev, branch previews) to the official address', () => {
+    expect(canonical(index)).toBe(`${CANONICAL_WEB_URL}/`);
+    expect(canonical(read('../../privacy.html'))).toBe(`${CANONICAL_WEB_URL}/privacy`);
+    // The build keeps the head: it only adds the policy and the Search Console tag.
+    expect(canonical(toWebIndexHtml(index))).toBe(`${CANONICAL_WEB_URL}/`);
+  });
+
+  it('lists the home and every public static page in the sitemap, which robots.txt names', () => {
+    const sitemap = read('../../public/sitemap.xml');
+    const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+    expect(urls).toEqual([`${CANONICAL_WEB_URL}/`, ...WEB_STATIC_PAGES.map(page => `${CANONICAL_WEB_URL}/${page}`)]);
+    const robots = read('../../public/robots.txt');
+    expect(robots).toContain(`Sitemap: ${CANONICAL_WEB_URL}/sitemap.xml`);
+    // The app and its pages stay open to crawlers: only the API and the Drive login return are out.
+    const disallowed = [...robots.matchAll(/^Disallow: (.*)$/gm)].map(match => match[1]);
+    expect(disallowed).toEqual(['/api/', '/drive-auth']);
   });
 });
 

@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /drive-auth
+
+Sitemap: https://elsbobinator.com/sitemap.xml
