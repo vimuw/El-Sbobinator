@@ -26,7 +26,8 @@ afterEach(() => setPywebview(undefined));
 describe('SetupPage', () => {
   it('uses the shared page title, pill field, pill save action and sentence-case guide card', () => {
     const { container } = render(<SetupPage {...baseProps} />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Configura la tua API Key' }).classList.contains('page-title')).toBe(true);
+    expect(screen.getByRole('heading', { level: 1, name: 'Dalle lezioni registrate alle sbobine' }).classList.contains('page-title')).toBe(true);
+    expect(screen.getByRole('heading', { level: 2, name: 'Configura la tua API Key' }).classList.contains('dashboard-section-title')).toBe(true);
     const input = screen.getByLabelText('Chiave API Gemini');
     expect(input.classList.contains('is-settings-input')).toBe(true);
     expect(screen.getByRole('button', { name: 'Salva e inizia' }).classList.contains('settings-pill-button')).toBe(true);
@@ -43,6 +44,22 @@ describe('SetupPage', () => {
   it('shows "Configura la tua API Key"', () => {
     render(<SetupPage {...baseProps} />);
     expect(screen.getByText('Configura la tua API Key')).toBeTruthy();
+  });
+
+  it('says what the app does before asking for the key, the text a new visitor and a search engine read', () => {
+    render(<SetupPage {...baseProps} />);
+    const intro = screen.getByTestId('setup-intro').textContent ?? '';
+    for (const fact of ['El Sbobinator', 'lezione', 'sbobina dettagliata e fedele all’audio', 'capitoli', 'chiave Gemini gratuita']) {
+      expect(intro).toContain(fact);
+    }
+    // Before the field, a word on what the key it asks for is.
+    const explainer = screen.getByTestId('setup-key-explainer').textContent ?? '';
+    expect(explainer).toContain('codice personale');
+    expect(explainer).toContain('quota gratuita');
+    // The intro comes before the key section in the page.
+    const keySection = screen.getByRole('region', { name: 'Configura la tua API Key' });
+    expect(screen.getByTestId('setup-intro').compareDocumentPosition(keySection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(keySection.contains(screen.getByLabelText('Chiave API Gemini'))).toBe(true);
   });
 
   it('masks input by default with obscured-text', () => {
