@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, ChevronRight, MoreVertical } from 'lucide-react';
 import { popoverVariants, popoverItemVariants } from '../motion';
+import { isTextStillScroll } from '../editorUtils';
 
 export type KebabMenuItem =
   | {
@@ -191,6 +192,8 @@ export function KebabMenu({ items, align = 'right', buttonClassName, ariaLabel, 
       ) {
         return;
       }
+      // The editor page scrolling as the phone toolbar shows or goes leaves everything in place.
+      if (isTextStillScroll(e)) return;
       setOpen(false);
       setActiveSubmenuIndex(null);
     };

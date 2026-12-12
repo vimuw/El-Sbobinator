@@ -28,6 +28,7 @@ vi.mock('./RichTextEditor', () => ({
     findRequest,
     zoomLevel,
     zoomInHeaderMenu,
+    titleBar,
   }: {
     onEditorReady?: (getHtml: () => string) => void;
     onChange?: () => void;
@@ -36,6 +37,7 @@ vi.mock('./RichTextEditor', () => ({
     findRequest?: number;
     zoomLevel?: number;
     zoomInHeaderMenu?: boolean;
+    titleBar?: { hidden: boolean; onToggle: () => void };
   }) => {
     React.useEffect(() => {
       onEditorReady?.(() => editorMockState.html);
@@ -48,7 +50,11 @@ vi.mock('./RichTextEditor', () => ({
       'data-zoom': zoomLevel,
       'data-zoom-in-header-menu': String(Boolean(zoomInHeaderMenu)),
       onClick: () => onChange?.(),
-    }, 'Editor');
+    }, 'Editor', titleBar && React.createElement('button', {
+      type: 'button',
+      'aria-label': titleBar.hidden ? 'Mostra la barra del titolo' : 'Nascondi la barra del titolo',
+      onClick: (event: React.MouseEvent) => { event.stopPropagation(); titleBar.onToggle(); },
+    }));
   },
 }));
 
@@ -785,6 +791,66 @@ describe('EditorFullPage autosave', () => {
       expect((await screen.findByTestId('rich-text-editor')).getAttribute('data-bottom-inset')).toBe('62');
     } finally {
       rect.mockRestore();
+    }
+  });
+});
+
+describe('EditorFullPage title bar', () => {
+  const header = (container: HTMLElement) => container.querySelector<HTMLElement>('.editor-fullpage-header')!;
+
+  it('folds the title bar from the toolbar button and keeps it folded for the next sbobina', async () => {
+    const first = render(<EditorFullPage {...baseProps} />);
+    await screen.findByTestId('rich-text-editor');
+    expect(header(first.container).hidden).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nascondi la barra del titolo' }));
+    expect(header(first.container).hidden).toBe(true);
+    // The export and back buttons leave with it; the toolbar's button brings them back.
+    expect(screen.queryByRole('button', { name: 'Scarica .docx' })).toBeNull();
+    expect(localStorage.getItem('el-sbobinator.editor-title-bar-hidden.v1')).toBe('1');
+    first.unmount();
+
+    const second = render(<EditorFullPage {...baseProps} />);
+    await screen.findByTestId('rich-text-editor');
+    expect(header(second.container).hidden).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Mostra la barra del titolo' }));
+    expect(header(second.container).hidden).toBe(false);
+    expect(screen.getByRole('button', { name: 'Scarica .docx' })).toBeTruthy();
+    expect(localStorage.getItem('el-sbobinator.editor-title-bar-hidden.v1')).toBeNull();
+  });
+
+  it('toggles the title bar with Ctrl+Shift+F, as in Google Docs', async () => {
+    const { container } = render(<EditorFullPage {...baseProps} />);
+    await screen.findByTestId('rich-text-editor');
+    const press = () => fireEvent.keyDown(window, { key: 'F', ctrlKey: true, shiftKey: true });
+
+    expect(press()).toBe(false);
+    expect(header(container).hidden).toBe(true);
+    press();
+    expect(header(container).hidden).toBe(false);
+    // Ctrl+F alone stays the editor's search.
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+    expect(header(container).hidden).toBe(false);
+  });
+
+  it('phone: keeps the title bar, whose "…" menu holds the export, even if folded elsewhere', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 640px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    }));
+    localStorage.setItem('el-sbobinator.editor-title-bar-hidden.v1', '1');
+    try {
+      const { container } = render(<EditorFullPage {...baseProps} />);
+      await screen.findByTestId('rich-text-editor');
+      expect(header(container).hidden).toBe(false);
+      expect(screen.queryByRole('button', { name: /barra del titolo/ })).toBeNull();
+      fireEvent.keyDown(window, { key: 'F', ctrlKey: true, shiftKey: true });
+      expect(header(container).hidden).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

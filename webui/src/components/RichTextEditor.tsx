@@ -15,8 +15,8 @@ import { FloatingImage } from './FloatingImage';
 import { type Heading, SearchHighlight, FontSize, CustomHeading, CustomParagraph, CustomHardBreak, MathInline, MathBlock, SmartArrows, extractHeadings, sameHeadings } from '../editorExtensions';
 import Typography from '@tiptap/extension-typography';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
-import { MenuBar } from './EditorToolbar';
-import { getWordRangeAtPos, isEditorScrollEvent } from '../editorUtils';
+import { MenuBar, type TitleBarToggle } from './EditorToolbar';
+import { getWordRangeAtPos, isEditorScrollEvent, isTextStillScroll } from '../editorUtils';
 import { EditorBubbleMenu } from './EditorBubbleMenu';
 import { FindReplacePanel } from './EditorFindReplace';
 import { EditorScrollPercent } from './EditorScrollPercent';
@@ -63,6 +63,8 @@ interface RichTextEditorProps {
   findRequest?: number;
   /** Phone: the header's "…" menu offers the zoom, so the toolbar leaves it out. */
   zoomInHeaderMenu?: boolean;
+  /** Desktop and tablet: the toolbar's button that folds the page's title bar away. */
+  titleBar?: TitleBarToggle;
 }
 
 export function RichTextEditor({
@@ -82,6 +84,7 @@ export function RichTextEditor({
   bottomInset = 0,
   findRequest = 0,
   zoomInHeaderMenu = false,
+  titleBar,
 }: RichTextEditorProps) {
   const bottomInsetRef = useRef(bottomInset);
   useEffect(() => { bottomInsetRef.current = bottomInset; }, [bottomInset]);
@@ -319,7 +322,8 @@ export function RichTextEditor({
         setContextMenu(null);
         openLinkPanel();
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+      // Ctrl+Shift+F folds the title bar (EditorFullPage), as in Google Docs.
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         if (findModeRef.current) {
           setFindFocusTrigger(prev => prev + 1);
@@ -485,6 +489,7 @@ export function RichTextEditor({
         zoomLevel={zoomLevel}
         onZoomChange={onZoomChange}
         zoomInHeaderMenu={zoomInHeaderMenu}
+        titleBar={titleBar}
       />
       {findMode && editor && (
         <FindReplacePanel editor={editor} onClose={() => setFindMode(null)} initialMode={findMode} focusTrigger={findFocusTrigger} initialFindText={initialSearchTerm} />
@@ -493,8 +498,9 @@ export function RichTextEditor({
         ref={scrollContainerRef}
         className="editor-page-container flex-1 overflow-y-auto"
         style={{ overflowX: 'auto', paddingBottom: bottomInset, scrollPaddingBottom: bottomInset }}
-        onScroll={() => {
-          setContextMenu(null);
+        onScroll={event => {
+          // The page keeping its text still as the phone toolbar shows or goes leaves the menu put.
+          if (!isTextStillScroll(event.nativeEvent)) setContextMenu(null);
           if (scrollContainerRef.current) {
             const st = scrollContainerRef.current.scrollTop;
             lastKnownScrollTopRef.current = st;

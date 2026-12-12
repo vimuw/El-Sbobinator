@@ -7,7 +7,8 @@ import { TextStyle } from '@tiptap/extension-text-style';
 import FontFamily from '@tiptap/extension-font-family';
 import { EditorDocumentStyle } from '../editorDocumentStyle';
 import { FontSize } from '../editorExtensions';
-import { MenuBar } from './EditorToolbar';
+import { MenuBar, PHONE_TOOLBAR_HIDE_DELAY_MS } from './EditorToolbar';
+import { KebabMenu } from './KebabMenu';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 
 const createMockEditor = (canUndo = true, canRedo = true) => {
@@ -38,6 +39,8 @@ const createMockEditor = (canUndo = true, canRedo = true) => {
     })),
     on: vi.fn(),
     off: vi.fn(),
+    // Being edited: a phone shows its toolbar only then.
+    isFocused: true,
   };
 
   return { editor, undoRun, redoRun };
@@ -316,6 +319,9 @@ describe('EditorToolbar MenuBar', () => {
     });
     try {
       editor.commands.setTextSelection({ from: 1, to: 4 });
+      // Typing, as when "A" is reached: a phone shows its toolbar only while the text is edited.
+      // The detached view of jsdom cannot take the focus.
+      vi.spyOn(editor, 'isFocused', 'get').mockReturnValue(true);
       render(
         <MenuBar
           editor={editor}
@@ -615,6 +621,305 @@ describe('EditorToolbar MenuBar', () => {
       expect(arrow()).toBeTruthy();
     } finally {
       restore();
+    }
+  });
+
+  it('phone: shows the toolbar only while the text or a tool has the focus, keeping the text still', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      const { editor } = createMockEditor();
+      const handlers: Record<string, (() => void)[]> = {};
+      Object.assign(editor, {
+        isFocused: false,
+        on: vi.fn((event: string, handler: () => void) => { (handlers[event] ??= []).push(handler); }),
+        off: vi.fn((event: string, handler: () => void) => { handlers[event] = (handlers[event] ?? []).filter(h => h !== handler); }),
+      });
+      const emit = (event: 'focus' | 'blur') => act(() => { handlers[event]?.forEach(handler => handler()); });
+      // Like RichTextEditor: the toolbar sits above the scrolling page.
+      const { container } = render(
+        <div className="editor-shell">
+          <MenuBar
+            editor={editor as unknown as TiptapEditor}
+            onOpenMath={vi.fn()} onOpenImagePicker={vi.fn()}
+            showFindReplace={false}
+            onToggleFindReplace={vi.fn()}
+            onOpenLink={vi.fn()}
+          />
+          <div className="editor-page-container" />
+        </div>
+      );
+      const bar = container.querySelector<HTMLElement>('.editor-toolbar-compact')!;
+      const page = container.querySelector<HTMLElement>('.editor-page-container')!;
+      Object.defineProperty(bar, 'offsetHeight', { configurable: true, get: () => (bar.hidden ? 0 : 56) });
+      page.scrollTop = 300;
+
+      // Reading: like Docs on a phone, the page has no toolbar.
+      expect(bar.hidden).toBe(true);
+      expect(screen.queryByRole('button', { name: 'Formato' })).toBeNull();
+
+      // A tap in the text brings it, and the page scrolls by its height so the text stays put.
+      emit('focus');
+      expect(bar.hidden).toBe(false);
+      expect(page.scrollTop).toBe(356);
+
+      // The focus moving from the text to a tool (or its menu) keeps it.
+      const bold = screen.getByRole('button', { name: 'Grassetto' });
+      fireEvent.focusIn(bold);
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS * 2); });
+      expect(bar.hidden).toBe(false);
+
+      // With the keyboard away and no tool focused it goes, a moment later, and the text stays put.
+      fireEvent.focusOut(bold);
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS - 1); });
+      expect(bar.hidden).toBe(false);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(bar.hidden).toBe(true);
+      expect(page.scrollTop).toBe(300);
+
+      // A blur straight followed by the focus coming back never hides it.
+      emit('focus');
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS - 1); });
+      emit('focus');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('phone: hides the toolbar again after the link panel goes while its field holds the focus', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      const { editor } = createMockEditor();
+      const handlers: Record<string, (() => void)[]> = {};
+      Object.assign(editor, {
+        isFocused: false,
+        on: vi.fn((event: string, handler: () => void) => { (handlers[event] ??= []).push(handler); }),
+        off: vi.fn((event: string, handler: () => void) => { handlers[event] = (handlers[event] ?? []).filter(h => h !== handler); }),
+      });
+      const emit = (event: 'focus' | 'blur') => act(() => { handlers[event]?.forEach(handler => handler()); });
+      const props = {
+        editor: editor as unknown as TiptapEditor,
+        onOpenMath: vi.fn(), onOpenImagePicker: vi.fn(),
+        showFindReplace: false, onToggleFindReplace: vi.fn(), onOpenLink: vi.fn(),
+      };
+      const { container, rerender } = render(<MenuBar {...props} linkRequest={0} />);
+      const bar = container.querySelector<HTMLElement>('.editor-toolbar-compact')!;
+      // "+" → "Link": the panel, portalled under the body, takes the focus from the text.
+      const openLink = (request: number) => {
+        rerender(<MenuBar {...props} linkRequest={request} />);
+        act(() => { vi.advanceTimersByTime(50); });
+        const field = screen.getByRole('textbox', { name: 'Indirizzo URL del link' });
+        expect(document.activeElement).toBe(field);
+        return field;
+      };
+
+      emit('focus');
+      openLink(1);
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS * 2); });
+      expect(bar.hidden).toBe(false);
+
+      // A tap in the text closes the panel with its field still focused, then the text blurs.
+      fireEvent.pointerDown(document.body);
+      expect(screen.queryByRole('textbox', { name: 'Indirizzo URL del link' })).toBeNull();
+      emit('focus');
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+
+      // A tap outside that never reaches the text puts it away too.
+      openLink(2);
+      expect(bar.hidden).toBe(false);
+      fireEvent.pointerDown(document.body);
+      expect(document.activeElement).toBe(document.body);
+      // The check runs once the tap's handlers are done; the hide delay starts then.
+      act(() => { vi.advanceTimersByTime(0); });
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // The find box sits under the toolbar (top: 52px in the editor shell). Its field taking the focus
+  // put the toolbar away, leaving the box floating a toolbar's height below the header.
+  it('phone: keeps the toolbar while find and replace is open, its field holding the focus', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      const { editor } = createMockEditor();
+      const handlers: Record<string, (() => void)[]> = {};
+      Object.assign(editor, {
+        isFocused: false,
+        on: vi.fn((event: string, handler: () => void) => { (handlers[event] ??= []).push(handler); }),
+        off: vi.fn((event: string, handler: () => void) => { handlers[event] = (handlers[event] ?? []).filter(h => h !== handler); }),
+      });
+      const emit = (event: 'focus' | 'blur') => act(() => { handlers[event]?.forEach(handler => handler()); });
+      const props = {
+        editor: editor as unknown as TiptapEditor,
+        onOpenMath: vi.fn(), onOpenImagePicker: vi.fn(),
+        onToggleFindReplace: vi.fn(), onOpenLink: vi.fn(),
+      };
+      const { container, rerender } = render(<MenuBar {...props} showFindReplace={false} />);
+      const bar = container.querySelector<HTMLElement>('.editor-toolbar-compact')!;
+
+      // Editing, then "…" → "Trova e sostituisci": the find field, outside the toolbar, takes the focus.
+      emit('focus');
+      rerender(<MenuBar {...props} showFindReplace />);
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS * 2); });
+      expect(bar.hidden).toBe(false);
+
+      // Closing it with the text unfocused puts the toolbar away, a moment later.
+      rerender(<MenuBar {...props} showFindReplace={false} />);
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // The context menu's "Inserisci link" held past the hide delay blurs the text and the toolbar
+  // goes; the panel then measured a hidden "+" (no box) and opened over the title bar.
+  it('phone: brings the toolbar back before the link panel measures "+", when asked for while it is away', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      const { editor } = createMockEditor();
+      const handlers: Record<string, (() => void)[]> = {};
+      Object.assign(editor, {
+        isFocused: false,
+        on: vi.fn((event: string, handler: () => void) => { (handlers[event] ??= []).push(handler); }),
+        off: vi.fn((event: string, handler: () => void) => { handlers[event] = (handlers[event] ?? []).filter(h => h !== handler); }),
+      });
+      const emit = (event: 'focus' | 'blur') => act(() => { handlers[event]?.forEach(handler => handler()); });
+      const props = {
+        editor: editor as unknown as TiptapEditor,
+        onOpenMath: vi.fn(), onOpenImagePicker: vi.fn(),
+        showFindReplace: false, onToggleFindReplace: vi.fn(), onOpenLink: vi.fn(),
+      };
+      const { container, rerender } = render(<MenuBar {...props} linkRequest={0} />);
+      const bar = container.querySelector<HTMLElement>('.editor-toolbar-compact')!;
+      // jsdom has no layout: "+" at the right end of the toolbar, with no box while the toolbar is hidden.
+      const anchor = container.querySelector<HTMLElement>('.editor-insert-menu')!;
+      anchor.getBoundingClientRect = () => (bar.hidden
+        ? { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }
+        : { top: 8, bottom: 44, left: 330, right: 366, width: 36, height: 36, x: 330, y: 8, toJSON: () => ({}) });
+
+      emit('focus');
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+
+      rerender(<MenuBar {...props} linkRequest={1} />);
+      expect(bar.hidden).toBe(false);
+      const panel = document.querySelector<HTMLElement>('.link-panel')!;
+      expect(panel.style.top).toBe('50px');
+      expect(panel.style.left).toBe('330px');
+
+      // Its field takes the focus within the hide delay and keeps the toolbar from then on.
+      act(() => { vi.advanceTimersByTime(50); });
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Indirizzo URL del link' }));
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS * 2); });
+      expect(bar.hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('phone: keeps the header\'s "…" menu open while the toolbar goes, a real scroll still closing it', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      const { editor } = createMockEditor();
+      const handlers: Record<string, (() => void)[]> = {};
+      Object.assign(editor, {
+        isFocused: false,
+        on: vi.fn((event: string, handler: () => void) => { (handlers[event] ??= []).push(handler); }),
+        off: vi.fn((event: string, handler: () => void) => { handlers[event] = (handlers[event] ?? []).filter(h => h !== handler); }),
+      });
+      const emit = (event: 'focus' | 'blur') => act(() => { handlers[event]?.forEach(handler => handler()); });
+      // Like EditorFullPage: the header's "…" menu above the toolbar and the scrolling page.
+      const { container } = render(
+        <>
+          <KebabMenu items={[{ label: 'Scarica .docx', onClick: vi.fn() }]} ariaLabel="Altre opzioni" />
+          <div className="editor-shell">
+            <MenuBar
+              editor={editor as unknown as TiptapEditor}
+              onOpenMath={vi.fn()} onOpenImagePicker={vi.fn()}
+              showFindReplace={false}
+              onToggleFindReplace={vi.fn()}
+              onOpenLink={vi.fn()}
+            />
+            <div className="editor-page-container" />
+          </div>
+        </>
+      );
+      const bar = container.querySelector<HTMLElement>('.editor-toolbar-compact')!;
+      const page = container.querySelector<HTMLElement>('.editor-page-container')!;
+      Object.defineProperty(bar, 'offsetHeight', { configurable: true, get: () => (bar.hidden ? 0 : 56) });
+      page.scrollTop = 300;
+      const menuItem = () => screen.queryByRole('button', { name: 'Scarica .docx' });
+
+      // A line tapped, then the "…": the text loses the focus and the toolbar goes a moment later.
+      emit('focus');
+      expect(page.scrollTop).toBe(356);
+      fireEvent.click(screen.getByRole('button', { name: 'Altre opzioni' }));
+      expect(menuItem()).toBeTruthy();
+      emit('blur');
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+      expect(page.scrollTop).toBe(300);
+      // Real time from here, for the menu's exit. The page's scroll that keeps the text still
+      // comes out before the next frame.
+      vi.useRealTimers();
+      fireEvent.scroll(page);
+      await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+      expect(menuItem()).toBeTruthy();
+
+      // The reader scrolling the page still closes it.
+      page.scrollTop = 420;
+      fireEvent.scroll(page);
+      await waitFor(() => expect(menuItem()).toBeNull());
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('folds the title bar from the end of the desktop and tablet toolbar, never on a phone', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    try {
+      const { editor } = createMockEditor();
+      const onToggle = vi.fn();
+      const props = {
+        editor: editor as unknown as TiptapEditor,
+        onOpenMath: vi.fn(), onOpenImagePicker: vi.fn(),
+        showFindReplace: false, onToggleFindReplace: vi.fn(), onOpenLink: vi.fn(),
+      };
+      const { container, rerender } = render(<MenuBar {...props} titleBar={{ hidden: false, onToggle }} />);
+      const fold = screen.getByRole('button', { name: 'Nascondi la barra del titolo' });
+      expect(fold.parentElement).toBe(container.querySelector('.editor-toolbar-full'));
+      expect(fold.getAttribute('title')).toBe('Nascondi la barra del titolo (Ctrl+Shift+F)');
+      fireEvent.click(fold);
+      expect(onToggle).toHaveBeenCalledTimes(1);
+
+      rerender(<MenuBar {...props} titleBar={{ hidden: true, onToggle }} />);
+      expect(screen.getByRole('button', { name: 'Mostra la barra del titolo' }).classList.contains('is-active')).toBe(true);
+
+      rerender(<MenuBar {...props} />);
+      expect(screen.queryByRole('button', { name: /barra del titolo/ })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

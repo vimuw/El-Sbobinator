@@ -2642,7 +2642,8 @@ button {
   visibility: hidden;
 }
 
-.editor-toolbar-full > .editor-more-button {
+.editor-toolbar-full > .editor-more-button,
+.editor-toolbar-full > .editor-title-bar-toggle {
   margin-left: 0.3rem;
 }
 

@@ -35,6 +35,7 @@ const editorShortcutGroups = [
     ['Ctrl+clic', 'Apri il link nel browser'],
     ['Ctrl+M', 'Inserisci formula'],
     ['Ctrl+Alt+O', 'Mostra / Nascondi indice'],
+    ['Ctrl+Shift+F', 'Mostra / Nascondi barra del titolo'],
     ['Ctrl++ / Ctrl+−', 'Aumenta / Riduci zoom'],
     ['Ctrl+0', 'Ripristina zoom al 100%'],
   ] },
