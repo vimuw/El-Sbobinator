@@ -1119,6 +1119,81 @@ button {
   box-shadow: inset 0 0 0 1px var(--border-default);
 }
 
+/* Unsaved edits in Generale: after its label on the wide card, on the icon's corner on a phone.
+   The footer's pending note leads with the same dot, so the two read as one signal. */
+.settings-nav-dot,
+.settings-pending-note::before,
+.settings-unsaved-mark::before {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+}
+
+.settings-pending-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.settings-pending-note::before,
+.settings-unsaved-mark::before {
+  content: '';
+}
+
+/* After a section title in Generale, which one holds the pending edit. Sentence case and one step
+   quieter than the title it follows; it never shrinks, the title truncates first. */
+.settings-unsaved-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.settings-unsaved-mark::before {
+  width: 6px;
+  height: 6px;
+}
+
+/* Under 390px "Non salvato" does not fit beside "Chiavi API" and "Verifica" (287px needed) and
+   truncated the title: the dot alone stays, the one the tab and the footer lead with, and the
+   words stay for screen readers. */
+@media (max-width: 389px) {
+  .settings-unsaved-mark-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* A phone's footer: a note or an error takes its own row above the buttons, at full width,
+   instead of a column a word wide beside them. Without one, the buttons keep the single row. */
+@media (max-width: 767px) {
+  .settings-footer.has-note {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .settings-footer.has-note > .settings-footer-status {
+    flex-basis: 100%;
+  }
+
+  .settings-footer.has-note > .settings-footer-actions {
+    margin-left: auto;
+  }
+}
+
 /* At the right of the page title, which leaves room for it (md:pr-16). Wide card only: on a
    phone the footer's "Annulla" / "Chiudi" does the same within thumb reach, and the title takes
    the whole row. */
@@ -1137,8 +1212,17 @@ button {
   }
 
   .settings-nav-item > div {
+    position: relative;
     flex-direction: column;
     gap: 4px;
+  }
+
+  /* A badge on the corner of the icon, out of the flow: in the column under the label it made
+     the tab row 12px taller and lifted the Generale icon above the others' when it came. */
+  .settings-nav-dot {
+    position: absolute;
+    top: -3px;
+    left: calc(50% + 4px);
   }
 }
 

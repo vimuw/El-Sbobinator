@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -735,35 +737,83 @@ describe('SettingsModal — tabs and footer', () => {
     expect(screen.getByRole('button', { name: 'Annulla' })).toBeTruthy();
   });
 
-  it('says in the footer of the other tabs that Generale has unsaved edits, and marks the Generale tab', async () => {
+  it('says in the footer from the first edit that it is unsaved, on every tab, and marks the Generale tab', async () => {
     const props = makeProps();
-    const { rerender } = render(<SettingsModal {...props} />);
+    const { container, rerender } = render(<SettingsModal {...props} />);
+    const footer = () => container.querySelector('.settings-footer')!;
     expect(screen.queryByLabelText('Modifiche non salvate')).toBeNull();
+    expect(footer().classList.contains('has-note')).toBe(false);
 
     rerender(<SettingsModal {...props} models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }} />);
-    // On Generale the edits are in sight: no footer note, only the dot on its tab.
+    // Not only the dot on its tab: before, only a click outside said there was anything to save.
     expect(screen.getByLabelText('Modifiche non salvate')).toBeTruthy();
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.getByText('Modifiche non salvate')).toBeTruthy();
+    // has-note gives the note its own row above the buttons on a phone (index.css).
+    expect(footer().classList.contains('has-note')).toBe(true);
 
     for (const tab of ['Archiviazione', 'Assistenza']) {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: tab }));
       });
-      expect(screen.getByText('Modifiche in Generale non ancora salvate.')).toBeTruthy();
+      expect(screen.getByText('Modifiche in Generale non salvate')).toBeTruthy();
     }
 
-    // A click outside swaps it for the shared unsaved-changes hint instead of showing both.
+    // A click outside turns the note into the shared warning line instead of showing both.
     fireEvent.click(screen.getByTestId('settings-backdrop'));
     expect(screen.getByText(UNSAVED_CHANGES_HINT)).toBeTruthy();
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.queryByText('Modifiche in Generale non salvate')).toBeNull();
+    expect(footer().classList.contains('has-note')).toBe(true);
   });
 
-  it('keeps the footer note away when nothing in Generale is pending', async () => {
-    render(<SettingsModal {...makeProps()} />);
+  it('keeps the footer note away, and the buttons on one row, when nothing in Generale is pending', async () => {
+    const { container } = render(<SettingsModal {...makeProps()} />);
+    expect(screen.queryByText('Modifiche non salvate')).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Assistenza' }));
     });
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.queryByText('Modifiche in Generale non salvate')).toBeNull();
+    expect(container.querySelector('.settings-footer')!.classList.contains('has-note')).toBe(false);
+  });
+
+  it('marks "Non salvato" on the title of the Generale section that holds the pending edit', () => {
+    const props = makeProps();
+    const { rerender } = render(<SettingsModal {...props} />);
+    // The mark follows the title in the heading row (SettingsSectionHeading's adornment).
+    const marked = (title: string) =>
+      within(screen.getByRole('heading', { name: title }).parentElement!).queryByText('Non salvato') !== null;
+    expect(marked('Modello di trascrizione')).toBe(false);
+    expect(marked('Chiavi API')).toBe(false);
+
+    // The tab and the footer only said that something was pending, not which edit it was.
+    rerender(<SettingsModal {...props} models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }} />);
+    expect(marked('Modello di trascrizione')).toBe(true);
+    expect(marked('Chiavi API')).toBe(false);
+
+    rerender(<SettingsModal
+      {...props}
+      models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }}
+      auth={{ ...props.auth, fallbackKeys: ['AIzaSyReserve1234567890456'] }}
+    />);
+    expect(marked('Modello di trascrizione')).toBe(true);
+    expect(marked('Chiavi API')).toBe(true);
+
+    // Back to the saved model by hand: only the keys are still pending.
+    rerender(<SettingsModal {...props} auth={{ ...props.auth, fallbackKeys: ['AIzaSyReserve1234567890456'] }} />);
+    expect(marked('Modello di trascrizione')).toBe(false);
+    expect(marked('Chiavi API')).toBe(true);
+  });
+
+  it('keeps the phone layout still when the unsaved dot and note come', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Indented: the rules inside the phone media queries (max-width: 767px).
+    const phoneRule = (selector: string) => css.match(new RegExp(`\\n  ${selector.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    // The dot sat in the tab's column under the label: the tab row grew 12px and the Generale
+    // icon rose above the others'. Out of the flow, on the icon's corner, nothing moves.
+    expect(phoneRule('.settings-nav-item > div')).toMatch(/position:\s*relative/);
+    expect(phoneRule('.settings-nav-dot')).toMatch(/position:\s*absolute/);
+    // The note had a column a word wide beside the buttons; it takes a full row above them.
+    expect(phoneRule('.settings-footer.has-note')).toMatch(/flex-wrap:\s*wrap/);
+    expect(phoneRule('.settings-footer.has-note > .settings-footer-status')).toMatch(/flex-basis:\s*100%/);
   });
 
   it('chooses Chiaro, Scuro or Sistema from Aspetto in Generale, marking the chosen one', () => {

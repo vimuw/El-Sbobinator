@@ -227,11 +227,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [apiKey, fallbackKeys, isOpen, preferredModel]);
 
   const snapshot = settingsSnapshotRef.current;
-  const hasPendingChanges = Boolean(snapshot && (
+  // Per section, so each title in Generale can say which of them holds the pending edit.
+  const modelUnsaved = Boolean(snapshot && preferredModel !== snapshot.preferredModel);
+  const keysUnsaved = Boolean(snapshot && (
     apiKey !== snapshot.apiKey ||
-    preferredModel !== snapshot.preferredModel ||
     JSON.stringify(fallbackKeys) !== JSON.stringify(snapshot.fallbackKeys)
   ));
+  const hasPendingChanges = modelUnsaved || keysUnsaved;
   const showCloseOnly = !hasPendingChanges;
 
   const usageRequestIdRef = useRef(0);
@@ -461,7 +463,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="truncate">Generale</span>
                     {hasPendingChanges && (
                       <span
-                        className="w-2 h-2 rounded-full shrink-0 bg-[var(--accent-bg)]"
+                        className="settings-nav-dot"
                         title="Modifiche non salvate in Generale"
                         aria-label="Modifiche non salvate"
                       />
@@ -541,6 +543,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         preferredModel={preferredModel}
                         setPreferredModel={setPreferredModel}
                         availableModels={availableModels}
+                        unsaved={modelUnsaved}
                       />
 
                       <SettingsDivider />
@@ -555,6 +558,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         preferredModel={preferredModel}
                         onRefreshUsage={handleRefreshUsage}
                         statusSummary={<ApiStatusSection apiUsage={apiUsage} isLoadingUsage={isLoadingUsage} />}
+                        unsaved={keysUnsaved}
                       />
 
                       <WebSharedDeviceNotice
@@ -567,7 +571,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <>
                           <SettingsDivider />
                           <div className="flex flex-wrap items-center justify-between gap-3">
-                            <SettingsSectionHeading icon={SunMoon} id={themeHeadingId}>Aspetto</SettingsSectionHeading>
+                            <SettingsSectionHeading icon={SunMoon} largeIcon id={themeHeadingId}>Aspetto</SettingsSectionHeading>
                             <div role="group" aria-labelledby={themeHeadingId} className="settings-segmented">
                               {THEME_OPTIONS.map(({ value, label, Icon }) => (
                                 <button
@@ -663,21 +667,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
                 </div>
 
-                <div className="modal-footer flex items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
+                {/* Pending edits are said from the first one, not only after a click outside: a quiet
+                    note, which that click turns into the warning line (UnsavedChangesHint). */}
+                <div className={`modal-footer settings-footer flex items-center justify-between gap-4${saveError || hasPendingChanges ? ' has-note' : ''}`}>
+                  <div className="settings-footer-status flex-1 min-w-0">
                     {saveError && (
                       <p role="alert" className="text-xs text-[var(--error-text)] font-semibold break-words">
                         {saveError}
                       </p>
                     )}
-                    {!saveError && hasPendingChanges && activeTab !== 'general' && !backdrop.showHint && (
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Modifiche in Generale non ancora salvate.
+                    {!saveError && hasPendingChanges && !backdrop.showHint && (
+                      <p className="settings-pending-note">
+                        {activeTab === 'general' ? 'Modifiche non salvate' : 'Modifiche in Generale non salvate'}
                       </p>
                     )}
                     <UnsavedChangesHint show={backdrop.showHint && !saveError} />
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="settings-footer-actions flex items-center gap-3 shrink-0">
                     {!showCloseOnly && <button
                       type="button"
                       onClick={handleClose}

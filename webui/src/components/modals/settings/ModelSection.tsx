@@ -4,17 +4,21 @@ import { sortModelsByVersion, DEFAULT_MODEL } from '../../../utils';
 import { CustomSelect } from './CustomSelect';
 import { Cpu } from 'lucide-react';
 import { SettingsSectionHeading } from './SettingsLayout';
+import { UnsavedSectionMark } from './UnsavedSectionMark';
 
 interface ModelSectionProps {
   preferredModel: string;
   setPreferredModel: (model: string) => void;
   availableModels: ModelOption[];
+  /** The chosen model differs from the saved one until "Salva e Chiudi". */
+  unsaved?: boolean;
 }
 
 export const ModelSection: React.FC<ModelSectionProps> = React.memo(({
   preferredModel,
   setPreferredModel,
   availableModels,
+  unsaved = false,
 }) => {
   const sortedModels = useMemo(
     () => sortModelsByVersion(availableModels),
@@ -40,7 +44,9 @@ export const ModelSection: React.FC<ModelSectionProps> = React.memo(({
 
   return (
     <div className="space-y-2">
-      <SettingsSectionHeading icon={Cpu}>Modello di trascrizione</SettingsSectionHeading>
+      <SettingsSectionHeading icon={Cpu} adornment={unsaved ? <UnsavedSectionMark /> : undefined}>
+        Modello di trascrizione
+      </SettingsSectionHeading>
 
       <CustomSelect
         value={preferredModel}
