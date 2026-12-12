@@ -46,6 +46,14 @@ describe('SetupPage', () => {
     expect(input.classList.contains('is-valid')).toBe(true);
   });
 
+  it('greets with the dashboard mascot: wave on arrival, cocktail toast on click', () => {
+    render(<SetupPage {...baseProps} />);
+    const mascot = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    expect(mascot.classList.contains('is-home')).toBe(true);
+    fireEvent.click(mascot);
+    expect(mascot.classList.contains('is-toasting')).toBe(true);
+  });
+
   it('shows "Configura la tua API Key"', () => {
     render(<SetupPage {...baseProps} />);
     expect(screen.getByText('Configura la tua API Key')).toBeTruthy();
