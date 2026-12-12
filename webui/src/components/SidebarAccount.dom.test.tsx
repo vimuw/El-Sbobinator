@@ -58,6 +58,34 @@ describe('SidebarAccount', () => {
     expect(document.querySelector('.sidebar-account-divider')).toBeNull();
   });
 
+  it('on a phone each anchor of the bar, the cloud\'s too, takes an equal share of it', async () => {
+    setup(createFakeDrive());
+    const noop = () => {};
+    render(
+      <NavSidebar
+        activePage="queue" setActivePage={noop} apiReady bridgeDelayed={false} hasApiKey isApiKeyValid appState="idle"
+        themeMode="light" setThemeMode={noop} setIsSettingsOpen={noop}
+        unreadNotificationsCount={0} isNotificationsOpen={false}
+        setIsNotificationsOpen={noop} shakeBell={false}
+      />,
+    );
+    await screen.findByTestId('sidebar-account');
+    // An inline display or position beat the phone rule: each button shrank to its label, so the
+    // green box was 35px for "Drive" and 76px for "Impostazioni" (drive_phone_bar.spec.ts).
+    const anchors = Array.from(document.querySelectorAll<HTMLElement>('.sidebar-tooltip-anchor'));
+    expect(anchors.length).toBeGreaterThanOrEqual(5);
+    for (const anchor of anchors) {
+      expect(anchor.style.display).toBe('');
+      expect(anchor.style.position).toBe('');
+    }
+    const css = readFileSync('src/index.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Indented: the rule inside a media query, the phone one.
+    const at = css.search(/\n {2}\.app-sidebar \.sidebar-tooltip-anchor \{/);
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(0, at).match(/@media[^{]*/g)?.at(-1)?.trim()).toBe('@media (max-width: 640px)');
+    expect(css.slice(at, css.indexOf('}', at))).toMatch(/flex:\s*1 1 0;/);
+  });
+
   it('on a phone: only the list and the button that links, with no way to the settings', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
     setup(createFakeDrive());

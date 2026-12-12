@@ -7307,7 +7307,6 @@ svg.lucide-cloud {
     justify-content: space-around;
     width: 100% !important;
     height: 60px !important;
-    padding: 0 4px;
     position: relative !important;
     border-right: none !important;
     border-top: 1px solid var(--border-subtle);
@@ -7326,14 +7325,25 @@ svg.lucide-cloud {
     display: none !important;
   }
 
-  .app-sidebar .sidebar-nav-item {
+  /* The bar's flex items are the tooltip anchors around the buttons, not the buttons: each anchor
+     takes an equal share and centres a button of one width, so the green active/hover box is the
+     same size whatever the label. 72px holds "Impostazioni" (68px at 11px semibold) with 2px a
+     side, and five of them fit a 360px screen because the bar has no side padding. */
+  .app-sidebar .sidebar-tooltip-anchor {
     flex: 1 1 0;
-    width: auto !important;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  .app-sidebar .sidebar-nav-item {
+    width: 100% !important;
+    max-width: 72px;
     min-width: 0;
     height: 48px !important;
     flex-direction: column;
     gap: 3px;
-    padding: 4px 4px;
+    padding: 4px 2px;
   }
 
   .app-sidebar .sidebar-phone-label {
