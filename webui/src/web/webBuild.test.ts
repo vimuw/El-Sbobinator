@@ -153,7 +153,8 @@ describe('privacy page of the web site', () => {
     expect(summary).toContain('non passano da un server suo');
     // Both services of the site, the Drive login and the reports' tunnel (/api/report).
     expect(summary).toContain('Da due piccoli servizi del sito, che non tengono dati, passano solo il collegamento facoltativo a Google Drive');
-    expect(summary).toContain('le segnalazioni che mandi dall’app, inoltrate a Sentry');
+    // The tunnel carries the automatic error reports too, not only what the user sends.
+    expect(summary).toContain('le segnalazioni che mandi dall’app e i report automatici degli errori (che puoi spegnere), inoltrati a Sentry');
     const rows = [...summary.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)].map(([, what, where]) => [what, where]);
     expect(rows).toContainEqual([
       'Collegamento a Google Drive (permesso di rinnovo ed email dell’account)',
