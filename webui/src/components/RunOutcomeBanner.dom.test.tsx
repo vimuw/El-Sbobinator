@@ -88,7 +88,10 @@ describe('RunOutcomeBanner', () => {
     const handlers = actions();
     render(<RunOutcomeBanner outcome={stopped({ error: 'quota_daily_limit_phase1' })} actions={handlers} canRevise />);
     expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
-    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.');
+    const banner = screen.getByTestId('run-outcome-banner');
+    expect(banner.textContent).toContain('La quota di oggi è esaurita su tutte le chiavi. I progressi sono salvati: riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.');
+    // Any key's plan, not only a free one: the copy promises no free quota.
+    expect(banner.textContent).not.toMatch(/gratuit|gratis/i);
     fireEvent.click(onlyLink('aggiungi una chiave di riserva'));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
   });
@@ -98,7 +101,7 @@ describe('RunOutcomeBanner', () => {
     render(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1', errorDetail: 'api_key_prompt_timeout' })} actions={handlers} canRevise />);
     // It read "Sbobina in pausa: Attesa chiave API scaduta", without the cause or the way out.
     expect(screen.getByRole('heading').textContent).toBe('Quota giornaliera esaurita');
-    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('finite su tutte le chiavi');
+    expect(screen.getByTestId('run-outcome-banner').textContent).toContain('esaurita su tutte le chiavi');
     fireEvent.click(onlyLink('aggiungi una chiave di riserva'));
     expect(handlers.onOpenSettings).toHaveBeenCalled();
   });

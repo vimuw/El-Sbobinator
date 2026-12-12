@@ -17,6 +17,7 @@ async function saveKey(page: Page, url = '/') {
   await page.goto(url);
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
   await expect(page.getByTestId('setup-browser-key-note')).toBeVisible();
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
   await expect(page.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i })).toBeVisible();
 }

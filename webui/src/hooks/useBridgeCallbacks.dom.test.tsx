@@ -351,6 +351,8 @@ describe('useBridgeCallbacks — direct bridge callbacks', () => {
     act(() => { window.elSbobinatorBridge?.askNewKey(); });
     expect(addNotification).toHaveBeenCalledWith('Chiavi esaurite', expect.stringContaining('vale solo per questa elaborazione'), 'warning', 'system');
     expect(addNotification.mock.calls[0][1]).not.toContain('impostazioni');
+    // Any key's plan, not only a free one.
+    expect(addNotification.mock.calls[0][1]).not.toMatch(/gratuit|gratis/i);
   });
 
   it('fileFailed tells server overload, pause and error apart in the notifications', () => {

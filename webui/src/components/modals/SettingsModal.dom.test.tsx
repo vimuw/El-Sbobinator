@@ -534,7 +534,7 @@ describe('SettingsModal — main-section interactions', () => {
     const openUrl = vi.fn();
     setPywebview({ open_url: openUrl });
     render(<SettingsModal {...makeProps()} />);
-    fireEvent.click(screen.getByText(/Ottieni gratis su aistudio/));
+    fireEvent.click(screen.getByText(/Crea una chiave su aistudio/));
     expect(openUrl).toHaveBeenCalledWith('https://aistudio.google.com/apikey');
   });
 

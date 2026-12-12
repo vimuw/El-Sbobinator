@@ -102,7 +102,7 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
       icon: <KeyRound className={ICON} />,
       title: 'Quota giornaliera esaurita',
       message: withAction(
-        'Le richieste gratuite di oggi sono finite su tutte le chiavi. I progressi sono salvati: riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.',
+        'La quota di oggi è esaurita su tutte le chiavi. I progressi sono salvati: riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.',
         ['aggiungi una chiave di riserva'], actions.onOpenSettings, 'Aggiungi una chiave di riserva',
       ),
     };

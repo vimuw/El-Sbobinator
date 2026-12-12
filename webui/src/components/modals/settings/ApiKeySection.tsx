@@ -691,7 +691,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
           }}
           className="font-medium underline hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer text-[var(--accent-text)] shrink-0"
         >
-          <span>Ottieni gratis su aistudio.google.com</span>
+          <span>Crea una chiave su aistudio.google.com</span>
           <ExternalLink className="w-3 h-3 shrink-0" />
         </a>
       </div>

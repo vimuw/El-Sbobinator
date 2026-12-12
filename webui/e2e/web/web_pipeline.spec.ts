@@ -56,6 +56,7 @@ test('transcribes a file through the real pipeline and opens it in the editor @w
   const log = await fakeGemini(page);
   await page.goto('/');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
 
   const chooserPromise = page.waitForEvent('filechooser');
@@ -84,6 +85,7 @@ test('reopens an edited sbobina from the archive after a reload and in a new tab
   await fakeGemini(page);
   await page.goto('/');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i }).click();
@@ -127,6 +129,7 @@ async function closeEditor(page: Page) {
 async function startWithKey(page: Page) {
   await page.goto('/');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
 }
 

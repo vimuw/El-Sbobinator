@@ -6078,6 +6078,27 @@ svg.lucide-cloud {
   font-size: var(--text-sm);
 }
 
+/* The age and terms confirmation the first save needs: the box sits on the text's first line.
+   It comes between the explanation and the key field, spaced by their space-y-3 stack. */
+.setup-terms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.setup-terms-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  cursor: pointer;
+  accent-color: var(--accent-bg);
+  flex-shrink: 0;
+}
+
 /* The how-to card is framed like the dashboard sections. */
 .setup-guide {
   display: flex;

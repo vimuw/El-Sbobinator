@@ -176,10 +176,14 @@ describe('privacy page of the web site', () => {
     expect(html.slice(html.indexOf('id="in-breve"'), html.indexOf('id="titolare"'))).toContain('Google Drive');
   });
 
-  it('applies the paid data terms to free keys in the EEA, as the Gemini API terms do', () => {
+  it('describes the paid data handling in the EEA without saying a free key satisfies the terms there', () => {
     const gemini = html.slice(html.indexOf('id="gemini"'), html.indexOf('id="google-drive"'));
     expect(gemini).toContain('Spazio economico europeo (Italia compresa), in Svizzera e nel Regno Unito');
-    expect(gemini).toContain('anche gratuita, le regole del livello a pagamento');
+    expect(gemini).toContain('i dati sono trattati con le regole del livello a pagamento');
+    // The terms section requires Paid Services there: a free key must not read as enough.
+    expect(gemini).not.toMatch(/anche gratuita|chiavi gratuite|ogni chiave/);
+    const terms = html.slice(html.indexOf('id="condizioni"'), html.indexOf('id="modifiche"'));
+    expect(terms).toContain('richiedono i servizi a pagamento (<em>Paid Services</em>): usa una chiave di un progetto con fatturazione attiva');
     // The old blanket advice against free keys contradicted those terms for Italian users.
     expect(html).not.toContain('non trascriverla con una chiave gratuita');
   });

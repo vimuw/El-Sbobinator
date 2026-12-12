@@ -7,7 +7,7 @@ import type { AddNotificationOptions, NotificationCategory, NotificationType } f
 
 // The dialog itself takes the new key, for this run only.
 function newKeyNotice(): string {
-  return 'Limite API raggiunto: le tue chiavi Gemini hanno esaurito la quota gratuita. Incolla un’altra chiave nella finestra che si è aperta per continuare: vale solo per questa elaborazione.';
+  return 'Limite API raggiunto: le tue chiavi Gemini hanno esaurito la quota di oggi. Incolla un’altra chiave nella finestra che si è aperta per continuare: vale solo per questa elaborazione.';
 }
 
 // Web: the audio copy goes when the sbobina is done, and the page's File goes at the next reload.
