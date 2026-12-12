@@ -61,9 +61,11 @@ export interface NotificationDropdownProps {
 const CARET_FALLBACK_CENTER = 57;
 const CARET_ANCHOR = '[data-sidebar-anchor="notifications"]';
 
-// The content lands in three beats after the frame: header, filters, then rows.
-const HEADER_VARIANTS = popoverItemVariants({ y: -4, blur: 4 });
-const ROW_VARIANTS = popoverItemVariants({ x: -4, blur: 4 });
+// The content lands in three beats after the frame: header, filters, then rows. Only the frame
+// blurs, as a modal card does: blurred rows on their own staggered beats kept the panel soft for
+// half a second after it opened.
+const HEADER_VARIANTS = popoverItemVariants({ y: -4 });
+const ROW_VARIANTS = popoverItemVariants({ x: -4 });
 
 export function NotificationDropdown({
   isOpen,
@@ -151,7 +153,8 @@ export function NotificationDropdown({
       />
 
       {/* The panel materialises out of its caret, so it reads as coming from the bell it points
-          at. It is the app's largest popover, so it opens from further back than a menu. */}
+          at. It is the app's largest popover, so it opens from further back than a menu, but its
+          blur is a modal card's: 4px, gone within the usual 200ms. */}
       <motion.div
         ref={panelRef}
         key="notification-popover"
@@ -167,8 +170,6 @@ export function NotificationDropdown({
           x: hasCaret ? -6 : 0,
           y: hasCaret ? 0 : valign === 'bottom' ? 4 : -4,
           scale: 0.9,
-          blur: 8,
-          duration: DURATION.base * 1.2,
         })}
         className={`fixed z-[var(--z-dialog)] flex flex-col ${
           isOpen ? 'pointer-events-auto' : 'pointer-events-none'
