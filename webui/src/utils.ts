@@ -239,6 +239,7 @@ const LEGACY_MODEL_DISPLAY_NAMES: Record<string, string> = {
   'gemini-2.5-flash': 'Gemini 2.5 Flash',
   'gemini-3.5-flash': 'Gemini 3.5 Flash',
   'gemini-3.7-flash': 'Gemini 3.7 Flash',
+  'gemini-3.8-flash': 'Gemini 3.8 Flash',
 };
 
 export const MODEL_DISPLAY_NAMES: Record<string, string> = {

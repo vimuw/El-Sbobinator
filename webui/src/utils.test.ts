@@ -393,13 +393,11 @@ describe('model sorting and display names', () => {
   it('sorts models in chronological version order', () => {
     const unordered = [
       'gemini-4-hydrogen',
-      'gemini-3.8-flash',
       'gemini-3.6-flash',
     ];
     const sorted = sortModelsByVersion(unordered);
     expect(sorted).toEqual([
       'gemini-3.6-flash',
-      'gemini-3.8-flash',
       'gemini-4-hydrogen',
     ]);
   });
@@ -407,22 +405,19 @@ describe('model sorting and display names', () => {
   it('sorts objects with id property', () => {
     const objects = [
       { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
     ];
     const sorted = sortModelsByVersion(objects);
     expect(sorted.map(m => m.id)).toEqual([
       'gemini-3.6-flash',
-      'gemini-3.8-flash',
       'gemini-4-hydrogen',
     ]);
   });
 
   it('defines MODEL_ORDER in expected version order', () => {
-    // 2.5 Flash is gone from the list; its display name stays for archived sbobine.
+    // 2.5 and 3.8 Flash are gone from the list; their display names stay for archived sbobine.
     expect(MODEL_ORDER).toEqual([
       'gemini-3.6-flash',
-      'gemini-3.8-flash',
       'gemini-4-hydrogen',
     ]);
   });

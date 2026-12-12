@@ -30,8 +30,10 @@ export const ModelSection: React.FC<ModelSectionProps> = React.memo(({
       value: m.id,
       label: m.label,
       badge: (m.is_default || m.id === DEFAULT_MODEL) ? 'Predefinito' : undefined,
-      // The profile's short note (e.g. "Più lento"), shown as text so touch screens see it too.
+      // The profile's short note, if any, shown as text so touch screens see it too.
       sublabel: m.summary || undefined,
+      // While choosing, the longer line under the name (e.g. "nelle ore di punta può fermarsi").
+      description: m.description || undefined,
     })),
     [sortedModels],
   );

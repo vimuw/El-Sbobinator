@@ -12,7 +12,7 @@ describe('benchModel', () => {
     expect(lite.phase1_temperature).toBe(app.phase1_temperature);
     expect(lite.phase1_thinking_budget).toBe(app.phase1_thinking_budget);
     expect(benchModel('').id).toBe(PROFILE_DEFAULT_MODEL);
-    expect(benchModel('gemini-3.8-flash').id).toBe('gemini-3.8-flash');
+    expect(benchModel('gemini-4-hydrogen').id).toBe('gemini-4-hydrogen');
   });
 
   it('refuses an unknown id instead of quietly sending the default model', () => {

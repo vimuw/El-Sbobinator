@@ -6,6 +6,8 @@ export interface ProfileModelOption {
   id: string;
   label: string;
   summary: string;
+  /** A longer line shown under the name while choosing (Settings menu open), e.g. the model's trade-off. */
+  description?: string;
   default_chunk_minutes: number;
   default_macro_char_limit: number;
   phase1_temperature: number;

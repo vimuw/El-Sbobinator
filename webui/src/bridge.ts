@@ -116,6 +116,7 @@ export interface ModelOption {
   id: string;
   label: string;
   summary: string;
+  description?: string;
   default_chunk_minutes: number;
   phase1_temperature?: number;
   is_default?: boolean;

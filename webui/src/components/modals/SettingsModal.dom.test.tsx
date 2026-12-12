@@ -99,7 +99,7 @@ describe('SettingsModal — model parameters chunk display', () => {
   it('does not display technical chunk duration or temperature parameters in UI', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15 },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: '', default_chunk_minutes: 15 },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: '', default_chunk_minutes: 15 },
     ];
     render(
       <SettingsModal {...makeProps({ availableModels: models, preferredModel: 'gemini-3.6-flash' })} />,
@@ -639,11 +639,16 @@ describe('SettingsModal — keyboard in the dialogs it opens', () => {
 });
 
 describe('SettingsModal — model section', () => {
-  it('shows the 3.6 Flash default badge and the "Più lento" note of the slower models', async () => {
+  it('shows the 3.6 Flash default badge, and Hydrogen\'s peak-hour line only while choosing', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15, is_default: true },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: 'Più lento', default_chunk_minutes: 15 },
-      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: 'Più lento', default_chunk_minutes: 15 },
+      {
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        summary: '',
+        description: 'Qualità migliore, nelle ore di punta può fermarsi',
+        default_chunk_minutes: 15,
+      },
     ];
     const { rerender } = render(
       <SettingsModal
@@ -663,21 +668,23 @@ describe('SettingsModal — model section', () => {
     fireEvent.click(trigger);
     const selectedOption = screen.getByRole('option', { name: /^Gemini 3.6 Flash.*Predefinito/i });
     expect(selectedOption.getAttribute('aria-selected')).toBe('true');
-    expect(selectedOption.textContent).not.toContain('Più lento');
-    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(selectedOption.textContent).not.toContain('(');
+    expect(screen.getAllByRole('option')).toHaveLength(2);
     expect(screen.queryByRole('option', { name: /Gemini 2\.5 Flash/i })).toBeNull();
-    // Written out, not a tooltip: touch screens show it too.
-    expect(screen.getByRole('option', { name: /^Gemini 3.8 Flash/i }).textContent).toContain('(Più lento)');
-    expect(screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i }).textContent).toContain('(Più lento)');
+    // Written out under the name, not a tooltip: touch screens show it too, and it replaces the short note.
+    const hydrogen = screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i });
+    expect(hydrogen.textContent).toContain('Qualità migliore, nelle ore di punta può fermarsi');
     fireEvent.click(trigger);
     rerender(<SettingsModal {...makeProps({ availableModels: models, preferredModel: 'gemini-4-hydrogen' })} />);
-    expect(screen.getByRole('button', { name: /Gemini 4 Hydrogen/i }).textContent).toContain('(Più lento)');
+    // Closed, the choice shows the name alone: the line under it is for choosing.
+    const closed = screen.getByRole('button', { name: /Gemini 4 Hydrogen/i });
+    expect(closed.textContent).toBe('Gemini 4 Hydrogen');
   });
 
   it('calls setPreferredModel when another model is selected', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15 },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: 'Più lento', default_chunk_minutes: 15 },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: '', default_chunk_minutes: 15 },
     ];
     const setPreferredModel = vi.fn();
     render(
@@ -694,9 +701,9 @@ describe('SettingsModal — model section', () => {
     });
     const trigger = screen.getByRole('button', { name: /Gemini 3.6 Flash/i });
     fireEvent.click(trigger);
-    const option = screen.getByRole('option', { name: /^Gemini 3.8 Flash/i });
+    const option = screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i });
     fireEvent.click(option);
-    expect(setPreferredModel).toHaveBeenCalledWith('gemini-3.8-flash');
+    expect(setPreferredModel).toHaveBeenCalledWith('gemini-4-hydrogen');
   });
 });
 
@@ -943,19 +950,19 @@ describe('SettingsModal on the web host', () => {
   it('shows from the web host which key is exhausted today and which takes over', async () => {
     const values = new Map<string, string>();
     const usage = createApiUsageStore({ getItem: key => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value) });
-    usage.markQuotaExhausted('AIzaSyPrimary1234567890123', 'gemini-3.8-flash');
+    usage.markQuotaExhausted('AIzaSyPrimary1234567890123', 'gemini-4-hydrogen');
     localStorage.setItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1, 'AIzaSyPrimary1234567890123\nAIzaSyReserve1234567890456');
     setPywebview(createWebPywebviewApi(() => {}, { database: new IDBFactory(), usage }) as unknown as Record<string, unknown>);
     onTestFinished(() => localStorage.removeItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1));
 
-    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890123', fallbackKeys: ['AIzaSyReserve1234567890456'], preferredModel: 'gemini-3.8-flash' })} />);
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890123', fallbackKeys: ['AIzaSyReserve1234567890456'], preferredModel: 'gemini-4-hydrogen' })} />);
 
     expect(await screen.findByText('Esaurita oggi')).toBeTruthy();
     expect(screen.getByText('Attiva')).toBeTruthy();
     expect(screen.getByTestId('api-key-availability').textContent).toContain('1 di 2 disponibili oggi · si ricaricano alle 09:00');
     expect(screen.getByTestId('api-key-availability').getAttribute('title')).toContain('Reset quote: ore 09:00 (ora italiana / 00:00 PT)');
     expect(screen.getByRole('table', { name: 'Disponibilità delle chiavi per modello' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'Chiave Principale: non disponibile per Gemini 3.8 Flash' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Chiave Principale: non disponibile per Gemini 4 Hydrogen' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: 'Chiave Principale: disponibile per Gemini 3.6 Flash' })).toBeTruthy();
   });
 
