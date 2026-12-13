@@ -1100,4 +1100,15 @@ describe('app surfaces', () => {
     expect(ruleDuration('.mascot-mood-celebrate .mascot-hat-shadow')).toBe(ruleDuration('.mascot-mood-celebrate .mascot-sombrero'));
     expect(mascot).toMatch(/\.brand-logo\s+\.mascot-mood-celebrate\s+\.mascot-body-stage\s*\{\s*animation:\s*none;/);
   });
+
+  it('keeps floating dropdown menus free of empty right scrollbar gutters and concentrically framed', () => {
+    // .app-scroll sets scrollbar-gutter: stable for page panes, which left an empty 10px strip on
+    // the right of short floating menus when no scrollbar was needed.
+    for (const selector of ['.select-dropdown', '.kebab-panel.app-scroll']) {
+      expect(rule(selector), selector).toMatch(/scrollbar-gutter:\s*auto;/);
+    }
+    const select = componentSources.find(({ file }) => file.endsWith('CustomSelect.tsx'))!.source;
+    expect(select).toMatch(/select-dropdown[^`]*\bp-1\b/);
+    expect(select).toMatch(/role="option"[\s\S]*?\brounded-lg\b/);
+  });
 });
