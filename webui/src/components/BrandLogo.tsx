@@ -25,7 +25,7 @@ interface BrandLogoProps {
   celebrate?: boolean;
   /** Calm, sparse ambient lens glint when resting on the home screen sidebar. */
   ambient?: boolean;
-  /** Distinct greeting style for the main dashboard: hat-tip + hand wave on arrival, rotating hover gestures, and clicks that cycle toast, fiesta, hat flip, coffee break and olé. */
+  /** Distinct greeting style for the main dashboard: hat-tip + hand wave on arrival, rotating hover gestures, and clicks that cycle toast, fiesta, hat flip, gin tonic sip and olé. */
   variant?: 'default' | 'home';
   /** Optional explicit mood override (e.g. empathetic alert pose on setup error). */
   mood?: MascotMood;
@@ -92,9 +92,9 @@ export function BrandLogo({
       if (variant === 'home') {
         triggerButtonClass(el, 'is-waving');
         return controls.start({
-          y: [0, -1, -2.5, -1.5, 0],
-          rotate: [0, 2.5, -4, -2.5, 0],
-          transition: { duration: 0.9, delay: 0.15, ease: 'easeInOut' },
+          y: [0, -1, -2, -1, 0],
+          rotate: [0, 2, -3.5, -2, 0],
+          transition: { duration: 0.95, ease: 'easeInOut' },
         });
       }
       return controls.start({
@@ -167,40 +167,43 @@ export function BrandLogo({
         triggerButtonClass(buttonRef.current, 'is-toasting');
         void controls.start({
           y: [null, 1, -size * 0.1, -1, 0],
-          rotate: [null, -3, 5, 1.5, 0],
-          transition: { duration: 0.88, ease: 'easeInOut' },
+          rotate: [null, -2.5, 5, 1.5, 0],
+          transition: { duration: 0.92, times: [0, 0.14, 0.36, 0.74, 1], ease: 'easeInOut' },
         });
       } else if (step === 2) {
         triggerButtonClass(buttonRef.current, 'is-fiesta');
         setFiestaBurst(count => count + 1);
+        // Body dance and squash live on .mascot-body-stage so confetti stays anchored in space.
         void controls.start({
-          y: [null, 1, -size * 0.16, -2, -size * 0.06, 0],
-          rotate: [null, -4, 6, -5, 3, 0],
-          transition: { duration: 0.92, ease: 'easeInOut' },
+          y: [null, 0],
+          rotate: [null, 0],
+          transition: enterTransition(),
         });
       } else if (step === 3) {
         setFiestaBurst(0);
         triggerButtonClass(buttonRef.current, 'is-hat-flip');
+        // Body squash-and-catch lives on .mascot-body-stage in sync with the 360° hat flight.
         void controls.start({
-          y: [null, 1.5, -size * 0.11, 1, 0],
-          rotate: [null, -2, 3, -1.5, 0],
-          transition: { duration: 0.9, ease: 'easeInOut' },
+          y: [null, 0],
+          rotate: [null, 0],
+          transition: enterTransition(),
         });
       } else if (step === 4) {
         setFiestaBurst(0);
         triggerButtonClass(buttonRef.current, 'is-sipping');
         void controls.start({
-          y: [null, -1, -2.5, -1, 0],
-          rotate: [null, -2, -3.5, -1, 0],
-          transition: { duration: 1.05, ease: 'easeInOut' },
+          y: [null, 0.5, 0, 0, -1.5, 0],
+          rotate: [null, 0, 0, 0, 0, 0],
+          transition: { duration: 1.12, ease: 'easeInOut' },
         });
       } else {
         triggerButtonClass(buttonRef.current, 'is-ole');
         setFiestaBurst(count => count + 1);
+        // Double hop lives on .mascot-body-stage so both hops stay in phase and confetti doesn't jolt.
         void controls.start({
-          y: [null, 2, -size * 0.22, 0, -size * 0.14, 0],
-          rotate: [null, -5, 7, -6, 5, 0],
-          transition: { duration: 1.0, ease: 'easeInOut' },
+          y: [null, 0],
+          rotate: [null, 0],
+          transition: enterTransition(),
         });
       }
       return;

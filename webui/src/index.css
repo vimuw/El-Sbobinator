@@ -4872,6 +4872,10 @@ svg.lucide-cloud {
   padding: 4px;
 }
 
+.kebab-panel.app-scroll {
+  scrollbar-gutter: auto;
+}
+
 .kebab-separator {
   height: 1px;
   margin: 4px 8px;
@@ -6034,6 +6038,7 @@ svg.lucide-cloud {
   box-shadow: var(--shadow-floating) !important;
   border-radius: var(--radius-card) !important;
   transform-origin: top center;
+  scrollbar-gutter: auto;
 }
 
 .custom-select-trigger {

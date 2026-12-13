@@ -218,7 +218,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
             animate="open"
             exit="closed"
             style={{ maxHeight: menuLayout.maxHeight, transformOrigin: menuLayout.opensUp ? 'bottom center' : 'top center' }}
-            className={`select-dropdown absolute left-0 right-0 ${menuLayout.opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-50 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] overflow-hidden py-1 overflow-y-auto app-scroll`}
+            className={`select-dropdown absolute left-0 right-0 ${menuLayout.opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-50 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] overflow-x-hidden overflow-y-auto p-1 flex flex-col gap-0.5 app-scroll`}
           >
             {options.map(opt => {
               const isSelected = opt.value === value;
@@ -236,7 +236,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
                       triggerRef.current?.focus();
                     }
                   }}
-                  className={`w-full flex items-center justify-between px-3.5 py-2 text-sm text-left transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] ${
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-left transition-colors duration-[var(--duration-state)] ease-[var(--ease-out)] ${
                     opt.disabled
                       ? 'opacity-50 cursor-not-allowed text-[var(--text-secondary)] line-through decoration-[var(--border-strong)]'
                       : isSelected

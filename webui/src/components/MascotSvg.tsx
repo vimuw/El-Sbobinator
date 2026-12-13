@@ -103,6 +103,7 @@ export function MascotSvg({
   const clipHatFront = `${uid}-hat-front`;
   const clipLenses = `${uid}-lenses`;
   const clipGlass = `${uid}-glass`;
+  const clipGlassLiquid = `${uid}-glass-liquid`;
   const clipMug = `${uid}-mug`;
   const gradSteam = `${uid}-steam`;
 
@@ -204,7 +205,13 @@ export function MascotSvg({
 
           <g clipPath={`url(#${clipGlass})`}>
             <rect x="170" y="94" width="44" height="56" fill="#dff0f6" />
-            <path d="M 173 107 C 184 109 200 109 209 107 L 207 139 C 206 143 199 145 191 145 C 183 145 176 143 175 139 Z" fill="#c7e0e9" />
+            <g clipPath={`url(#${clipGlassLiquid})`}>
+              <path
+                className="mascot-gin-liquid"
+                d="M 145 107 C 174 109.2 208 109.2 237 107 L 237 176 L 145 176 Z"
+                fill="#c7e0e9"
+              />
+            </g>
             <g className="mascot-ice-1">
               <g transform="translate(184, 119) rotate(-14)">
                 <rect x="-7.2" y="-7.2" width="14.4" height="14.4" rx="3.2" fill="#a8c9d4" />
@@ -226,7 +233,7 @@ export function MascotSvg({
           <g className="mascot-toast-sparkles" aria-hidden="true">
             <path
               className="mascot-toast-sparkle mascot-toast-sparkle-1"
-              d="M 174 72 L 176.2 77.8 L 182 80 L 176.2 82.2 L 174 88 L 171.8 82.2 L 166 80 L 171.8 77.8 Z"
+              d="M 182 63 L 184.2 68.8 L 190 71 L 184.2 73.2 L 182 79 L 179.8 73.2 L 174 71 L 179.8 68.8 Z"
               fill="#c49a3c"
             />
             <path
@@ -341,6 +348,9 @@ export function MascotSvg({
         <clipPath id={clipGlass}>
           <path d="M 171 99 C 171 96 180 95 191.5 95 C 203 95 212 96 212 99 L 210 140 C 209 145 201 148 191.5 148 C 182 148 174 145 173 140 Z" />
         </clipPath>
+        <clipPath id={clipGlassLiquid}>
+          <path d="M 172.4 97 L 209.6 97 L 207 139 C 206 143 199 145 191 145 C 183 145 176 143 175 139 Z" />
+        </clipPath>
         <clipPath id={clipMug}>
           <path d="M 172 106 C 172 103 181 101.5 192 101.5 C 203 101.5 212 103 212 106 L 210 137 C 209 144 201 148 192 148 C 183 148 175 144 174 137 Z" />
         </clipPath>
@@ -406,7 +416,8 @@ export function MascotSvg({
           </g>
         </g>
 
-        {/* 3. Right cactus arm + phase-specific prop (cocktail / writing / reading / coffee break / none) */}
+        {/* 3. Right cactus arm (stays behind torso so the shoulder seam tucks cleanly; its held prop
+            renders in front of the face below using the same .mascot-arm-right transform pivot). */}
         <g className="mascot-arm-right">
           {activeProp === 'none' ? (
             <g clipPath={`url(#${clipArmRightEmpty})`} data-testid="mascot-prop-none">
@@ -419,29 +430,6 @@ export function MascotSvg({
               <rect x="150" y="122" width="52" height="58" fill="#46763f" />
               <path d="M 154 156 C 168 155 177 146 181 131 L 190 137 C 185 154 173 164 154 166 Z" fill="#59a251" />
               <path d="M 154 166 C 174 165 186 154 192 140 L 201 144 C 195 167 177 178 154 178 Z" fill="#294f26" />
-            </g>
-          )}
-
-          {propSwap.from && propSwap.from !== activeProp && propSwap.from !== 'none' && (
-            <g
-              key={`exit-${propSwap.seq}`}
-              className="mascot-prop-layer is-exiting"
-              aria-hidden="true"
-              onAnimationEnd={event => {
-                if (event.animationName === 'mascot-prop-exit') {
-                  setPropSwap(curr => (curr.seq === propSwap.seq ? { ...curr, from: null } : curr));
-                }
-              }}
-            >
-              {renderRightProp(propSwap.from, false)}
-            </g>
-          )}
-          {activeProp !== 'none' && (
-            <g
-              key={`enter-${propSwap.seq}`}
-              className={propSwap.seq > 0 ? 'mascot-prop-layer is-entering' : 'mascot-prop-layer'}
-            >
-              {renderRightProp(activeProp, true)}
             </g>
           )}
         </g>
@@ -579,12 +567,39 @@ export function MascotSvg({
           </g>
         </g>
 
+        {/* 5b. Phase-specific right-hand prop rendered in front of torso, sombrero, and face so
+            raising or sipping the glass never clips behind the cactus head. */}
+        <g className="mascot-arm-right mascot-arm-right-prop">
+          {propSwap.from && propSwap.from !== activeProp && propSwap.from !== 'none' && (
+            <g
+              key={`exit-${propSwap.seq}`}
+              className="mascot-prop-layer is-exiting"
+              aria-hidden="true"
+              onAnimationEnd={event => {
+                if (event.animationName === 'mascot-prop-exit') {
+                  setPropSwap(curr => (curr.seq === propSwap.seq ? { ...curr, from: null } : curr));
+                }
+              }}
+            >
+              {renderRightProp(propSwap.from, false)}
+            </g>
+          )}
+          {activeProp !== 'none' && (
+            <g
+              key={`enter-${propSwap.seq}`}
+              className={propSwap.seq > 0 ? 'mascot-prop-layer is-entering' : 'mascot-prop-layer'}
+            >
+              {renderRightProp(activeProp, true)}
+            </g>
+          )}
+        </g>
+
         {/* Warm-gold polish sparkles around the sbobina during revision */}
         {showSparkles && (
           <g className="mascot-sparkles" aria-hidden="true">
             <path
               className="mascot-sparkle-1"
-              d="M 154 68 L 156.5 74.5 L 163 77 L 156.5 79.5 L 154 86 L 151.5 79.5 L 145 77 L 151.5 74.5 Z"
+              d="M 168 63 L 170.5 69.5 L 177 72 L 170.5 74.5 L 168 81 L 165.5 74.5 L 159 72 L 165.5 69.5 Z"
               fill="#c49a3c"
             />
             <path
