@@ -51,6 +51,8 @@ describe('DuplicateFileModal', () => {
     );
 
     expect(screen.getByText(/elaborato in 2 sessioni precedenti/i)).toBeDefined();
+    const heading = screen.getByRole('heading', { name: 'Sbobina già completata in precedenza' });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
   });
 
   it('shows in-queue modal for single file', () => {

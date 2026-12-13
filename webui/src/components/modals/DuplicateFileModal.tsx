@@ -5,6 +5,7 @@ import type { ArchiveSession } from '../../bridge';
 import type { FileItem } from '../../appState';
 import { modalBackdrop, modalCard } from '../../motion';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
+import { MascotSvg } from '../MascotSvg';
 
 export type AlreadyProcessedMatch =
   | { source: 'done'; existingFile: FileItem; incoming: FileItem }
@@ -55,7 +56,7 @@ export function DuplicateFileModal({ prompt, onDismiss, onAddAgain }: DuplicateF
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className="modal-card relative w-full max-w-md max-h-[86vh] overflow-hidden flex flex-col"
+            className="modal-card relative w-full max-w-[480px] max-h-[86vh] overflow-hidden flex flex-col"
           >
             {prompt.kind === 'in-queue' ? (
               <InQueueVariant titleId={titleId} filenames={prompt.filenames} onDismiss={onDismiss} />
@@ -81,8 +82,15 @@ function InQueueVariant({ titleId, filenames, onDismiss }: { titleId: string; fi
     <>
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
-          <Info className="w-5 h-5 shrink-0 text-[var(--text-muted)]" />
-          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <span className="modal-mascot-badge is-neutral" data-testid="duplicate-modal-mascot" aria-hidden="true">
+            <span className="modal-mascot-disc">
+              <MascotSvg mood="alert-warning" ariaHidden />
+            </span>
+            <span className="modal-mascot-corner">
+              <Info className="w-3 h-3" />
+            </span>
+          </span>
+          <h2 id={titleId} className="text-lg font-semibold leading-snug text-balance text-[var(--text-primary)]">
             {count === 1 ? '1 file già in coda' : `${count} file già in coda`}
           </h2>
         </div>
@@ -153,8 +161,15 @@ function AlreadyProcessedVariant({
     <>
       <div className="modal-header">
         <div className="flex items-center gap-3 min-w-0">
-          <AlertCircle className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-          <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">
+          <span className="modal-mascot-badge is-warning" data-testid="duplicate-modal-mascot" aria-hidden="true">
+            <span className="modal-mascot-disc">
+              <MascotSvg mood="alert-warning" ariaHidden />
+            </span>
+            <span className="modal-mascot-corner">
+              <AlertCircle className="w-3 h-3" />
+            </span>
+          </span>
+          <h2 id={titleId} className="text-lg font-semibold leading-snug text-balance text-[var(--text-primary)]">
             {subtitle}
           </h2>
         </div>

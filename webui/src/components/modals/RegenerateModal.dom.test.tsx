@@ -31,6 +31,18 @@ describe('RegenerateModal', () => {
     expect(screen.getByText('Ripresa disponibile')).toBeTruthy();
   });
 
+  it('shows the reading warning mascot for a ready version and the coffee pause for a resume', () => {
+    const moodOf = () => screen.getByTestId('regenerate-modal-mascot').querySelector('.mascot-svg')!.classList;
+    const { unmount } = render(
+      <RegenerateModal prompt={{ filename: 'x.mp3', mode: 'completed' }} onAnswer={vi.fn()} onDismiss={vi.fn()} />,
+    );
+    expect(moodOf().contains('mascot-mood-alert-warning')).toBe(true);
+    unmount();
+
+    render(<RegenerateModal prompt={{ filename: 'x.mp3', mode: 'resume' }} onAnswer={vi.fn()} onDismiss={vi.fn()} />);
+    expect(moodOf().contains('mascot-mood-waiting')).toBe(true);
+  });
+
   it('calls onAnswer(false) for "Usa versione pronta" button in completed mode', () => {
     const onAnswer = vi.fn();
     render(

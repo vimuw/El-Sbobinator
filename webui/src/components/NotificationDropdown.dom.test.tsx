@@ -379,6 +379,24 @@ describe('NotificationDropdown component', () => {
     expect(screen.getByText(/Qui troverai gli avvisi su elaborazioni/i)).toBeTruthy();
   });
 
+  it('greets from the empty unread tab and rests in the sidebar pose on the empty all tab', () => {
+    render(
+      <NotificationDropdown
+        isOpen={true}
+        onClose={vi.fn()}
+        notifications={[]}
+        onMarkAsRead={vi.fn()}
+        onMarkAllAsRead={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    const moodOf = () => screen.getByTestId('notifications-empty-mascot').querySelector('.mascot-svg')!.classList;
+    expect(moodOf().contains('mascot-mood-sidebar-home')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Non lette/ }));
+    expect(moodOf().contains('mascot-mood-greet')).toBe(true);
+  });
+
   it('handles "Cancella tutte le notifiche" action', () => {
     const handleClearAll = vi.fn();
 

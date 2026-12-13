@@ -1,13 +1,12 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  BellOff,
   CheckCheck,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { NotificationItem } from './notifications/NotificationItem';
+import { MascotSvg } from './MascotSvg';
 import { DURATION, enterTransition, popoverCaretVariants, popoverItemVariants, popoverVariants } from '../motion';
 import { PopoverCaret } from './sidebarParts';
 import { caretCenterFromBottom } from './sidebarCaret';
@@ -329,19 +328,16 @@ export function NotificationDropdown({
                   key={`empty-${activeTab}`}
                   className="flex flex-col items-center justify-center gap-2.5 py-12 px-6 text-center h-full"
                 >
-                  <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center"
+                  <span
+                    className="inline-flex items-center justify-center w-14 h-14 p-1.5 rounded-full"
                     style={{
                       background: 'var(--accent-subtle)',
-                      color: 'var(--accent-text)',
                     }}
+                    data-testid="notifications-empty-mascot"
+                    aria-hidden="true"
                   >
-                    {activeTab === 'unread' ? (
-                      <Sparkles className="w-4 h-4" />
-                    ) : (
-                      <BellOff className="w-4 h-4 opacity-70" />
-                    )}
-                  </div>
+                    <MascotSvg mood={activeTab === 'unread' ? 'greet' : 'sidebar-home'} ariaHidden />
+                  </span>
                   <h4 className="text-xs font-semibold text-[var(--text-primary)]">
                     {activeTab === 'unread' ? 'Nessuna notifica non letta' : 'Nessuna notifica'}
                   </h4>

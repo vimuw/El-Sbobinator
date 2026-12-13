@@ -295,4 +295,25 @@ describe('RunOutcomeBanner', () => {
     expect(screen.getByTestId('run-outcome-banner').textContent).toContain('Audio diverso.');
     onlyLink('Rimuovilo dalla coda');
   });
+
+  it('pairs each outcome kind with the matching mascot mood (reading warning, coffee pause, sober error)', () => {
+    const handlers = actions();
+    const { rerender } = render(
+      <RunOutcomeBanner
+        outcome={{ kind: 'warning', fileId: 'f1', fileName: 'Lezione 4', warnings: [] }}
+        actions={handlers}
+        canRevise
+      />,
+    );
+    expect(screen.getByTestId('run-outcome-mascot').getAttribute('data-mood')).toBe('alert-warning');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ kind: 'paused', error: 'quota_daily_limit_phase1' })} actions={handlers} canRevise />);
+    expect(screen.getByTestId('run-outcome-mascot').getAttribute('data-mood')).toBe('waiting');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'processing_failed', errorDetail: 'NetworkError: connessione di rete non disponibile' })} actions={handlers} canRevise />);
+    expect(screen.getByTestId('run-outcome-mascot').getAttribute('data-mood')).toBe('waiting');
+
+    rerender(<RunOutcomeBanner outcome={stopped({ error: 'lost_file' })} actions={handlers} canRevise />);
+    expect(screen.getByTestId('run-outcome-mascot').getAttribute('data-mood')).toBe('alert-error');
+  });
 });

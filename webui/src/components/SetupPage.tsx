@@ -79,8 +79,8 @@ export function SetupPage({
       {/* Document Header. The first screen of every new visitor, and the one search engines
           index (they keep no key): it says what the app does before asking for anything. */}
       <div className="space-y-3 text-left">
-        {/* The dashboard's mascot: same wave on arrival, toast and fiesta on click. */}
-        <BrandLogo size={52} variant="home" welcome />
+        {/* The dashboard's mascot: same wave on arrival, rotating hover gestures and five click animations in turn. */}
+        <BrandLogo size={52} variant="home" welcome mood={setupKeyError ? 'alert-error' : undefined} />
         <div className="space-y-1.5">
           <h1 className="page-title">
             Dalle lezioni registrate alle sbobine

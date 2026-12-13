@@ -26,6 +26,12 @@ describe('NewKeyModal', () => {
     expect(screen.getByPlaceholderText('Incolla qui la nuova API Key...')).toBeTruthy();
   });
 
+  it('shows the waiting mascot (coffee pause) while the quota is exhausted', () => {
+    render(<NewKeyModal isOpen onClose={vi.fn()} />);
+    const svg = screen.getByTestId('new-key-mascot').querySelector('.mascot-svg')!;
+    expect(svg.classList.contains('mascot-mood-waiting')).toBe(true);
+  });
+
   it('shows initial hint text when input is empty', () => {
     render(<NewKeyModal isOpen onClose={vi.fn()} />);
     expect(screen.getByText('Inserisci una chiave Gemini valida per continuare.')).toBeTruthy();

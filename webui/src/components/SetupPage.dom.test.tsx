@@ -321,10 +321,12 @@ describe('SetupPage', () => {
     acceptTerms();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salva e inizia' })); });
     expect(screen.getByRole('alert').textContent).toContain('Disco non disponibile');
+    expect(screen.getByRole('img', { name: 'El Sbobinator' }).classList.contains('mascot-mood-alert-error')).toBe(true);
     expect(screen.queryByText(/Formato valido/)).toBeNull();
     expect(onSaved).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'AQ.abcdefghijklmnopqrstuvwxyz012346' } });
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('img', { name: 'El Sbobinator' }).classList.contains('mascot-mood-alert-error')).toBe(false);
     expect(screen.getByText(/Formato valido/)).toBeTruthy();
   });
   it('saves only once the user confirms age and terms, by button or by Enter', async () => {

@@ -4,6 +4,7 @@ import { Key, X } from 'lucide-react';
 import { GEMINI_KEY_PATTERN } from '../../utils';
 import { modalBackdrop, modalCard } from '../../motion';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
+import { MascotSvg } from '../MascotSvg';
 
 interface NewKeyModalProps {
   isOpen: boolean;
@@ -79,8 +80,15 @@ export function NewKeyModal({ isOpen, onClose }: NewKeyModalProps) {
           >
             <div className="modal-header">
               <div className="flex items-center gap-3 min-w-0">
-                <Key className="w-5 h-5 shrink-0 text-[var(--warning-text)]" />
-                <h2 id={titleId} className="text-lg font-semibold truncate text-[var(--text-primary)]">Esaurimento quota</h2>
+                <span className="modal-mascot-badge is-warning" data-testid="new-key-mascot" aria-hidden="true">
+                  <span className="modal-mascot-disc">
+                    <MascotSvg mood="waiting" ariaHidden />
+                  </span>
+                  <span className="modal-mascot-corner">
+                    <Key className="w-3 h-3" />
+                  </span>
+                </span>
+                <h2 id={titleId} className="text-lg font-semibold leading-snug text-balance text-[var(--text-primary)]">Esaurimento quota</h2>
               </div>
               <button
                 onClick={handleClose}
