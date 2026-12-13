@@ -1,5 +1,5 @@
 import type { ModelOption } from '../bridge';
-import { PROFILE_MODEL_OPTIONS, sanitizeModelName } from '../generationProfile';
+import { PROFILE_DEFAULT_MODEL, PROFILE_MODEL_OPTIONS, sanitizeModelName } from '../generationProfile';
 import { STORAGE_KEYS } from '../storageKeys';
 
 // The models listed in src/profiles/generation_profile.json.
@@ -66,22 +66,32 @@ function knownModel(model: string): string {
   return sanitizeModelName(model);
 }
 
-// Once per browser: the v1 value moves to v2 and v1 goes.
-function migrateWebModelV1(): string {
-  const legacy = read(STORAGE_KEYS.WEB_MODEL_V1);
+// The default before Hydrogen. Saving Settings always wrote the model, so a stored 3.6 Flash is
+// almost always the old default rather than a choice: it moves to the new default once.
+const PREVIOUS_DEFAULT_MODEL = 'gemini-3.6-flash';
+
+function retireOlderModelKeys(): void {
+  write(STORAGE_KEYS.WEB_MODEL_V2, '');
+  write(STORAGE_KEYS.WEB_MODEL_V1, '');
+}
+
+// Once per browser: the v2 value (or else the v1 one) moves to v3 and the older keys go.
+function migrateOlderWebModel(): string {
+  const legacy = read(STORAGE_KEYS.WEB_MODEL_V2) || read(STORAGE_KEYS.WEB_MODEL_V1);
   if (!legacy) return '';
-  const model = knownModel(legacy);
-  if (write(STORAGE_KEYS.WEB_MODEL_V2, model)) write(STORAGE_KEYS.WEB_MODEL_V1, '');
+  const known = knownModel(legacy);
+  const model = known === PREVIOUS_DEFAULT_MODEL ? PROFILE_DEFAULT_MODEL : known;
+  if (write(STORAGE_KEYS.WEB_MODEL_V3, model)) retireOlderModelKeys();
   return model;
 }
 
 export function loadWebModel(): string {
-  return knownModel(read(STORAGE_KEYS.WEB_MODEL_V2) || migrateWebModelV1());
+  return knownModel(read(STORAGE_KEYS.WEB_MODEL_V3) || migrateOlderWebModel());
 }
 
 export function saveWebModel(model: string): boolean {
-  const saved = write(STORAGE_KEYS.WEB_MODEL_V2, knownModel(model));
-  // A choice made before any read retires v1 too, so it can never be migrated later.
-  if (saved) write(STORAGE_KEYS.WEB_MODEL_V1, '');
+  const saved = write(STORAGE_KEYS.WEB_MODEL_V3, knownModel(model));
+  // A choice made before any read retires the older keys too, so they can never be migrated later.
+  if (saved) retireOlderModelKeys();
   return saved;
 }

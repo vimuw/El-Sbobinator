@@ -38,9 +38,9 @@ describe('web settings', () => {
     };
     expect(WEB_MODEL_OPTIONS.map(option => option.id)).toEqual(profile.models.options.map(option => option.id));
     expect(WEB_MODEL_OPTIONS.filter(option => option.is_default).map(option => option.id)).toEqual([profile.models.default]);
-    // The Settings menu gets the profile's longer line too, only where there is one.
-    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-4-hydrogen')?.description).toBe('Qualità migliore, nelle ore di punta può fermarsi');
-    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-3.6-flash')).not.toHaveProperty('description');
+    // The Settings menu gets the profile's longer line under each model.
+    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-4-hydrogen')?.description).toBe('Qualità migliore, più veloce');
+    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-3.6-flash')?.description).toBe('Alternativa se Hydrogen è occupato');
   });
 
   it("takes over the spike's keys once on the same origin", () => {
@@ -58,44 +58,65 @@ describe('web settings', () => {
     expect(values.has(SPIKE_KEYS_STORAGE_KEY)).toBe(false);
   });
 
-  it('gives a fresh browser the default model, 3.6 Flash', () => {
+  it('gives a fresh browser the default model, 4 Hydrogen', () => {
     stubStorage({});
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+  });
+
+  it('keeps a model saved since Hydrogen became the default, 3.6 Flash included', () => {
+    stubStorage({});
+    expect(saveWebModel('gemini-3.6-flash')).toBe(true);
+    expect(loadWebModel()).toBe('gemini-3.6-flash');
     expect(loadWebModel()).toBe('gemini-3.6-flash');
   });
 
-  it('moves a saved 2.5 Flash, which Google retired, to 3.6 Flash', () => {
+  it('moves the 3.6 Flash older builds saved to Hydrogen once, then keeps a new choice', () => {
+    const values = stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-3.6-flash' });
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    expect(values.get(STORAGE_KEYS.WEB_MODEL_V3)).toBe('gemini-4-hydrogen');
+    expect(values.has(STORAGE_KEYS.WEB_MODEL_V2)).toBe(false);
+    // Choosing 3.6 Flash again in Settings sticks: the move happens only once.
+    saveWebModel('gemini-3.6-flash');
+    expect(loadWebModel()).toBe('gemini-3.6-flash');
+  });
+
+  it('keeps a saved Hydrogen when moving it to v3', () => {
+    const values = stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-4-hydrogen' });
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    expect(values.get(STORAGE_KEYS.WEB_MODEL_V3)).toBe('gemini-4-hydrogen');
+  });
+
+  it('moves a saved 2.5 or 3.8 Flash, which left the menu, to the default', () => {
     stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-2.5-flash' });
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-3.8-flash' });
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+  });
+
+  it('resolves a retired model saved in v3 to its successor', () => {
+    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V3]: 'gemini-2.5-flash' });
     expect(loadWebModel()).toBe('gemini-3.6-flash');
     expect(saveWebModel('gemini-2.5-flash')).toBe(true);
     expect(loadWebModel()).toBe('gemini-3.6-flash');
   });
 
-  it('moves a saved 3.8 Flash, which left the menu, to 3.6 Flash', () => {
-    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-3.8-flash' });
-    expect(loadWebModel()).toBe('gemini-3.6-flash');
-  });
-
-  it('moves the v1 model to v2 once, a retired model to its successor', () => {
+  it('moves the v1 model to v3 once and removes v1', () => {
     const values = stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-2.5-flash' });
-    expect(loadWebModel()).toBe('gemini-3.6-flash');
-    expect(values.get(STORAGE_KEYS.WEB_MODEL_V2)).toBe('gemini-3.6-flash');
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    expect(values.get(STORAGE_KEYS.WEB_MODEL_V3)).toBe('gemini-4-hydrogen');
     expect(values.has(STORAGE_KEYS.WEB_MODEL_V1)).toBe(false);
   });
 
   it('keeps a model chosen before the first read', () => {
-    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-2.5-flash' });
-    saveWebModel('gemini-4-hydrogen');
-    expect(loadWebModel()).toBe('gemini-4-hydrogen');
-  });
-
-  it('leaves other saved models where they are', () => {
-    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-4-hydrogen' });
-    expect(loadWebModel()).toBe('gemini-4-hydrogen');
-    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    const values = stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-4-hydrogen', [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-2.5-flash' });
+    saveWebModel('gemini-3.6-flash');
+    expect(loadWebModel()).toBe('gemini-3.6-flash');
+    expect(values.has(STORAGE_KEYS.WEB_MODEL_V2)).toBe(false);
+    expect(values.has(STORAGE_KEYS.WEB_MODEL_V1)).toBe(false);
   });
 
   it('ignores the unavailable-models entry older builds left', () => {
-    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-3.6-flash', [STORAGE_KEYS.WEB_UNAVAILABLE_MODELS_V1]: '{"key":"x","models":["gemini-3.6-flash"]}' });
+    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V3]: 'gemini-3.6-flash', [STORAGE_KEYS.WEB_UNAVAILABLE_MODELS_V1]: '{"key":"x","models":["gemini-3.6-flash"]}' });
     expect(loadWebModel()).toBe('gemini-3.6-flash');
   });
 });
