@@ -72,10 +72,10 @@ describe('QuotasSection', () => {
     expect(Array.from(container.querySelectorAll('summary')).map(el => el.textContent?.trim()))
       .toEqual(['Quote per modello']);
     expect(container.querySelector('details')?.open).toBe(false);
-    // The default, 3.6 Flash, is the selected one; the retired 2.5 Flash is not listed.
-    const selectedModel = screen.getByText('Gemini 3.6 Flash');
+    // The default, 4 Hydrogen, is the selected one; the retired 2.5 Flash is not listed.
+    const selectedModel = screen.getByText('Gemini 4 Hydrogen');
     expect(screen.getByText('Gemini 3.8 Flash')).toBeTruthy();
-    expect(screen.getByText('Gemini 4 Hydrogen')).toBeTruthy();
+    expect(screen.getByText('Gemini 3.6 Flash')).toBeTruthy();
     expect(screen.queryByText('Gemini 2.5 Flash')).toBeNull();
     expect(screen.queryByText('Gemini 3.5 Flash')).toBeNull();
     expect(screen.queryByText('Gemini 3.7 Flash')).toBeNull();

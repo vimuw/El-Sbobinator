@@ -18,10 +18,13 @@ export const STORAGE_KEYS = {
   CONSOLE_HINT_V1: 'el-sbobinator.console-hint.v1',
   // Web build only: Gemini keys (one per line) and model, kept in this browser.
   WEB_GEMINI_KEYS_V1: 'el-sbobinator.web.gemini-keys.v1',
-  // v1: read once by loadWebModel (webSettings.ts), moved to v2, then removed. A retired model
+  // v1: read once by loadWebModel (webSettings.ts), moved to v3, then removed. A retired model
   // saved in either (2.5 Flash) resolves to its successor.
   WEB_MODEL_V1: 'el-sbobinator.web.model.v1',
+  // v2: read once by loadWebModel, moved to v3, then removed. It held 3.6 Flash for nearly everyone,
+  // because saving Settings wrote the default too, so that value moves to Hydrogen, the new default.
   WEB_MODEL_V2: 'el-sbobinator.web.model.v2',
+  WEB_MODEL_V3: 'el-sbobinator.web.model.v3',
   // Older builds kept here the models the main key lacked, for the automatic model switch that is
   // gone: no longer read or written.
   WEB_UNAVAILABLE_MODELS_V1: 'el-sbobinator.web.unavailable-models.v1',
