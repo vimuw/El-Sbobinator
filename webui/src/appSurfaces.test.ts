@@ -621,16 +621,17 @@ describe('app surfaces', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('spaces the stop button as far from the queue as from the run details, its label centred', () => {
+  it('spaces the stop button as far from the queue as from what sits above it, its label centred', () => {
     // It sat 24px under the run details and 44px over the queue (the hero's 12px plus the page's
-    // 32px gap): both are now the page's 32px.
+    // 32px gap): both are now the page's 32px. The run details moved up under the phase line, so
+    // the button now sits in the hero's own column, under the warnings.
     const px = (value: string) => Number(value.match(/^(-?[\d.]+)rem$/)?.[1]) * 16;
     const source = (name: string) => componentSources.find(({ file }) => file.endsWith(name))!.source;
     const tailwindGap = (className: string) => Number(className.match(/\bgap-(\d+)\b/)?.[1]) * 4;
     const stop = rule('.processing-stop-button')!;
-    // The group that holds the run details and, under them, the button.
-    const detailsGroup = source('ProcessingStatusBanner.tsx').match(/className="([^"]*\bgap-\d+[^"]*)">\s*\{metaItems\.length > 0 &&/)![1];
-    const above = tailwindGap(detailsGroup) + px(token(stop, 'margin-top')!);
+    // The hero's column, which holds the warnings and, under them, the button's group.
+    const heroColumn = source('ProcessingStatusBanner.tsx').match(/className="(relative z-10 flex flex-col[^"]*\bgap-\d+[^"]*)"/)![1];
+    const above = tailwindGap(heroColumn) + px(token(stop, 'margin-top')!);
     const heroBottom = token(rule('.processing-hero')!, 'padding')!.split(/\s+/)[2];
     const pageGap = tailwindGap(source('QueuePage.tsx').match(/'my-auto'\} ([^`]*\bgap-\d+[^`]*)`/)![1]);
     const below = (heroBottom === '0' ? 0 : px(heroBottom)) + pageGap;

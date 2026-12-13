@@ -780,6 +780,20 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               />
             </div>
           )}
+          {metaItems.length > 0 && (
+            <div
+              className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums"
+              data-testid="processing-meta"
+              style={{ color: 'var(--text-secondary)', opacity: isDimmed ? 0.6 : 1, transition: 'opacity var(--duration-base) var(--ease-out)' }}
+            >
+              {metaItems.map(({ icon, label }, index) => (
+                <span key={index} className="flex items-center gap-1.5">
+                  <span className="flex" style={{ color: 'var(--text-muted)' }}>{icon}</span>
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
         </motion.div>
 
         <AnimatePresence initial={false}>
@@ -809,22 +823,8 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
           </ul>
         )}
 
-        {(metaItems.length > 0 || isStoppable || kind === 'cancel') && (
+        {(isStoppable || kind === 'cancel') && (
           <motion.div {...staggerItem} className="flex flex-col items-center gap-4">
-            {metaItems.length > 0 && (
-              <div
-                className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums"
-                data-testid="processing-meta"
-                style={{ color: 'var(--text-secondary)', opacity: isDimmed ? 0.6 : 1, transition: 'opacity var(--duration-base) var(--ease-out)' }}
-              >
-                {metaItems.map(({ icon, label }, index) => (
-                  <span key={index} className="flex items-center gap-1.5">
-                    <span className="flex" style={{ color: 'var(--text-muted)' }}>{icon}</span>
-                    {label}
-                  </span>
-                ))}
-              </div>
-            )}
             {isStoppable && (
               <button type="button" onClick={onStop} className="processing-stop-button">
                 <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />

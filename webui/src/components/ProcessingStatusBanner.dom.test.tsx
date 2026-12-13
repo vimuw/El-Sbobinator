@@ -87,6 +87,30 @@ describe('ProcessingStatusBanner', () => {
     expect(meta).toMatch(/^File 1 di 5Blocco 3 di 122\.5-flash/);
   });
 
+  it('puts the run details right under the phase line, above the warnings and the stop button', () => {
+    render(
+      <ProcessingStatusBanner
+        appState="processing"
+        currentPhase="Fase 1/2: trascrizione (chunk 3/12)"
+        currentModel="gemini-2.5-flash"
+        activeProgress={20}
+        workDone={{ chunks: 2, macro: 0 }}
+        workTotals={{ chunks: 12, macro: 0 }}
+        currentFileIndex={0}
+        currentBatchTotal={1}
+        warnings={[{ code: 'background', message: 'Tieni questa pagina aperta' }]}
+        onStop={() => {}}
+        startedAt={Date.now() - 30_000}
+      />,
+    );
+    const phaseLine = screen.getByTestId('phase-line');
+    const meta = screen.getByTestId('processing-meta');
+    const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(phaseLine.closest('div')?.nextElementSibling).toBe(meta);
+    expect(follows(meta, screen.getByTestId('processing-warnings'))).toBe(true);
+    expect(follows(meta, screen.getByRole('button', { name: 'Interrompi' }))).toBe(true);
+  });
+
   it('fills the bar as chunks complete', () => {
     const props = {
       appState: 'processing' as const,
