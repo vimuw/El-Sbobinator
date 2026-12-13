@@ -30,7 +30,7 @@ export const QuotasSection: React.FC<QuotasSectionProps> = React.memo(
       [apiUsage?.project_limits]
     );
 
-    // Get all supported models in version order
+    // Get all supported models in the profile order, the default first
     const allKnownModels = useMemo(() => {
       const keys = Object.keys(projectLimits);
       const combined = Array.from(new Set([...MODEL_ORDER, ...keys]));

@@ -15,15 +15,6 @@
     },
     "options": [
       {
-        "id": "gemini-3.6-flash",
-        "label": "Gemini 3.6 Flash",
-        "summary": "",
-        "description": "Alternativa se Hydrogen è occupato",
-        "default_chunk_minutes": 15,
-        "default_macro_char_limit": 22000,
-        "phase1_temperature": 0.35
-      },
-      {
         "id": "gemini-4-hydrogen",
         "label": "Gemini 4 Hydrogen",
         "summary": "",
@@ -32,6 +23,15 @@
         "default_macro_char_limit": 22000,
         "phase1_temperature": 0.35,
         "is_default": true
+      },
+      {
+        "id": "gemini-3.6-flash",
+        "label": "Gemini 3.6 Flash",
+        "summary": "",
+        "description": "Alternativa se Hydrogen è occupato",
+        "default_chunk_minutes": 15,
+        "default_macro_char_limit": 22000,
+        "phase1_temperature": 0.35
       }
     ]
   }
