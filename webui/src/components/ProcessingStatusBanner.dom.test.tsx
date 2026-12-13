@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PHASE_DONE_HOLD_MS, ProcessingStatusBanner, SLOW_BLOCK_SECS } from './ProcessingStatusBanner';
 
@@ -761,7 +761,14 @@ describe('ProcessingStatusBanner', () => {
       runStart += 1;
       vi.useFakeTimers();
     });
-    afterEach(() => { vi.useRealTimers(); });
+    // Unmount and let motion's pending frame run before the real timers return: a fake
+    // requestAnimationFrame dropped mid-loop leaves motion's frame loop waiting for good, and the
+    // next test's notice never plays its exit (seen with jsdom 31.1).
+    afterEach(() => {
+      cleanup();
+      pass(1000);
+      vi.useRealTimers();
+    });
 
     it('says a block is taking longer than usual after three minutes, and why', () => {
       render(<ProcessingStatusBanner {...props()} currentPhase="Fase 1/2: trascrizione (chunk 1/14)" />);
