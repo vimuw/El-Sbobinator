@@ -25,8 +25,10 @@ interface BrandLogoProps {
   celebrate?: boolean;
   /** Calm, sparse ambient lens glint when resting on the home screen sidebar. */
   ambient?: boolean;
-  /** Distinct greeting style for the main dashboard: hat-tip + hand wave on arrival, cocktail toast on click. */
+  /** Distinct greeting style for the main dashboard: hat-tip + hand wave on arrival, rotating hover gestures, and clicks that cycle toast, fiesta, hat flip, coffee break and olé. */
   variant?: 'default' | 'home';
+  /** Optional explicit mood override (e.g. empathetic alert pose on setup error). */
+  mood?: MascotMood;
   /** Replaces the click greet, e.g. sidebar navigation. */
   onClick?: () => void;
   ariaLabel?: string;
@@ -34,9 +36,14 @@ interface BrandLogoProps {
 
 const REST = { y: 0, rotate: 0, scaleX: 1, scaleY: 1 };
 
+const HOVER_VARIANTS = ['wave', 'hat-tip', 'clink', 'cool'] as const;
+type HoverVariant = (typeof HOVER_VARIANTS)[number];
+
+const HOME_CLICK_CLASSES = ['is-waving', 'is-toasting', 'is-fiesta', 'is-hat-flip', 'is-sipping', 'is-ole'] as const;
+
 function triggerButtonClass(el: HTMLButtonElement | null, className: string) {
   if (!el) return;
-  el.classList.remove('is-waving', 'is-toasting', 'is-fiesta');
+  el.classList.remove(...HOME_CLICK_CLASSES);
   // Restart keyframe if clicked repeatedly before the previous animation finished.
   void el.offsetWidth;
   el.classList.add(className);
@@ -58,6 +65,7 @@ export function BrandLogo({
   celebrate = false,
   ambient = false,
   variant = 'default',
+  mood: moodOverride,
   onClick,
   ariaLabel = 'Saluta El Sbobinator',
 }: BrandLogoProps) {
@@ -65,9 +73,18 @@ export function BrandLogo({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const wasCelebrating = useRef(false);
   const easterEggStepRef = useRef(0);
+  const hoverIndexRef = useRef(0);
+  const hoveredRef = useRef(false);
+  const focusedRef = useRef(false);
   const finishedConfettiRef = useRef<Set<EventTarget>>(new Set());
   const [reacting, setReacting] = useState(false);
   const [fiestaBurst, setFiestaBurst] = useState(0);
+  const [suppressMoodOverride, setSuppressMoodOverride] = useState(false);
+  const [hoverVariant, setHoverVariant] = useState<HoverVariant>('wave');
+
+  useEffect(() => {
+    setSuppressMoodOverride(false);
+  }, [moodOverride]);
 
   useEffect(() => {
     const el = buttonRef.current;
@@ -127,29 +144,63 @@ export function BrandLogo({
     });
   }, [celebrate, controls, size]);
 
+  // One step per finished visit: hover and focus can overlap (a mouse click focuses the button,
+  // a keyboard-focused button can be hovered), so advance only once neither is left. Only the
+  // home logo rotates its gestures; every other logo keeps the single wave.
+  const advanceHoverVariantAfterVisit = () => {
+    if (variant !== 'home' || hoveredRef.current || focusedRef.current) return;
+    hoverIndexRef.current = (hoverIndexRef.current + 1) % HOVER_VARIANTS.length;
+    setHoverVariant(HOVER_VARIANTS[hoverIndexRef.current]);
+  };
+
   const greet = () => {
     controls.stop();
     // Suppress hover/focus keyframe replays once the click animation finishes while still hovered.
     buttonRef.current?.classList.add('has-clicked');
     if (variant === 'home') {
+      setSuppressMoodOverride(true);
       easterEggStepRef.current += 1;
-      const isFiesta = easterEggStepRef.current % 2 === 0;
+      const step = ((easterEggStepRef.current - 1) % 5) + 1;
       finishedConfettiRef.current.clear();
-      if (isFiesta) {
-        triggerButtonClass(buttonRef.current, 'is-fiesta');
-        setFiestaBurst(count => count + 1);
-        void controls.start({
-          y: [0, 1, -size * 0.16, -2, -size * 0.06, 0],
-          rotate: [0, -4, 6, -5, 3, 0],
-          transition: { duration: 0.92, ease: 'easeInOut' },
-        });
-      } else {
+      if (step === 1) {
         setFiestaBurst(0);
         triggerButtonClass(buttonRef.current, 'is-toasting');
         void controls.start({
-          y: [0, 1, -size * 0.1, -1, 0],
-          rotate: [0, -3, 5, 1.5, 0],
+          y: [null, 1, -size * 0.1, -1, 0],
+          rotate: [null, -3, 5, 1.5, 0],
           transition: { duration: 0.88, ease: 'easeInOut' },
+        });
+      } else if (step === 2) {
+        triggerButtonClass(buttonRef.current, 'is-fiesta');
+        setFiestaBurst(count => count + 1);
+        void controls.start({
+          y: [null, 1, -size * 0.16, -2, -size * 0.06, 0],
+          rotate: [null, -4, 6, -5, 3, 0],
+          transition: { duration: 0.92, ease: 'easeInOut' },
+        });
+      } else if (step === 3) {
+        setFiestaBurst(0);
+        triggerButtonClass(buttonRef.current, 'is-hat-flip');
+        void controls.start({
+          y: [null, 1.5, -size * 0.11, 1, 0],
+          rotate: [null, -2, 3, -1.5, 0],
+          transition: { duration: 0.9, ease: 'easeInOut' },
+        });
+      } else if (step === 4) {
+        setFiestaBurst(0);
+        triggerButtonClass(buttonRef.current, 'is-sipping');
+        void controls.start({
+          y: [null, -1, -2.5, -1, 0],
+          rotate: [null, -2, -3.5, -1, 0],
+          transition: { duration: 1.05, ease: 'easeInOut' },
+        });
+      } else {
+        triggerButtonClass(buttonRef.current, 'is-ole');
+        setFiestaBurst(count => count + 1);
+        void controls.start({
+          y: [null, 2, -size * 0.22, 0, -size * 0.14, 0],
+          rotate: [null, -5, 7, -6, 5, 0],
+          transition: { duration: 1.0, ease: 'easeInOut' },
         });
       }
       return;
@@ -168,32 +219,69 @@ export function BrandLogo({
     });
   };
 
-  const mood: MascotMood = celebrate ? 'celebrate' : ambient ? 'sidebar-home' : 'idle';
+  const resolvedMood: MascotMood = celebrate
+    ? 'celebrate'
+    : moodOverride && !suppressMoodOverride
+      ? moodOverride
+      : ambient
+        ? 'sidebar-home'
+        : 'idle';
 
   return (
     <motion.button
       ref={buttonRef}
       type="button"
       className={variant === 'home' ? 'brand-logo is-home' : 'brand-logo'}
+      data-hover-variant={variant === 'home' ? hoverVariant : undefined}
       style={{ width: size, height: size }}
       aria-label={ariaLabel}
       onClick={onClick ?? greet}
-      onPointerEnter={() => buttonRef.current?.classList.remove('has-clicked')}
-      onPointerLeave={() => buttonRef.current?.classList.remove('has-clicked')}
-      onFocus={() => buttonRef.current?.classList.remove('has-clicked')}
+      onPointerEnter={() => {
+        hoveredRef.current = true;
+        buttonRef.current?.classList.remove('has-clicked');
+      }}
+      onPointerLeave={() => {
+        hoveredRef.current = false;
+        buttonRef.current?.classList.remove('has-clicked');
+        advanceHoverVariantAfterVisit();
+      }}
+      onFocus={() => {
+        focusedRef.current = true;
+        buttonRef.current?.classList.remove('has-clicked');
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        advanceHoverVariantAfterVisit();
+      }}
       onAnimationEnd={event => {
         if (event.animationName === 'mascot-home-wave') {
           buttonRef.current?.classList.remove('is-waving');
         }
         // mascot-toast-sparkle-4 (180ms delay + 820ms) is the last part of is-toasting to finish.
+        // The olé animates it too but ends on mascot-ole-dance, so only the toast releases here.
         if (
           event.animationName === 'mascot-toast-bubble'
           && (event.target as Element | null)?.classList.contains('mascot-toast-sparkle-4')
+          && buttonRef.current?.classList.contains('is-toasting')
         ) {
           buttonRef.current?.classList.remove('is-toasting');
+          setSuppressMoodOverride(false);
         }
         if (event.animationName === 'mascot-fiesta-dance') {
           buttonRef.current?.classList.remove('is-fiesta');
+          setSuppressMoodOverride(false);
+        }
+        if (event.animationName === 'mascot-hat-flip') {
+          buttonRef.current?.classList.remove('is-hat-flip');
+          setSuppressMoodOverride(false);
+        }
+        if (event.animationName === 'mascot-click-sip') {
+          buttonRef.current?.classList.remove('is-sipping');
+          setSuppressMoodOverride(false);
+        }
+        if (event.animationName === 'mascot-ole-dance') {
+          buttonRef.current?.classList.remove('is-ole');
+          setSuppressMoodOverride(false);
         }
         if (event.animationName === 'mascot-confetti-burst' && fiestaBurst > 0) {
           const piece = (event.target as Element | null)?.closest('.mascot-confetti-piece') ?? event.target;
@@ -214,8 +302,9 @@ export function BrandLogo({
       transition={enterTransition()}
     >
       <MascotSvg
-        mood={mood}
+        mood={resolvedMood}
         confetti={fiestaBurst > 0}
+        confettiKey={fiestaBurst}
         reacting={reacting}
         role="img"
         ariaLabel="El Sbobinator"
