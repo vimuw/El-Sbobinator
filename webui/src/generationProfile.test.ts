@@ -58,8 +58,8 @@ describe('generation profile', () => {
 
   it('keeps the model defaults of the desktop registry', () => {
     // 2026-12-13: Hydrogen is the default (better sbobine, 2-4x faster; at peak either model can stall on
-    // 503s: Hydrogen on 12-11, 3.6 Flash on 12-13). The menu stays in version order.
-    expect(PROFILE_MODEL_OPTIONS.map(option => option.id)).toEqual(['gemini-3.6-flash', 'gemini-4-hydrogen']);
+    // 503s: Hydrogen on 12-11, 3.6 Flash on 12-13). The menu lists it first.
+    expect(PROFILE_MODEL_OPTIONS.map(option => option.id)).toEqual(['gemini-4-hydrogen', 'gemini-3.6-flash']);
     expect(PROFILE_DEFAULT_MODEL).toBe('gemini-4-hydrogen');
     expect(DEFAULT_MODEL).toBe(PROFILE_DEFAULT_MODEL);
     expect(PROFILE_MODEL_OPTIONS.filter(option => option.is_default).map(option => option.id)).toEqual(['gemini-4-hydrogen']);

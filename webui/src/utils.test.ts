@@ -390,35 +390,35 @@ describe('model sorting and display names', () => {
     expect(getModelDisplayName('unknown-model')).toBe('unknown-model');
   });
 
-  it('sorts models in chronological version order', () => {
+  it('sorts models in the profile order, the default first', () => {
     const unordered = [
-      'gemini-4-hydrogen',
       'gemini-3.6-flash',
+      'gemini-4-hydrogen',
     ];
     const sorted = sortModelsByVersion(unordered);
     expect(sorted).toEqual([
-      'gemini-3.6-flash',
       'gemini-4-hydrogen',
+      'gemini-3.6-flash',
     ]);
   });
 
   it('sorts objects with id property', () => {
     const objects = [
-      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
     ];
     const sorted = sortModelsByVersion(objects);
     expect(sorted.map(m => m.id)).toEqual([
-      'gemini-3.6-flash',
       'gemini-4-hydrogen',
+      'gemini-3.6-flash',
     ]);
   });
 
-  it('defines MODEL_ORDER in expected version order', () => {
+  it('defines MODEL_ORDER in the profile order, the default first', () => {
     // 2.5 and 3.8 Flash are gone from the list; their display names stay for archived sbobine.
     expect(MODEL_ORDER).toEqual([
-      'gemini-3.6-flash',
       'gemini-4-hydrogen',
+      'gemini-3.6-flash',
     ]);
   });
 });
