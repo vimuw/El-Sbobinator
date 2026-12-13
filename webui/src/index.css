@@ -2470,28 +2470,27 @@ button {
   right: 0.5rem;
 }
 
-.phase-segment {
+.phase-track {
   position: relative;
-  flex: 1 1 0;
   height: 10px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--progress-bg);
 }
 
-.phase-segment-fill {
+/* The fill clips its own sheen and edge light, so the light only ever crosses work already done. */
+.phase-track-fill {
   position: relative;
-  width: 100%;
+  width: 0;
   height: 100%;
+  overflow: hidden;
   border-radius: inherit;
-  transform-origin: left center;
   transition: background var(--duration-base) var(--ease-out);
 }
 
-/* The running segment carries a narrow sheen that crosses it at a steady pace, once per beat:
-   it leaves the leading edge as the next one enters. Drawn on the unscaled track so scaleX
-   never squashes the gradient. */
-.phase-segment.is-live::after {
+/* The running fill carries a narrow sheen that crosses it at a steady pace, once per beat:
+   it leaves the leading edge as the next one enters. */
+.phase-track-fill.is-live::after {
   content: "";
   position: absolute;
   top: 0;
@@ -2512,11 +2511,11 @@ button {
 
 /* A soft light at the leading edge marks where the work is, even while the figure holds still.
    Its right end is rounded like the fill's, or its corners would paint a square white cut over the track. */
-.phase-segment.is-live::before {
+.phase-track-fill.is-live::before {
   content: "";
   position: absolute;
   top: 0;
-  right: calc((1 - var(--fill-fraction, 0)) * 100%);
+  right: 0;
   bottom: 0;
   width: 14px;
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
@@ -2528,46 +2527,6 @@ button {
 @keyframes processing-edge-breathe {
   0%, 100% { opacity: 0.5; }
   50% { opacity: 0.95; }
-}
-
-/* A step that just finished marks the moment once its bar is full (after the 0.45s handoff):
-   the track swells, a soft ring spreads out and a light sweeps across.
-   Like the rest of the app (MotionConfig in App.tsx), the banner ignores Windows "Riduci animazioni". */
-.phase-segment.is-settled {
-  animation: processing-segment-pop 0.6s var(--ease-out) 0.45s both;
-}
-
-@keyframes processing-segment-pop {
-  0% { transform: scaleY(1); box-shadow: 0 0 0 0 color-mix(in srgb, var(--segment-accent) 35%, transparent); }
-  35% { transform: scaleY(1.45); }
-  100% { transform: scaleY(1); box-shadow: 0 0 0 7px color-mix(in srgb, var(--segment-accent) 0%, transparent); }
-}
-
-.phase-segment-fill.is-settled {
-  animation: processing-segment-settle 0.8s var(--ease-out) 0.45s both;
-}
-
-@keyframes processing-segment-settle {
-  0% { filter: brightness(1); }
-  20% { filter: brightness(1.4); }
-  100% { filter: brightness(1); }
-}
-
-.phase-segment.is-settled::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 50%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5) 50%, transparent);
-  pointer-events: none;
-  transform: translateX(-110%);
-  animation: processing-segment-sweep 0.75s var(--ease-in-out) 0.45s both;
-}
-
-@keyframes processing-segment-sweep {
-  to { transform: translateX(220%); }
 }
 
 .processing-step-label:focus-visible {

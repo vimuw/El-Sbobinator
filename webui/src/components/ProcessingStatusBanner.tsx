@@ -23,7 +23,6 @@ import {
 import { formatLectureMinutes, shortModelName } from '../utils';
 import type { AppStatus, ProcessingWarning, WorkCounts } from '../appState';
 import { MascotSvg, type MascotMood, type MascotProp } from './MascotSvg';
-import { TooltipGroupProvider, useTooltipGroup } from './TooltipGroup';
 import {
   COMPLETED_PHASE,
   NOTICE_PREFIX,
@@ -85,6 +84,9 @@ const STEP_TOOLTIPS: Record<StepKey, string> = {
   trascrizione: 'Invia i blocchi audio a Gemini uno alla volta e trascrive la lezione.',
   revisione: 'Elimina ripetizioni e sovrapposizioni tra blocchi e rifinisce la sbobina sezione per sezione.',
 };
+// The phase line keeps an explanation when transcription ends too, so it stays one focusable line throughout.
+const TRANSCRIPTION_DONE_TOOLTIP = 'Tutti i blocchi audio sono trascritti: ora la revisione rifinisce la sbobina.';
+const RUN_DONE_TOOLTIP = 'La lezione è trascritta e rivista: la sbobina è pronta.';
 
 const ICON_CLASS = 'h-7 w-7';
 const TITLE_CHECK_CLASS = 'h-5 w-5 shrink-0';
@@ -383,32 +385,78 @@ function formatElapsed(secs: number): string {
   return `${hours}h ${remainingMinutes}m trascorsi`;
 }
 
-// Each segment is as wide as its share of the run: transcription covers 0-70% (preparation
-// included), revision 70-100% (export included).
-const REVISION_FROM = PROGRESS_SPAN.revision[0] * 100;
-const STEPS: Array<{ key: StepKey; label: string; span: [number, number] }> = [
-  { key: 'trascrizione', label: 'Trascrizione', span: [0, REVISION_FROM] },
-  { key: 'revisione', label: 'Revisione', span: [REVISION_FROM, 100] },
-];
+// One bar for the whole run, on the same spans as the percent: transcription covers 0-70%
+// (preparation included), revision 70-100% (export included).
+const STEP_ORDER: StepKey[] = ['trascrizione', 'revisione'];
+const STEP_SPANS: Record<StepKey, readonly [number, number]> = {
+  trascrizione: [0, PROGRESS_SPAN.revision[0]],
+  revisione: PROGRESS_SPAN.revision,
+};
+const STEP_NAMES: Record<StepKey, string> = { trascrizione: 'Trascrizione', revisione: 'Revisione' };
 
-// A segment fills with the concrete unit of its step: minutes of lecture transcribed, then
-// sections revised. Without those counts it follows the percent over its span.
-function getActiveFraction(step: StepKey, [from, to]: [number, number], activeProgress: number, workDone: WorkCounts, workTotals: WorkCounts): number {
-  if (step === 'trascrizione' && workTotals.audioSec) return (workDone.audioSec ?? 0) / workTotals.audioSec;
-  if (step === 'revisione' && workTotals.macro > 0) return workDone.macro / workTotals.macro;
-  return (activeProgress - from) / (to - from);
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
 }
 
-// The running segment uses the brand gradient and carries the sheen; finished ones are solid.
+// Within its span the running step advances by its concrete unit: minutes of lecture transcribed,
+// then sections revised. Without those counts it follows the percent.
+function getStepFraction(step: StepKey, activeProgress: number, workDone: WorkCounts, workTotals: WorkCounts): number {
+  if (step === 'trascrizione' && workTotals.audioSec) return (workDone.audioSec ?? 0) / workTotals.audioSec;
+  if (step === 'revisione' && workTotals.macro > 0) return workDone.macro / workTotals.macro;
+  const [from, to] = STEP_SPANS[step];
+  return (activeProgress / 100 - from) / (to - from);
+}
+
+// The bar never starts again from zero: a new step carries on from where the last one ended.
+function getBarFraction(stepperState: StepperState, activeProgress: number, workDone: WorkCounts, workTotals: WorkCounts): number {
+  if (!stepperState) return 0;
+  const active = STEP_ORDER.find(key => stepperState[key] === 'active');
+  if (active) {
+    const [from, to] = STEP_SPANS[active];
+    return from + clamp01(getStepFraction(active, activeProgress, workDone, workTotals)) * (to - from);
+  }
+  return STEP_ORDER.every(key => stepperState[key] === 'done') ? 1 : 0;
+}
+
+// The running fill uses the brand gradient and carries the sheen; a paused or finished one is solid.
 const ACTIVE_FILL = 'linear-gradient(90deg, var(--accent-gradient-start), var(--accent-gradient-end))';
 
 // The bar fill and the percent share one overdamped spring, so they arrive together and never overshoot.
 const FILL_SPRING = { type: 'spring', stiffness: 90, damping: 30 } as const;
-// A finished step closes its fill in this fixed time; the next step starts filling only after it.
-const HANDOFF_SECS = 0.45;
+// When transcription ends, the phase line says so for this long before naming the revision.
+export const PHASE_DONE_HOLD_MS = 1800;
 
-// A step that just finished draws its ring, then the tick, once its bar is full (as the success check does);
-// steps already done when the banner mounts stay still. The check carries the accent; the label stays quiet.
+type PhaseLabelInfo = {
+  key: string;
+  text: string;
+  state: StepState;
+  tooltip: string;
+};
+
+// The line under the bar names the phase under way ("Fase 1 di 2 · Trascrizione"); when transcription
+// has just ended it says so for a moment, so the step to the revision is seen without the bar starting
+// over. Revision has no such moment: when it ends the whole run is done and the final line takes over.
+const TRANSCRIPTION_DONE_KEY = 'trascrizione-done';
+
+function getPhaseLabel(stepperState: Record<StepKey, StepState>, transcriptionJustFinished: boolean): PhaseLabelInfo {
+  if (STEP_ORDER.every(key => stepperState[key] === 'done')) {
+    return { key: 'done', text: 'Trascrizione e revisione completate', state: 'done', tooltip: RUN_DONE_TOOLTIP };
+  }
+  if (transcriptionJustFinished) {
+    return { key: TRANSCRIPTION_DONE_KEY, text: `${STEP_NAMES.trascrizione} completata`, state: 'done', tooltip: TRANSCRIPTION_DONE_TOOLTIP };
+  }
+  const index = Math.max(0, STEP_ORDER.findIndex(key => stepperState[key] !== 'done'));
+  const step = STEP_ORDER[index];
+  return {
+    key: step,
+    text: `Fase ${index + 1} di ${STEP_ORDER.length} · ${STEP_NAMES[step]}`,
+    state: stepperState[step],
+    tooltip: STEP_TOOLTIPS[step],
+  };
+}
+
+// A phase that ends on screen draws its ring, then the tick (as the success check does);
+// phases already done when the banner mounts stay still. The check carries the accent; the label stays quiet.
 function StepCheck({ draw, color }: { draw: boolean; color: string }) {
   if (!draw) return <CircleCheck className="h-3.5 w-3.5 shrink-0" style={{ color }} aria-hidden="true" data-testid="step-check" />;
   return (
@@ -425,51 +473,43 @@ function StepCheck({ draw, color }: { draw: boolean; color: string }) {
       data-testid="step-drawn-check"
       initial={{ scale: 0.5, opacity: 0 }}
       animate={{ scale: [0.5, 1.2, 1], opacity: 1 }}
-      transition={{ duration: 0.5, ease: EASE_OUT, delay: HANDOFF_SECS, times: [0, 0.55, 1] }}
+      transition={{ duration: 0.5, ease: EASE_OUT, times: [0, 0.55, 1] }}
     >
-      <motion.circle cx="12" cy="12" r="10" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow * 1.5, HANDOFF_SECS)} />
-      <motion.path d="m9 12 2 2 4-4" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow, HANDOFF_SECS + DURATION.slow)} />
+      <motion.circle cx="12" cy="12" r="10" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow * 1.5)} />
+      <motion.path d="m9 12 2 2 4-4" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow, DURATION.slow)} />
     </motion.svg>
   );
 }
 
-function StepLabel({ state, label, accentColor, tooltip, live = false, settled = false }: { state: StepState; label: string; accentColor: string; tooltip: string; live?: boolean; settled?: boolean }) {
-  const id = useId();
-  const group = useTooltipGroup();
-  const [instant, setInstant] = useState(false);
-
-  const handleEnter = () => {
-    setInstant(group?.isWarm(id) ?? false);
-    group?.open(id);
-  };
-  const handleLeave = () => {
-    setInstant(group?.hasActivePeer(id) ?? false);
-    group?.close(id);
-  };
-
-  useEffect(() => () => { group?.close(id); }, [group, id]);
-
+// The focusable line, its accessible name and its tooltip stay mounted from one phase to the next:
+// keyed by phase, the whole line used to unmount, dropping keyboard focus to the page and closing
+// an open tooltip. Only the text and its check crossfade.
+function PhaseLabel({ label, accentColor, live, drawCheck }: { label: PhaseLabelInfo; accentColor: string; live: boolean; drawCheck: boolean }) {
+  const { key, state, text, tooltip } = label;
   const color = state === 'active' ? accentColor : state === 'done' ? 'var(--text-secondary)' : 'var(--text-muted)';
   return (
-    <span
-      className="processing-step-label group relative inline-flex min-w-0"
-      tabIndex={0}
-      aria-label={`${label}. ${tooltip}`}
-      onMouseEnter={handleEnter}
-      onMouseLeave={handleLeave}
-      onFocus={handleEnter}
-      onBlur={handleLeave}
-    >
-      <span className={`flex cursor-help items-center gap-1 truncate text-xs ${state === 'active' ? 'font-semibold' : 'font-medium'}`} style={{ color, transition: 'color var(--duration-base) var(--ease-out)' }}>
-        {state === 'done' && <StepCheck draw={settled} color={accentColor} />}
-        {state === 'active' && live && (
-          <span className="relative mr-0.5 flex h-1.5 w-1.5 shrink-0" aria-hidden="true" data-testid="step-live-dot">
-            <span className="processing-live-dot-halo absolute inset-0 rounded-full" style={{ background: accentColor }} />
-            <span className="relative h-1.5 w-1.5 rounded-full" style={{ background: accentColor }} />
+    <span className="processing-step-label group relative inline-flex min-w-0 cursor-help" tabIndex={0} aria-label={`${text}. ${tooltip}`} data-testid="phase-line">
+      {/* popLayout crossfades the phase text like the step titles above. */}
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={key}
+          className="inline-flex min-w-0"
+          initial={{ opacity: 0, y: 3, filter: 'blur(3px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition() }}
+          exit={{ opacity: 0, filter: 'blur(3px)', transition: exitTransition }}
+        >
+          <span className={`flex items-center gap-1 truncate text-xs ${state === 'active' ? 'font-semibold' : 'font-medium'}`} style={{ color, transition: 'color var(--duration-base) var(--ease-out)' }} data-testid="phase-label">
+            {state === 'done' && <StepCheck draw={drawCheck} color={accentColor} />}
+            {state === 'active' && live && (
+              <span className="relative mr-0.5 flex h-1.5 w-1.5 shrink-0" aria-hidden="true" data-testid="step-live-dot">
+                <span className="processing-live-dot-halo absolute inset-0 rounded-full" style={{ background: accentColor }} />
+                <span className="relative h-1.5 w-1.5 rounded-full" style={{ background: accentColor }} />
+              </span>
+            )}
+            {text}
           </span>
-        )}
-        {label}
-      </span>
+        </motion.span>
+      </AnimatePresence>
       <span
         role="tooltip"
         className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-48 -translate-x-1/2 translate-y-1 rounded-xl border px-3 py-2 text-left text-caption leading-snug opacity-0 transition-[opacity,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
@@ -478,7 +518,6 @@ function StepLabel({ state, label, accentColor, tooltip, live = false, settled =
           borderColor: 'var(--border-floating)',
           color: 'var(--text-secondary)',
           boxShadow: 'var(--shadow-floating)',
-          transitionDuration: instant ? '0ms' : undefined,
         }}
       >
         {tooltip}
@@ -521,27 +560,33 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
   const stepperState = getStepperState(stepPhase) ?? lastStepperRef.current;
   lastStepperRef.current = stepperState;
 
-  // The step that went from running to done during this banner's life gets a one-off settle.
-  const stepperKey = stepperState ? STEPS.map(({ key }) => stepperState[key]).join() : '';
+  // The step that went from running to done during this banner's life draws its check once;
+  // transcription then holds its "completata" line for a moment before the revision is named.
+  const stepperKey = stepperState ? STEP_ORDER.map(key => stepperState[key]).join() : '';
   const [seenStepper, setSeenStepper] = useState({ key: stepperKey, state: stepperState });
   const [settledStep, setSettledStep] = useState<StepKey | null>(null);
-  // Until that step has filled up, the next one waits, so the fill never seems to jump ahead.
-  const [handingOff, setHandingOff] = useState(false);
+  const [holdingTranscriptionDone, setHoldingTranscriptionDone] = useState(false);
   if (seenStepper.key !== stepperKey) {
-    const finished = STEPS.find(({ key }) => seenStepper.state?.[key] === 'active' && stepperState?.[key] === 'done');
+    const finished = STEP_ORDER.find(key => seenStepper.state?.[key] === 'active' && stepperState?.[key] === 'done');
     setSeenStepper({ key: stepperKey, state: stepperState });
     if (finished) {
-      setSettledStep(finished.key);
-      setHandingOff(true);
+      setSettledStep(finished);
+      // Revision ending means the run is done, so only transcription holds its line.
+      setHoldingTranscriptionDone(finished === 'trascrizione');
     }
   }
   useEffect(() => {
-    if (!handingOff) return;
-    const id = setTimeout(() => setHandingOff(false), HANDOFF_SECS * 1000);
+    if (!holdingTranscriptionDone) return;
+    const id = setTimeout(() => setHoldingTranscriptionDone(false), PHASE_DONE_HOLD_MS);
     return () => clearTimeout(id);
-  }, [handingOff, settledStep]);
-  const settledIndex = STEPS.findIndex(({ key }) => key === settledStep);
-  const waitingStep = handingOff && settledIndex >= 0 ? STEPS[settledIndex + 1]?.key ?? null : null;
+  }, [holdingTranscriptionDone]);
+  const phaseLabel = stepperState ? getPhaseLabel(stepperState, holdingTranscriptionDone) : null;
+  const barFraction = kind === 'success' ? 1 : getBarFraction(stepperState, activeProgress, workDone, workTotals);
+  const barPhase = !stepperState
+    ? 'preparazione'
+    : STEP_ORDER.find(key => stepperState[key] === 'active')
+      ?? (STEP_ORDER.every(key => stepperState[key] === 'done') ? 'completata' : 'preparazione');
+  const isBarLive = barPhase !== 'preparazione' && barPhase !== 'completata';
 
   // The block or section under way, named by its step text; without a run start the count is this banner's own.
   const mountId = useId();
@@ -703,7 +748,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
 
         <motion.div {...staggerItem} className="flex w-full max-w-2xl flex-col gap-2.5">
           <div
-            className="flex gap-1.5"
+            className="phase-track"
             role="progressbar"
             aria-label="Avanzamento"
             aria-valuemin={0}
@@ -711,58 +756,29 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             aria-valuenow={activeProgress}
             aria-valuetext={progressValueDetail ? `${formatPercent(activeProgress)} — ${progressValueDetail}` : formatPercent(activeProgress)}
             style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity var(--duration-base) var(--ease-out)' }}
+            data-testid="phase-track"
+            data-phase={barPhase}
           >
-            {STEPS.map(({ key, span }) => {
-              const state = stepperState?.[key] ?? 'pending';
-              const fraction = state === 'done'
-                ? 1
-                : state === 'active'
-                  ? Math.max(0, Math.min(1, getActiveFraction(key, span, activeProgress, workDone, workTotals)))
-                  : 0;
-              return (
-                <div
-                  key={key}
-                  className={`phase-segment${state === 'active' && isLive ? ' is-live' : ''}${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
-                  style={{ '--segment-accent': accentColor, '--fill-fraction': fraction, flexGrow: span[1] - span[0] } as React.CSSProperties}
-                  data-testid={`phase-segment-${key}`}
-                  data-state={state}
-                  data-waiting={waitingStep === key || undefined}
-                >
-                  <motion.div
-                    className={`phase-segment-fill${state === 'active' && isLive ? ' is-live' : ''}${state === 'done' && settledStep === key ? ' is-settled' : ''}`}
-                    style={{ background: state === 'active' && isLive ? ACTIVE_FILL : accentColor }}
-                    initial={false}
-                    animate={{ scaleX: fraction }}
-                    transition={
-                      state === 'done' && settledStep === key && handingOff
-                        ? enterTransition(HANDOFF_SECS)
-                        : waitingStep === key
-                          ? { ...FILL_SPRING, delay: HANDOFF_SECS }
-                          : FILL_SPRING
-                    }
-                  />
-                </div>
-              );
-            })}
+            {/* Animated by width, not scaleX: the sheen and the edge light live inside the fill,
+                so they cover only the work done, and the rounded end never gets squashed. */}
+            <motion.div
+              className={`phase-track-fill${isBarLive && isLive ? ' is-live' : ''}`}
+              style={{ background: isBarLive && isLive ? ACTIVE_FILL : accentColor }}
+              initial={false}
+              animate={{ width: `${barFraction * 100}%` }}
+              transition={FILL_SPRING}
+              data-testid="phase-track-fill"
+            />
           </div>
-          {stepperState && (
-            <TooltipGroupProvider>
-              <div className="flex gap-1.5">
-                {/* Each label sits centred under its segment, with the same width. */}
-                {STEPS.map(({ key, label, span }) => (
-                  <div key={key} className="flex min-w-0 basis-0 justify-center" style={{ flexGrow: span[1] - span[0] }}>
-                    <StepLabel
-                      state={stepperState[key]}
-                      label={label}
-                      accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
-                      tooltip={STEP_TOOLTIPS[key]}
-                      live={isLive}
-                      settled={settledStep === key}
-                    />
-                  </div>
-                ))}
-              </div>
-            </TooltipGroupProvider>
+          {phaseLabel && (
+            <div className="flex h-5 items-center justify-center">
+              <PhaseLabel
+                label={phaseLabel}
+                accentColor={isDimmed ? 'var(--text-muted)' : accentColor}
+                live={isLive}
+                drawCheck={phaseLabel.key === TRANSCRIPTION_DONE_KEY || (phaseLabel.key === 'done' && settledStep === 'revisione')}
+              />
+            </div>
           )}
         </motion.div>
 
