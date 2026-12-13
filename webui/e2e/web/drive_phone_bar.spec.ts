@@ -11,6 +11,10 @@ for (const width of [375, 360]) {
     await page.goto('/');
     const items = page.getByRole('navigation', { name: 'Navigazione principale' }).locator('.sidebar-nav-item:visible');
     await expect(items).toHaveCount(5);
+    // Measure in Manrope, as users see the bar: before it loads, Linux's wider fallback font
+    // cut "Impostazioni" to an ellipsis on CI while Windows' Segoe UI still fit.
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('600 11px Manrope'))).toBe(true);
 
     const measured = await items.evaluateAll(buttons => buttons.map(button => {
       const label = button.querySelector<HTMLElement>('.sidebar-phone-label')!;
