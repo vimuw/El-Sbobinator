@@ -4,6 +4,22 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PHASE_DONE_HOLD_MS, ProcessingStatusBanner, SLOW_BLOCK_SECS } from './ProcessingStatusBanner';
 
+// Reads the fill's visible percentage from its compositor transform: translateX(-100%) is 0%,
+// translateX(-30%) is 70%, translateX(0%) or none is 100%.
+function readFillPercent(element: HTMLElement): number {
+  const transform = element.style.transform;
+  if (!transform || transform === 'none') return 100;
+  const match = transform.match(/translateX\(\s*(-?[\d.]+)%\s*\)/);
+  if (!match) return 0;
+  return 100 + parseFloat(match[1]);
+}
+
+// Reads the share of the track the fill's gradient spans from its scaleX: none is the whole track.
+function readGradientSpan(element: HTMLElement): number {
+  const match = element.style.transform.match(/scaleX\(\s*([\d.]+)\s*\)/);
+  return match ? parseFloat(match[1]) * 100 : 100;
+}
+
 describe('ProcessingStatusBanner', () => {
   it('shows the active revision section instead of 0/x', () => {
     render(
@@ -123,7 +139,7 @@ describe('ProcessingStatusBanner', () => {
     const { rerender } = render(<ProcessingStatusBanner {...props} activeProgress={5} workDone={{ chunks: 0, macro: 0 }} />);
     expect(screen.getByTestId('phase-track').getAttribute('data-phase')).toBe('trascrizione');
     rerender(<ProcessingStatusBanner {...props} activeProgress={31} workDone={{ chunks: 4, macro: 0 }} />);
-    return waitFor(() => expect(parseFloat(screen.getByTestId('phase-track-fill').style.width)).toBeGreaterThan(20));
+    return waitFor(() => expect(readFillPercent(screen.getByTestId('phase-track-fill'))).toBeGreaterThan(20));
   });
 
   describe('percent hero with concrete progress caption', () => {
@@ -138,7 +154,7 @@ describe('ProcessingStatusBanner', () => {
     };
     const percent = () => screen.getByTestId('progress-percent').textContent;
     const caption = () => screen.queryByTestId('progress-caption')?.textContent;
-    const fill = () => parseFloat(screen.getByTestId('phase-track-fill').style.width || '0');
+    const fill = () => readFillPercent(screen.getByTestId('phase-track-fill'));
     const phase = () => screen.getByTestId('phase-track').getAttribute('data-phase');
 
     it('shows the overall percent and transcribed minutes in the details row, and fills the bar by minutes', async () => {
@@ -206,6 +222,19 @@ describe('ProcessingStatusBanner', () => {
       );
       // Revision starts where transcription ended; the spring takes a moment to cross the bar from 0.
       await waitFor(() => expect(fill()).toBeCloseTo(70, 0), { timeout: 3000 });
+    });
+
+    it('spreads the whole gradient over the filled part, not over the track', async () => {
+      // The fill is as wide as the track and slides in from the left: an unscaled gradient showed
+      // only its last slice, so at 23% the bar was almost the flat end colour.
+      const gradient = () => readGradientSpan(screen.getByTestId('phase-track-fill-gradient'));
+      const { rerender } = render(<ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 4/10)" activeProgress={24} workDone={{ chunks: 3, macro: 0, audioSec: 2580 }} />);
+      await waitFor(() => expect(fill()).toBeCloseTo(70 * 2580 / 7800, 0));
+      expect(gradient()).toBeCloseTo(fill(), 0);
+
+      rerender(<ProcessingStatusBanner {...props} currentPhase="Fase 2/2: revisione (blocco 3/6)" activeProgress={78} workDone={{ chunks: 10, macro: 2, audioSec: 7800 }} />);
+      await waitFor(() => expect(fill()).toBeCloseTo(70 + 30 * 2 / 6, 0), { timeout: 3000 });
+      expect(gradient()).toBeCloseTo(fill(), 0);
     });
   });
 
@@ -517,13 +546,45 @@ describe('ProcessingStatusBanner', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const block = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.:]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(block('.phase-track-fill')).toMatch(/overflow:\s*hidden;/);
-    expect(block('.phase-track-fill.is-live::after')).toMatch(/animation:\s*processing-progress-sheen/);
+    // The sheen rides the gradient overlay, which is scaled from the leading edge to the work done:
+    // on the track-wide fill a 40% sheen flashed over the whole track at low progress.
+    expect(block('.phase-track-fill.is-live .phase-track-fill-gradient::after')).toMatch(/animation:\s*processing-progress-sheen/);
+    expect(css).not.toMatch(/\.phase-track-fill(\.is-live)?::after/);
+    expect(block('.phase-track-fill-gradient')).toMatch(/transform-origin:\s*right center;/);
     expect(css).not.toMatch(/\.phase-track(\.is-live)?::(after|before)/);
     // The edge light sits at the fill's end and is rounded like it.
     const glow = block('.phase-track-fill.is-live::before');
     expect(glow).toMatch(/right:\s*0;/);
     expect(glow).toMatch(/width:\s*\d+px;/);
     expect(glow).toMatch(/border-radius:\s*0 var\(--radius-pill\) var\(--radius-pill\) 0;/);
+    // Smooth state color changes use a separate gradient overlay instead of transitioning background.
+    expect(block('.phase-track-fill')).toMatch(/transition:\s*background-color /);
+    expect(block('.phase-track-fill-gradient')).toMatch(/transition:\s*opacity /);
+  });
+
+  it('shows a quiet origin pulse at 0% while live, and hides it once work advances or pauses', async () => {
+    const props = {
+      appState: 'processing' as const,
+      currentModel: 'gemini-2.5-flash',
+      workTotals: { chunks: 6, macro: 3, audioSec: 3600 },
+      currentFileIndex: 0,
+      currentBatchTotal: 1,
+      currentFileName: 'lesson.mp3',
+    };
+    const { rerender } = render(
+      <ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 1/6)" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />,
+    );
+    expect(screen.getByTestId('phase-track-pulse')).toBeTruthy();
+
+    rerender(
+      <ProcessingStatusBanner {...props} currentPhase="Server Gemini occupato (503). Nuovo tentativo tra 20s" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />,
+    );
+    await waitFor(() => expect(screen.queryByTestId('phase-track-pulse')).toBeNull());
+
+    rerender(
+      <ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 2/6)" activeProgress={12} workDone={{ chunks: 1, macro: 0, audioSec: 600 }} />,
+    );
+    expect(screen.queryByTestId('phase-track-pulse')).toBeNull();
   });
 
   describe('elapsed time', () => {

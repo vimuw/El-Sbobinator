@@ -2324,10 +2324,12 @@ button {
   transition: color var(--duration-state) var(--ease-out), border-color var(--duration-state) var(--ease-out), background var(--duration-state) var(--ease-out), transform var(--duration-state) var(--ease-out);
 }
 
-.processing-stop-button:hover:not(:disabled) {
-  border-color: var(--error-ring);
-  background: var(--error-subtle);
-  color: var(--error-text);
+@media (hover: hover) and (pointer: fine) {
+  .processing-stop-button:hover:not(:disabled) {
+    border-color: var(--error-ring);
+    background: var(--error-subtle);
+    color: var(--error-text);
+  }
 }
 
 .processing-stop-button:active:not(:disabled) {
@@ -2471,8 +2473,6 @@ button {
   color: var(--error-text);
 }
 
-.run-outcome-title {
-  font-weight: 600;
 .moved-address-mascot {
   display: inline-flex;
   align-items: center;
@@ -2532,6 +2532,8 @@ button {
   color: var(--text-muted);
 }
 
+.run-outcome-title {
+  font-weight: 600;
   color: var(--warning-text);
 }
 
@@ -2570,23 +2572,69 @@ button {
   position: relative;
   height: 10px;
   overflow: hidden;
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--progress-bg);
+}
+
+/* While the first block runs (0%), a quiet pulse anchored at the origin shows the run is alive
+   without crossing the empty track or faking progress. */
+.phase-track-pulse-wrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.phase-track-pulse {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-gradient-end);
+  transform-origin: left center;
+  animation: processing-origin-pulse var(--processing-beat, 2.8s) ease-in-out infinite;
+}
+
+@keyframes processing-origin-pulse {
+  0%, 100% { opacity: 0.22; transform: scaleX(0.75); }
+  50% { opacity: 0.65; transform: scaleX(1); }
 }
 
 /* The fill clips its own sheen and edge light, so the light only ever crosses work already done. */
 .phase-track-fill {
   position: relative;
-  width: 0;
+  width: 100%;
   height: 100%;
   overflow: hidden;
   border-radius: inherit;
-  transition: background var(--duration-base) var(--ease-out);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+
+/* Gradient overlay fades smoothly over the solid state background; CSS cannot interpolate
+   linear-gradient() to a solid color directly. The fill is as wide as the track and slides in
+   from the left, so only its right part shows: the overlay is anchored to that leading edge and
+   scaled to the bar fraction (ProcessingStatusBanner), so the whole gradient spans the work done.
+   It has no rounded corners of its own to squash: the fill clips it. */
+.phase-track-fill-gradient {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--accent-gradient-start), var(--accent-gradient-end));
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: right center;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.phase-track-fill.is-live .phase-track-fill-gradient {
+  opacity: 1;
 }
 
 /* The running fill carries a narrow sheen that crosses it at a steady pace, once per beat:
-   it leaves the leading edge as the next one enters. */
-.phase-track-fill.is-live::after {
+   it leaves the leading edge as the next one enters. It lives in the scaled gradient overlay,
+   so its width and its path are measured on the work done, not on the whole track. */
+.phase-track-fill.is-live .phase-track-fill-gradient::after {
   content: "";
   position: absolute;
   top: 0;
@@ -2599,7 +2647,8 @@ button {
   animation: processing-progress-sheen var(--processing-beat, 2.8s) linear infinite;
 }
 
-/* From just outside the start to just past the end (250% of a 40% sheen is the fill's width). */
+/* From just outside the start of the work done to just past its leading edge (250% of a 40%
+   sheen is the overlay's width, which the scale keeps equal to the filled part). */
 @keyframes processing-progress-sheen {
   from { transform: translateX(-100%); }
   to { transform: translateX(250%); }
@@ -2610,6 +2659,7 @@ button {
 .phase-track-fill.is-live::before {
   content: "";
   position: absolute;
+  z-index: 1;
   top: 0;
   right: 0;
   bottom: 0;
@@ -2627,6 +2677,41 @@ button {
 
 .processing-step-label:focus-visible {
   border-radius: var(--radius-sm);
+}
+
+.processing-step-tooltip {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  z-index: 20;
+  width: 12rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-floating);
+  border-radius: var(--radius-xl);
+  background: var(--bg-floating);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-floating);
+  text-align: left;
+  font-size: var(--text-caption);
+  line-height: var(--leading-snug);
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: top center;
+  transform: translate(-50%, 4px) scale(0.97);
+  transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+
+.processing-step-label:focus-visible .processing-step-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .processing-step-label:hover .processing-step-tooltip {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
 }
 
 /* ═══ CONSOLE ═══ */
@@ -4770,7 +4855,8 @@ svg.lucide-cloud {
 :is(.kebab-panel, .context-menu, .color-picker-panel, .link-panel,
   .editor-link-card, .editor-video-preview, .editor-image-toolbar, .sidebar-account-menu,
   .sidebar-tooltip, .select-dropdown, .notification-dropdown-panel, .archive-selection-bar,
-  .find-bar-float, .find-replace-dialog, .folder-name-tooltip, .phone-format-sheet, .editor-scroll-percent) {
+  .find-bar-float, .find-replace-dialog, .folder-name-tooltip, .phone-format-sheet, .editor-scroll-percent,
+  .processing-step-tooltip) {
   --bg-hover: var(--bg-hover-floating);
 }
 

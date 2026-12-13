@@ -1,7 +1,7 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import { AnimatePresence, motion, useSpring, useTransform } from 'motion/react';
-import { DURATION, EASE_OUT, enterTransition, exitTransition, staggerContainer, staggerItem } from '../motion';
+import { DURATION, enterTransition, exitTransition, staggerContainer, staggerItem } from '../motion';
 import {
   AudioLines,
   Bot,
@@ -418,9 +418,6 @@ function getBarFraction(stepperState: StepperState, activeProgress: number, work
   return STEP_ORDER.every(key => stepperState[key] === 'done') ? 1 : 0;
 }
 
-// The running fill uses the brand gradient and carries the sheen; a paused or finished one is solid.
-const ACTIVE_FILL = 'linear-gradient(90deg, var(--accent-gradient-start), var(--accent-gradient-end))';
-
 // The bar fill and the percent share one overdamped spring, so they arrive together and never overshoot.
 const FILL_SPRING = { type: 'spring', stiffness: 90, damping: 30 } as const;
 // When transcription ends, the phase line says so for this long before naming the revision.
@@ -471,9 +468,9 @@ function StepCheck({ draw, color }: { draw: boolean; color: string }) {
       strokeLinejoin="round"
       aria-hidden="true"
       data-testid="step-drawn-check"
-      initial={{ scale: 0.5, opacity: 0 }}
-      animate={{ scale: [0.5, 1.2, 1], opacity: 1 }}
-      transition={{ duration: 0.5, ease: EASE_OUT, times: [0, 0.55, 1] }}
+      initial={{ scale: 0.9, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={enterTransition(DURATION.base)}
     >
       <motion.circle cx="12" cy="12" r="10" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow * 1.5)} />
       <motion.path d="m9 12 2 2 4-4" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={enterTransition(DURATION.slow, DURATION.slow)} />
@@ -488,14 +485,14 @@ function PhaseLabel({ label, accentColor, live, drawCheck }: { label: PhaseLabel
   const { key, state, text, tooltip } = label;
   const color = state === 'active' ? accentColor : state === 'done' ? 'var(--text-secondary)' : 'var(--text-muted)';
   return (
-    <span className="processing-step-label group relative inline-flex min-w-0 cursor-help" tabIndex={0} aria-label={`${text}. ${tooltip}`} data-testid="phase-line">
+    <span className="processing-step-label relative inline-flex min-w-0 cursor-help" tabIndex={0} aria-label={`${text}. ${tooltip}`} data-testid="phase-line">
       {/* popLayout crossfades the phase text like the step titles above. */}
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={key}
           className="inline-flex min-w-0"
           initial={{ opacity: 0, y: 3, filter: 'blur(3px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition() }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition(), transitionEnd: { filter: 'none' } }}
           exit={{ opacity: 0, filter: 'blur(3px)', transition: exitTransition }}
         >
           <span className={`flex items-center gap-1 truncate text-xs ${state === 'active' ? 'font-semibold' : 'font-medium'}`} style={{ color, transition: 'color var(--duration-base) var(--ease-out)' }} data-testid="phase-label">
@@ -510,16 +507,7 @@ function PhaseLabel({ label, accentColor, live, drawCheck }: { label: PhaseLabel
           </span>
         </motion.span>
       </AnimatePresence>
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-48 -translate-x-1/2 translate-y-1 rounded-xl border px-3 py-2 text-left text-caption leading-snug opacity-0 transition-[opacity,transform] duration-[var(--duration-fast)] ease-[var(--ease-out)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
-        style={{
-          background: 'var(--bg-floating)',
-          borderColor: 'var(--border-floating)',
-          color: 'var(--text-secondary)',
-          boxShadow: 'var(--shadow-floating)',
-        }}
-      >
+      <span role="tooltip" className="processing-step-tooltip">
         {tooltip}
       </span>
     </span>
@@ -710,7 +698,7 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
               <motion.h2
                 key={title}
                 initial={{ opacity: 0, y: 4, filter: 'blur(4px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition() }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: enterTransition(), transitionEnd: { filter: 'none' } }}
                 exit={{ opacity: 0, filter: 'blur(4px)', transition: exitTransition }}
                 className="processing-hero-title inline-flex items-center justify-center gap-2"
                 data-testid="processing-step-title"
@@ -759,16 +747,43 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             data-testid="phase-track"
             data-phase={barPhase}
           >
-            {/* Animated by width, not scaleX: the sheen and the edge light live inside the fill,
-                so they cover only the work done, and the rounded end never gets squashed. */}
+            <AnimatePresence initial={false}>
+              {isLive && barFraction === 0 && (
+                <motion.span
+                  key="origin-pulse"
+                  className="phase-track-pulse-wrap"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: enterTransition(DURATION.fast) }}
+                  exit={{ opacity: 0, transition: exitTransition }}
+                  aria-hidden="true"
+                  data-testid="phase-track-pulse"
+                >
+                  <span className="phase-track-pulse" />
+                </motion.span>
+              )}
+            </AnimatePresence>
+            {/* Animated on the compositor via translateX instead of width: zero layout work per
+                spring frame, the rounded leading cap never squashes, and the sheen/edge light
+                stay clipped inside the filled work. The fill is as wide as the track, so its
+                gradient layer is scaled from the leading edge to the visible part, on the same
+                spring: the whole gradient and the sheen it carries span only the work done. */}
             <motion.div
               className={`phase-track-fill${isBarLive && isLive ? ' is-live' : ''}`}
-              style={{ background: isBarLive && isLive ? ACTIVE_FILL : accentColor }}
+              style={{ backgroundColor: accentColor }}
               initial={false}
-              animate={{ width: `${barFraction * 100}%` }}
+              animate={{ x: `${(barFraction - 1) * 100}%` }}
               transition={FILL_SPRING}
               data-testid="phase-track-fill"
-            />
+            >
+              <motion.span
+                className="phase-track-fill-gradient"
+                initial={false}
+                animate={{ scaleX: barFraction }}
+                transition={FILL_SPRING}
+                aria-hidden="true"
+                data-testid="phase-track-fill-gradient"
+              />
+            </motion.div>
           </div>
           {phaseLabel && (
             <div className="flex h-5 items-center justify-center">

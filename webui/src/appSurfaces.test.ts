@@ -367,7 +367,7 @@ describe('app surfaces', () => {
       '.search-highlight', '.search-highlight-active',
       ':root[data-theme="dark"] .search-highlight', ':root[data-theme="dark"] .search-highlight-active',
       // Drawn over arbitrary content or colours: images, the logo, the progress shimmer.
-      '.editor-image-resize-handle', '.app-logo', '.phase-track-fill.is-live::after',
+      '.editor-image-resize-handle', '.app-logo', '.phase-track-fill.is-live .phase-track-fill-gradient::after',
       '.phase-track-fill.is-live::before',
       // A user's folder colour, mixed towards black or white for legibility.
       '.folder-indicator-chip', '[data-theme="dark"] .folder-indicator-chip',
@@ -650,7 +650,7 @@ describe('app surfaces', () => {
 
   it('keeps the running fill sheen moving across the whole fill', () => {
     // The sheen eased out and then held still for 45% of the beat, so the bar read as stopping halfway.
-    const sheen = rule('.phase-track-fill.is-live::after')!;
+    const sheen = rule('.phase-track-fill.is-live .phase-track-fill-gradient::after')!;
     expect(token(sheen, 'animation')).toBe('processing-progress-sheen var(--processing-beat, 2.8s) linear infinite');
     const keyframes = index.match(/@keyframes processing-progress-sheen \{([\s\S]*?)\n\}/)![1];
     const stops = [...keyframes.matchAll(/([\w%, ]+)\{\s*transform: translateX\((-?\d+)%\);\s*\}/g)]
