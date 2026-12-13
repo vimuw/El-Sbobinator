@@ -64,7 +64,6 @@ export function SidebarTooltip({
         group?.close(id);
         setVisible(false);
       }}
-      style={{ position: 'relative', display: 'block' }}
     >
       {children}
       <AnimatePresence>

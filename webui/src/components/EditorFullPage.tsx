@@ -187,6 +187,24 @@ export function EditorFullPage({
     return 100;
   });
 
+  // Desktop and tablet: the title bar folds away from the toolbar's button or Ctrl+Shift+F, as
+  // "Hide the menus" does in Google Docs, and stays folded for the next sbobina. A phone keeps it:
+  // its "…" menu holds the export, and its toolbar shows only while the text is edited.
+  const [titleBarHidden, setTitleBarHidden] = useState(() => {
+    try { return localStorage.getItem(STORAGE_KEYS.EDITOR_TITLE_BAR_HIDDEN_V1) === '1'; } catch (_) { return false; }
+  });
+  const toggleTitleBar = useCallback(() => {
+    setTitleBarHidden(hidden => {
+      const next = !hidden;
+      try {
+        if (next) localStorage.setItem(STORAGE_KEYS.EDITOR_TITLE_BAR_HIDDEN_V1, '1');
+        else localStorage.removeItem(STORAGE_KEYS.EDITOR_TITLE_BAR_HIDDEN_V1);
+      } catch (_) {}
+      return next;
+    });
+  }, []);
+  const showTitleBar = isPhone || !titleBarHidden;
+
   const handleZoomChange = useCallback((level: number) => {
     const clamped = Math.max(50, Math.min(200, level));
     setZoomLevel(clamped);
@@ -267,6 +285,11 @@ export function EditorFullPage({
       // Open menus, the find bar and the discard confirm catch Escape before it gets here.
       // Through handleRequestClose a failed save asks before discarding the changes.
       if (e.key === 'Escape') { void handleRequestClose(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        if (!isPhone) toggleTitleBar();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
         handleZoomChange(zoomLevelRef.current + 10);
@@ -282,7 +305,7 @@ export function EditorFullPage({
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [previewContent, handleRequestClose, handleZoomChange]);
+  }, [previewContent, handleRequestClose, handleZoomChange, isPhone, toggleTitleBar]);
 
   const handleCopy = async () => {
     if (isCopyingRef.current) return;
@@ -401,7 +424,7 @@ export function EditorFullPage({
           exit={{ opacity: 0 }}
           transition={enterTransition(DURATION.fast)}
         >
-          <div className="editor-fullpage-header">
+          <div className="editor-fullpage-header" hidden={!showTitleBar}>
             <button
               type="button"
               className="editor-fullpage-back"
@@ -671,6 +694,7 @@ export function EditorFullPage({
                 zoomLevel={zoomLevel}
                 onZoomChange={handleZoomChange}
                 zoomInHeaderMenu={isPhone}
+                titleBar={isPhone ? undefined : { hidden: titleBarHidden, onToggle: toggleTitleBar }}
                 bottomInset={footerHeight}
               />
             </Suspense>

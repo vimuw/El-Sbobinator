@@ -3,6 +3,7 @@ import { CircleAlert, FileX, HardDrive, KeyRound, Pause, ServerCrash, TimerOff, 
 import type { RunOutcome } from '../appState';
 import { isKeyProblemMessage } from '../keyProblemMessages';
 import { BREAKER_PAUSE_REASON, BREAKER_RETRY_WHEN, breakerPauseCause, errorLabel, isNetworkError, isQuotaError } from '../utils';
+import { MascotSvg, type MascotMood } from './MascotSvg';
 
 // What the last batch left for the user to do, in the place the processing banner had: a file
 // stopped (paused or failed) or finished with warnings. Notifications keep the history; this says
@@ -20,6 +21,7 @@ export interface RunOutcomeActions {
 
 interface OutcomeView {
   tone: 'warning' | 'error';
+  mascotMood: MascotMood;
   icon: React.ReactElement;
   title: string;
   message: React.ReactNode;
@@ -27,7 +29,7 @@ interface OutcomeView {
   footer?: React.ReactNode;
 }
 
-const ICON = 'h-5 w-5';
+const ICON = 'h-3.5 w-3.5';
 
 // Kept in sync with the error texts of webRun.failurePayload (key problems: keyProblemMessages).
 const LOST_FILE = /^Il browser non riesce più a leggere il file audio/;
@@ -62,6 +64,7 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
     const sections = blocks.length === 1 ? `la sezione ${blocks[0]}` : `le ${blocks.length} sezioni`;
     return {
       tone: 'warning',
+      mascotMood: 'alert-warning',
       icon: <TriangleAlert className={ICON} />,
       title: 'Sbobina pronta, con avvisi',
       message: htmlPath
@@ -86,34 +89,36 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
     const message = `${BREAKER_PAUSE_REASON[cause]} ${retry}`;
     // The free tier's per-minute limit, still on after the wait Google asked for: not an overload.
     if (cause === 'minute') {
-      return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa: limite di richieste al minuto', message };
+      return { tone: 'warning', mascotMood: 'waiting', icon: <Pause className={ICON} />, title: 'Sbobina in pausa: limite di richieste al minuto', message };
     }
     // Every attempt timed out: Gemini did not answer in time, which is not an overloaded server.
     if (cause === 'timeout') {
-      return { tone: 'warning', icon: <TimerOff className={ICON} />, title: 'Sbobina in pausa: Gemini non risponde in tempo', message };
+      return { tone: 'warning', mascotMood: 'waiting', icon: <TimerOff className={ICON} />, title: 'Sbobina in pausa: Gemini non risponde in tempo', message };
     }
-    return { tone: 'warning', icon: <ServerCrash className={ICON} />, title: 'Sbobina in pausa: Gemini è sovraccarico', message };
+    return { tone: 'warning', mascotMood: 'waiting', icon: <ServerCrash className={ICON} />, title: 'Sbobina in pausa: Gemini è sovraccarico', message };
   }
   // Before the generic pause: with no new key typed in time the run pauses ("Attesa chiave API
   // scaduta"), but what the user has to know is that every key ran out for today.
   if (isQuotaError(outcome.error)) {
     return {
       tone: 'warning',
+      mascotMood: 'waiting',
       icon: <KeyRound className={ICON} />,
       title: 'Quota giornaliera esaurita',
       message: withAction(
-        'Le richieste gratuite di oggi sono finite su tutte le chiavi. I progressi sono salvati: riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.',
+        'La quota di oggi è esaurita su tutte le chiavi. I progressi sono salvati: riprendi domani dopo le 09:00, oppure aggiungi una chiave di riserva.',
         ['aggiungi una chiave di riserva'], actions.onOpenSettings, 'Aggiungi una chiave di riserva',
       ),
     };
   }
   if (outcome.kind === 'paused') {
-    return { tone: 'warning', icon: <Pause className={ICON} />, title: 'Sbobina in pausa', message: label };
+    return { tone: 'warning', mascotMood: 'waiting', icon: <Pause className={ICON} />, title: 'Sbobina in pausa', message: label };
   }
   const error = outcome.error ?? '';
   if (isKeyProblemMessage(error)) {
     return {
       tone: 'error',
+      mascotMood: 'alert-error',
       icon: <KeyRound className={ICON} />,
       title: 'Chiave API da controllare',
       message: withAction(label, ['Impostazioni → Chiave API', 'impostazioni'], actions.onOpenSettings, 'Apri le impostazioni'),
@@ -126,6 +131,7 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
   if (isLostFile || isFileMismatch || isUnsupportedFormat) {
     return {
       tone: 'error',
+      mascotMood: 'alert-error',
       icon: <FileX className={ICON} />,
       title: isLostFile ? 'File audio non più leggibile' : isUnsupportedFormat ? 'Audio non leggibile' : 'Non è lo stesso file audio',
       message: withAction(label, ['Rimuovilo dalla coda'], () => actions.onRemove(outcome.fileId), 'Rimuovilo dalla coda'),
@@ -134,6 +140,7 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
   if (error === 'storage_full' || STORAGE_FULL.test(error)) {
     return {
       tone: 'error',
+      mascotMood: 'alert-error',
       icon: <HardDrive className={ICON} />,
       title: 'Spazio del browser esaurito',
       message: withAction(
@@ -143,19 +150,19 @@ function describeOutcome(outcome: RunOutcome, actions: RunOutcomeActions, canRev
     };
   }
   if (error === 'processing_failed' && isNetworkError(outcome.errorDetail)) {
-    return { tone: 'warning', icon: <WifiOff className={ICON} />, title: 'Connessione persa', message: label };
+    return { tone: 'warning', mascotMood: 'waiting', icon: <WifiOff className={ICON} />, title: 'Connessione persa', message: label };
   }
   const chunk = failedChunk(outcome.error);
   if (chunk) {
-    return { tone: 'error', icon: <CircleAlert className={ICON} />, title: `Sbobina interrotta al blocco ${chunk}`, message: label };
+    return { tone: 'error', mascotMood: 'alert-error', icon: <CircleAlert className={ICON} />, title: `Sbobina interrotta al blocco ${chunk}`, message: label };
   }
   if (error === 'phase1_degenerate_output') {
-    return { tone: 'error', icon: <CircleAlert className={ICON} />, title: 'Testo non valido da Gemini', message: label };
+    return { tone: 'error', mascotMood: 'alert-error', icon: <CircleAlert className={ICON} />, title: 'Testo non valido da Gemini', message: label };
   }
   if (error === 'bad_request_phase1') {
-    return { tone: 'error', icon: <CircleAlert className={ICON} />, title: 'Richiesta rifiutata da Gemini', message: label };
+    return { tone: 'error', mascotMood: 'alert-error', icon: <CircleAlert className={ICON} />, title: 'Richiesta rifiutata da Gemini', message: label };
   }
-  return { tone: 'error', icon: <CircleAlert className={ICON} />, title: 'Sbobina non completata', message: label };
+  return { tone: 'error', mascotMood: 'alert-error', icon: <CircleAlert className={ICON} />, title: 'Sbobina non completata', message: label };
 }
 
 export function RunOutcomeBanner({ outcome, actions, canRevise }: { outcome: RunOutcome; actions: RunOutcomeActions; canRevise: boolean }) {
@@ -174,7 +181,12 @@ export function RunOutcomeBanner({ outcome, actions, canRevise }: { outcome: Run
       data-kind={outcome.kind}
       className={`run-outcome is-${view.tone}`}
     >
-      <span className="run-outcome-icon" aria-hidden="true">{view.icon}</span>
+      <span className="run-outcome-mascot" data-testid="run-outcome-mascot" data-mood={view.mascotMood} aria-hidden="true">
+        <span className="run-outcome-mascot-disc">
+          <MascotSvg mood={view.mascotMood} ariaHidden />
+        </span>
+        <span className="run-outcome-icon">{view.icon}</span>
+      </span>
       <div className="run-outcome-body">
         <h2 id="run-outcome-title" className="run-outcome-title">{view.title}</h2>
         {outcome.fileName && <p className="run-outcome-file" title={outcome.fileName}>{outcome.fileName}</p>}

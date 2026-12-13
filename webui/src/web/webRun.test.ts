@@ -238,10 +238,10 @@ describe('runWebFile', () => {
 
   it('applies the model chosen now to a session that has no chunk yet', async () => {
     const fetchMock = mockGemini([okText(chunkText(1)), okText('## R\n\nTesto rivisto.')]);
-    // Stopped after the cut with 3.8 Flash: two planned chunks, none transcribed, plus stale timings.
+    // Stopped after the cut with Gemini 4 Hydrogen: two planned chunks, none transcribed, plus stale timings.
     const stale = await checkpoint('phase1', {
       chunkTexts: [],
-      settings: defaultSettings('gemini-3.8-flash'),
+      settings: defaultSettings('gemini-4-hydrogen'),
       phaseMs: { cut: 2_000, encode: 45_000, phase1: 74_000, phase2: 0 },
       resumes: 2,
       keyRotations: 1,
@@ -266,20 +266,20 @@ describe('runWebFile', () => {
 
   it('keeps the session model once a chunk is transcribed', async () => {
     const fetchMock = mockGemini([okText(chunkText(2)), okText('## R\n\nTesto rivisto.')]);
-    const started = await checkpoint('phase1', { settings: defaultSettings('gemini-3.8-flash') });
+    const started = await checkpoint('phase1', { settings: defaultSettings('gemini-4-hydrogen') });
     const { options, named, records } = setup({ model: 'gemini-3.6-flash', createAudio: () => fakeAudio(2) }, [started]);
 
     await expect(runWebFile(options)).resolves.toBe('completed');
 
-    expect(named('updateModel')).toEqual(['gemini-3.8-flash']);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-3.8-flash:generateContent');
-    expect(records.get('old')!.settings).toEqual(defaultSettings('gemini-3.8-flash'));
+    expect(named('updateModel')).toEqual(['gemini-4-hydrogen']);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-4-hydrogen:generateContent');
+    expect(records.get('old')!.settings).toEqual(defaultSettings('gemini-4-hydrogen'));
   });
 
   it('goes on with 3.6 Flash, and records it, for a session started with the retired 2.5 Flash', async () => {
     const fetchMock = mockGemini([okText(chunkText(2)), okText('## R\n\nTesto rivisto.')]);
     const started = await checkpoint('phase1', { settings: { ...defaultSettings('gemini-3.6-flash'), model: 'gemini-2.5-flash' } });
-    const { options, named, records, archived } = setup({ model: 'gemini-3.8-flash', createAudio: () => fakeAudio(2) }, [started]);
+    const { options, named, records, archived } = setup({ model: 'gemini-4-hydrogen', createAudio: () => fakeAudio(2) }, [started]);
 
     await expect(runWebFile(options)).resolves.toBe('completed');
 
@@ -526,7 +526,6 @@ describe('runWebFile', () => {
       fetchMock.mock.calls.map(([url]) => /models\/([^:]+):/.exec(String(url))![1]);
     const models = [
       ['gemini-3.6-flash', 'Gemini 3.6 Flash'],
-      ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
       ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
     ] as const;
 

@@ -38,6 +38,9 @@ describe('web settings', () => {
     };
     expect(WEB_MODEL_OPTIONS.map(option => option.id)).toEqual(profile.models.options.map(option => option.id));
     expect(WEB_MODEL_OPTIONS.filter(option => option.is_default).map(option => option.id)).toEqual([profile.models.default]);
+    // The Settings menu gets the profile's longer line too, only where there is one.
+    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-4-hydrogen')?.description).toBe('Qualità migliore, nelle ore di punta può fermarsi');
+    expect(WEB_MODEL_OPTIONS.find(option => option.id === 'gemini-3.6-flash')).not.toHaveProperty('description');
   });
 
   it("takes over the spike's keys once on the same origin", () => {
@@ -67,6 +70,11 @@ describe('web settings', () => {
     expect(loadWebModel()).toBe('gemini-3.6-flash');
   });
 
+  it('moves a saved 3.8 Flash, which left the menu, to 3.6 Flash', () => {
+    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V2]: 'gemini-3.8-flash' });
+    expect(loadWebModel()).toBe('gemini-3.6-flash');
+  });
+
   it('moves the v1 model to v2 once, a retired model to its successor', () => {
     const values = stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-2.5-flash' });
     expect(loadWebModel()).toBe('gemini-3.6-flash');
@@ -76,14 +84,14 @@ describe('web settings', () => {
 
   it('keeps a model chosen before the first read', () => {
     stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-2.5-flash' });
-    saveWebModel('gemini-3.8-flash');
-    expect(loadWebModel()).toBe('gemini-3.8-flash');
+    saveWebModel('gemini-4-hydrogen');
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
   });
 
   it('leaves other saved models where they are', () => {
-    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-3.8-flash' });
-    expect(loadWebModel()).toBe('gemini-3.8-flash');
-    expect(loadWebModel()).toBe('gemini-3.8-flash');
+    stubStorage({ [STORAGE_KEYS.WEB_MODEL_V1]: 'gemini-4-hydrogen' });
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
+    expect(loadWebModel()).toBe('gemini-4-hydrogen');
   });
 
   it('ignores the unavailable-models entry older builds left', () => {

@@ -2,7 +2,8 @@ import React, { useRef } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { type Editor as TiptapEditor } from '@tiptap/core';
 import {
-  Baseline, Bold, ChevronDown, Ellipsis, ImagePlus, Italic, Link2, List, ListOrdered, Plus, Quote, Redo2,
+  Baseline, Bold, ChevronDown, Ellipsis, ImagePlus, Italic, Link2, List, ListOrdered, PanelTopClose, PanelTopOpen,
+  Plus, Quote, Redo2,
   RemoveFormatting, Search, Sigma, SquarePlay, Strikethrough,
   Underline as UnderlineIcon, Undo2,
 } from 'lucide-react';
@@ -12,6 +13,7 @@ import {
   ScriptDropdownButton, InsertMathButton, ZoomSelect,
 } from './EditorToolbarControls';
 import { editorIsBold } from '../editorBold';
+import { scrollKeepingTextStill } from '../editorUtils';
 import { shortcutLabel } from '../keyboardLabels';
 import { usePhoneLayout } from '../hooks/usePhoneLayout';
 import { useToolbarOverflow } from '../hooks/useToolbarOverflow';
@@ -86,6 +88,29 @@ const MoreToolsButton = ({ open, onToggle }: { open: boolean; onToggle: () => vo
   </button>
 );
 
+// Phone: after the text and the tools lose the focus, so a tap that moves it between them (the
+// editor to a menu's field) never hides the row in between.
+export const PHONE_TOOLBAR_HIDE_DELAY_MS = 150;
+
+/** Desktop and tablet: the page's title bar and the toolbar button that folds it away. */
+export type TitleBarToggle = { hidden: boolean; onToggle: () => void };
+
+// Folds the title bar away, like "Hide the menus" in Google Docs: the toolbar then heads the page.
+const TitleBarButton = ({ titleBar }: { titleBar: TitleBarToggle }) => {
+  const label = titleBar.hidden ? 'Mostra la barra del titolo' : 'Nascondi la barra del titolo';
+  return (
+    <button
+      type="button"
+      onClick={titleBar.onToggle}
+      className={`editor-button editor-title-bar-toggle${titleBar.hidden ? ' is-active' : ''}`}
+      title={shortcutLabel(`${label} (Ctrl+Shift+F)`)}
+      aria-label={label}
+    >
+      {titleBar.hidden ? <PanelTopOpen className="h-4 w-4" /> : <PanelTopClose className="h-4 w-4" />}
+    </button>
+  );
+};
+
 export const MenuBar = ({
   editor,
   onOpenImagePicker,
@@ -97,6 +122,7 @@ export const MenuBar = ({
   zoomLevel,
   onZoomChange,
   zoomInHeaderMenu = false,
+  titleBar,
 }: {
   editor: TiptapEditor | null;
   onOpenImagePicker: () => void;
@@ -109,6 +135,7 @@ export const MenuBar = ({
   onZoomChange?: (level: number) => void;
   /** Phone: the editor header's "…" menu already offers the zoom (EditorFullPage). */
   zoomInHeaderMenu?: boolean;
+  titleBar?: TitleBarToggle;
 }) => {
   const [, forceUpdate] = React.useState({});
   const compact = usePhoneLayout();
@@ -143,6 +170,95 @@ export const MenuBar = ({
     setFormatOpen(false);
     if (refocus && refocusAfterFormatRef.current) editor?.commands.focus();
   }, [editor]);
+
+  // Phone: like Google Docs on a phone, the row shows only while the text is being edited (the
+  // keyboard is up, or a tool or its menu has the focus) and leaves the page to the reading
+  // otherwise. React's focus events reach the row from its menus' portals too.
+  const [editorFocused, setEditorFocused] = React.useState(() => Boolean(editor?.isFocused));
+  const [toolsFocused, setToolsFocused] = React.useState(false);
+  const focusedToolRef = useRef<Element | null>(null);
+  React.useEffect(() => {
+    if (!editor) return;
+    // The text having the focus means no tool has it.
+    const handleFocus = () => {
+      setEditorFocused(true);
+      setToolsFocused(false);
+    };
+    const handleBlur = () => setEditorFocused(false);
+    setEditorFocused(editor.isFocused);
+    editor.on('focus', handleFocus);
+    editor.on('blur', handleBlur);
+    return () => {
+      editor.off('focus', handleFocus);
+      editor.off('blur', handleBlur);
+    };
+  }, [editor]);
+  // A menu's field that goes while it holds the focus (the link panel closing on Enter or on a
+  // tap outside) takes the focus along without the blur React would deliver. So each focus change
+  // and each tap elsewhere checks that the tool still has it.
+  React.useEffect(() => {
+    if (!toolsFocused) return;
+    let timer = 0;
+    const recheck = () => {
+      const tool = focusedToolRef.current;
+      if (!tool?.isConnected || !tool.contains(document.activeElement)) setToolsFocused(false);
+    };
+    // After the tap's own handlers, which may close the menu and move the focus.
+    const recheckAfterTap = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(recheck);
+    };
+    document.addEventListener('focusin', recheck, true);
+    document.addEventListener('pointerdown', recheckAfterTap, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('focusin', recheck, true);
+      document.removeEventListener('pointerdown', recheckAfterTap, true);
+    };
+  }, [toolsFocused]);
+  // A link asked for while the row is away (the text's context menu, held long enough to blur the
+  // text) brings it back in the same render: the panel opens under "+", and a hidden "+" has no box
+  // to measure. Only for that render: the panel's field takes the focus well within the hide delay.
+  const [seenEffectiveLinkRequest, setSeenEffectiveLinkRequest] = React.useState(effectiveLinkRequest);
+  const [linkPending, setLinkPending] = React.useState(false);
+  if (effectiveLinkRequest !== seenEffectiveLinkRequest) {
+    setSeenEffectiveLinkRequest(effectiveLinkRequest);
+    setLinkPending(true);
+  }
+  React.useEffect(() => {
+    if (linkPending) setLinkPending(false);
+  }, [linkPending]);
+  // Find and replace counts as editing too: its box sits under the row, and its field holding the
+  // focus would otherwise put the row away and leave the box floating over the text.
+  const editing = editorFocused || toolsFocused || formatOpen || showFindReplace || linkPending;
+  const [toolbarShown, setToolbarShown] = React.useState(editing);
+  // Shown in the same render, so whatever measures the row once it is committed finds it laid out.
+  if (editing && !toolbarShown) setToolbarShown(true);
+  React.useEffect(() => {
+    if (editing) return;
+    const timer = window.setTimeout(() => setToolbarShown(false), PHONE_TOOLBAR_HIDE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [editing]);
+  // The row pushes the page down when it shows and pulls it up when it goes: scrolling by its
+  // height keeps the text under the finger still, so the line just tapped does not jump.
+  const compactRef = useRef<HTMLDivElement>(null);
+  const compactHeightRef = useRef(0);
+  const shownBeforeRef = useRef(toolbarShown);
+  React.useLayoutEffect(() => {
+    const changed = shownBeforeRef.current !== toolbarShown;
+    shownBeforeRef.current = toolbarShown;
+    const bar = compactRef.current;
+    if (!compact || !changed || !bar) return;
+    const page = bar.parentElement?.querySelector<HTMLElement>('.editor-page-container');
+    if (!page) return;
+    // The menus open on the page (the header's "…", the text's context menu) stay open through it.
+    if (toolbarShown) {
+      compactHeightRef.current = bar.offsetHeight;
+      scrollKeepingTextStill(page, compactHeightRef.current);
+    } else {
+      scrollKeepingTextStill(page, -compactHeightRef.current);
+    }
+  }, [compact, toolbarShown]);
 
   React.useEffect(() => {
     if (!editor) return;
@@ -276,7 +392,17 @@ export const MenuBar = ({
       </span>
     );
     return (
-      <div className="editor-toolbar-compact" onMouseDown={keepEditorFocus}>
+      <div
+        ref={compactRef}
+        className="editor-toolbar-compact"
+        hidden={!toolbarShown}
+        onMouseDown={keepEditorFocus}
+        onFocus={event => {
+          focusedToolRef.current = event.target;
+          setToolsFocused(true);
+        }}
+        onBlur={() => setToolsFocused(false)}
+      >
         <div className="editor-toolbar is-compact">
           <div className="editor-toolbar-pinned is-start">
             {undoButton}
@@ -412,6 +538,7 @@ export const MenuBar = ({
         )}
       </div>
       {overflowing && <MoreToolsButton open={moreOpen} onToggle={() => setMoreOpen(open => !open)} />}
+      {titleBar && <TitleBarButton titleBar={titleBar} />}
     </div>
   );
 };

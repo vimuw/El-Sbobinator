@@ -367,8 +367,8 @@ describe('app surfaces', () => {
       '.search-highlight', '.search-highlight-active',
       ':root[data-theme="dark"] .search-highlight', ':root[data-theme="dark"] .search-highlight-active',
       // Drawn over arbitrary content or colours: images, the logo, the progress shimmer.
-      '.editor-image-resize-handle', '.app-logo', '.phase-segment.is-live::after',
-      '.phase-segment.is-live::before', '.phase-segment.is-settled::after',
+      '.editor-image-resize-handle', '.app-logo', '.phase-track-fill.is-live .phase-track-fill-gradient::after',
+      '.phase-track-fill.is-live::before',
       // A user's folder colour, mixed towards black or white for legibility.
       '.folder-indicator-chip', '[data-theme="dark"] .folder-indicator-chip',
       // The red slash of the "no colour" swatch, and the white knob every switch shares.
@@ -621,16 +621,17 @@ describe('app surfaces', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('spaces the stop button as far from the queue as from the run details, its label centred', () => {
+  it('spaces the stop button as far from the queue as from what sits above it, its label centred', () => {
     // It sat 24px under the run details and 44px over the queue (the hero's 12px plus the page's
-    // 32px gap): both are now the page's 32px.
+    // 32px gap): both are now the page's 32px. The run details moved up under the phase line, so
+    // the button now sits in the hero's own column, under the warnings.
     const px = (value: string) => Number(value.match(/^(-?[\d.]+)rem$/)?.[1]) * 16;
     const source = (name: string) => componentSources.find(({ file }) => file.endsWith(name))!.source;
     const tailwindGap = (className: string) => Number(className.match(/\bgap-(\d+)\b/)?.[1]) * 4;
     const stop = rule('.processing-stop-button')!;
-    // The group that holds the run details and, under them, the button.
-    const detailsGroup = source('ProcessingStatusBanner.tsx').match(/className="([^"]*\bgap-\d+[^"]*)">\s*\{metaItems\.length > 0 &&/)![1];
-    const above = tailwindGap(detailsGroup) + px(token(stop, 'margin-top')!);
+    // The hero's column, which holds the warnings and, under them, the button's group.
+    const heroColumn = source('ProcessingStatusBanner.tsx').match(/className="(relative z-10 flex flex-col[^"]*\bgap-\d+[^"]*)"/)![1];
+    const above = tailwindGap(heroColumn) + px(token(stop, 'margin-top')!);
     const heroBottom = token(rule('.processing-hero')!, 'padding')!.split(/\s+/)[2];
     const pageGap = tailwindGap(source('QueuePage.tsx').match(/'my-auto'\} ([^`]*\bgap-\d+[^`]*)`/)![1]);
     const below = (heroBottom === '0' ? 0 : px(heroBottom)) + pageGap;
@@ -647,9 +648,9 @@ describe('app surfaces', () => {
     expect(token(rule(':root .status-pill.is-quiet.is-count')!, 'font-variant-numeric')).toBe('normal');
   });
 
-  it('keeps the running segment sheen moving across the whole fill', () => {
+  it('keeps the running fill sheen moving across the whole fill', () => {
     // The sheen eased out and then held still for 45% of the beat, so the bar read as stopping halfway.
-    const sheen = rule('.phase-segment.is-live::after')!;
+    const sheen = rule('.phase-track-fill.is-live .phase-track-fill-gradient::after')!;
     expect(token(sheen, 'animation')).toBe('processing-progress-sheen var(--processing-beat, 2.8s) linear infinite');
     const keyframes = index.match(/@keyframes processing-progress-sheen \{([\s\S]*?)\n\}/)![1];
     const stops = [...keyframes.matchAll(/([\w%, ]+)\{\s*transform: translateX\((-?\d+)%\);\s*\}/g)]
@@ -980,15 +981,92 @@ describe('app surfaces', () => {
     const waveGlint = glintAnimation('.brand-logo.is-waving .mascot-shades-glint');
     const toastGlint = glintAnimation('.brand-logo.is-toasting .mascot-shades-glint');
     const fiestaGlint = glintAnimation('.brand-logo.is-fiesta .mascot-shades-glint');
+    const hatFlipGlint = glintAnimation('.brand-logo.is-hat-flip .mascot-shades-glint');
+    const sipGlint = glintAnimation('.brand-logo.is-sipping .mascot-shades-glint');
+    const oleGlint = glintAnimation('.brand-logo.is-ole .mascot-shades-glint');
     const reactGlint = glintAnimation('.mascot-svg.is-reacting .mascot-shades-glint');
 
     expect(waveGlint).toBe('mascot-glint-sweep');
     expect(reactGlint).toBe('mascot-react-glint');
-    expect(toastGlint).toBeTruthy();
-    expect(fiestaGlint).toBeTruthy();
-    expect(new Set([waveGlint, toastGlint, fiestaGlint, reactGlint]).size).toBe(4);
-    for (const keyframe of [waveGlint, toastGlint, fiestaGlint, reactGlint]) {
+    const allGlints = [waveGlint, toastGlint, fiestaGlint, hatFlipGlint, sipGlint, oleGlint, reactGlint];
+    expect(allGlints.every(Boolean)).toBe(true);
+    expect(new Set(allGlints).size).toBe(allGlints.length);
+    for (const keyframe of allGlints) {
       expect(mascot, `@keyframes ${keyframe}`).toMatch(new RegExp(`@keyframes\\s+${escapeRegExp(keyframe!)}\\s*\\{`));
+    }
+  });
+
+  it('keeps mascot reactions and alert poses ahead of the logo hover and focus gestures', () => {
+    const mascot = stylesheet('./components/MascotSvg.css');
+    const brandLogoSource = readFileSync(new URL('./components/BrandLogo.tsx', import.meta.url), 'utf8');
+    // Selector lists split at top-level commas only, so :where/:not lists stay whole.
+    const splitSelectors = (list: string) => {
+      const parts: string[] = [];
+      let depth = 0;
+      let start = 0;
+      for (let i = 0; i < list.length; i += 1) {
+        if (list[i] === '(') depth += 1;
+        else if (list[i] === ')') depth -= 1;
+        else if (list[i] === ',' && depth === 0) {
+          parts.push(list.slice(start, i));
+          start = i + 1;
+        }
+      }
+      return [...parts, list.slice(start)].map(part => part.trim().replace(/\s+/g, ' '));
+    };
+    const rules = [...mascot.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(match =>
+      splitSelectors(match[1]).map(selector => ({ selector, body: match[2], at: match.index })));
+    const excluded = (selector: string) =>
+      [...selector.matchAll(/:not\(([^()]*)\)/g)].flatMap(match => match[1].split(',').map(name => name.trim()));
+
+    // The arrival wave and every click easter egg, as BrandLogo sets them on the button.
+    const reactionClasses = [...(brandLogoSource.match(/HOME_CLICK_CLASSES = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([\w-]+)'/g)]
+      .map(match => `.${match[1]}`);
+    expect(reactionClasses).toEqual(expect.arrayContaining(['.is-waving', '.is-fiesta', '.is-sipping']));
+
+    // The rotating hover/focus variants outweigh the reactions (the attribute adds weight), so they
+    // stand aside while one runs: re-entering mid-click must not swap its keyframes, or its
+    // animationend never fires and the class (coffee prop, suspended alert mood) sticks.
+    const variantRules = rules.filter(({ selector }) => selector.includes('[data-hover-variant='));
+    expect(variantRules.some(({ selector }) => selector.includes(':hover'))).toBe(true);
+    expect(variantRules.some(({ selector }) => selector.includes(':focus-visible'))).toBe(true);
+    for (const { selector } of variantRules) {
+      expect(excluded(selector), selector).toEqual(expect.arrayContaining(['.has-clicked', ...reactionClasses]));
+    }
+
+    // The default wave has the reactions' own weight, so it loses to them by coming first.
+    const reactionKeyframes = rules.filter(({ selector, body }) =>
+      reactionClasses.some(name => selector.startsWith(`.brand-logo${name} `)) && body.includes('animation:'));
+    const plainGestures = rules.filter(({ selector, body }) =>
+      /^\.brand-logo:(?:hover|focus-visible)\b/.test(selector) && body.includes('animation:'));
+    expect(reactionKeyframes.length).toBeGreaterThan(0);
+    expect(plainGestures.length).toBeGreaterThan(0);
+    expect(Math.max(...plainGestures.map(({ at }) => at))).toBeLessThan(Math.min(...reactionKeyframes.map(({ at }) => at)));
+
+    // A mood with a static hat or right-arm pose keeps it after a click on a hovered or focused
+    // logo: the has-clicked reset skips it, and its pose outweighs the hover and focus offsets.
+    const posedParts = rules.flatMap(({ selector, body }) => {
+      const match = selector.match(/^(\.mascot-mood-[\w-]+) (\.mascot-(?:sombrero|arm-right))$/);
+      return match && body.includes('transform:') ? [{ mood: match[1], part: match[2] }] : [];
+    });
+    const posedMoods = [...new Set(posedParts.map(({ mood }) => mood))];
+    expect(posedMoods).toEqual(expect.arrayContaining(['.mascot-mood-alert-warning', '.mascot-mood-alert-error']));
+
+    const resetRules = rules.filter(({ selector, body }) =>
+      selector.startsWith('.brand-logo.has-clicked ') && /transform:\s*translateY\(0\) rotate\(0deg\)/.test(body));
+    expect(resetRules.map(({ selector }) => selector.split(' ').pop()).sort()).toEqual(['.mascot-arm-right', '.mascot-sombrero']);
+    for (const { selector } of resetRules) {
+      expect(excluded(selector), selector).toEqual(expect.arrayContaining(posedMoods));
+    }
+
+    const offsets = rules.filter(({ selector, body }) =>
+      /^\.brand-logo:(?:hover|focus-visible) \.mascot-(?:sombrero|arm-right)$/.test(selector) && body.includes('transform:'));
+    expect(offsets.length).toBeGreaterThan(0);
+    const lastOffset = Math.max(...offsets.map(({ at }) => at));
+    for (const { mood, part } of posedParts) {
+      const clicked = rules.find(({ selector }) => selector === `.brand-logo.has-clicked ${mood} ${part}`);
+      expect(clicked, `${mood} ${part} after a click`).toBeDefined();
+      expect(clicked!.at).toBeGreaterThan(lastOffset);
     }
   });
 });

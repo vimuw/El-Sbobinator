@@ -14,6 +14,7 @@ import { STORAGE_KEYS } from '../storageKeys';
 import { ProcessingStatusBanner } from './ProcessingStatusBanner';
 import { DropOverlay, DropZone } from './DropZone';
 import { WelcomeDashboard } from './WelcomeDashboard';
+import { MascotSvg } from './MascotSvg';
 import { QueueSection } from './QueueSection';
 import { CompletedSection } from './CompletedSection';
 import { AutoHeight } from './AutoHeight';
@@ -342,8 +343,16 @@ export function QueuePage({
             {...fadeUp}
             className="premium-panel py-12 px-6 flex flex-col items-center justify-center gap-4 text-center max-w-md mx-auto w-full"
           >
-            <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-lg font-bold" style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-display)' }}>
+            <span
+              className="inline-flex items-center justify-center w-20 h-20 p-2 rounded-full"
+              style={{ background: 'var(--accent-subtle)' }}
+              data-testid="connecting-mascot"
+              aria-hidden="true"
+            >
+              <MascotSvg mood="waiting" ariaHidden />
+            </span>
+            <h3 className="inline-flex items-center gap-2 text-lg font-bold" style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-display)' }}>
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
               Connessione in corso...
             </h3>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>

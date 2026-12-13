@@ -325,7 +325,7 @@ export function FeedbackModal({ onClose, send = sendThroughSentry, encodeImage =
               </div>
 
               <p className="text-xs text-[var(--text-muted)]">
-                Testo e immagini arrivano allo sviluppatore tramite Sentry (dati in UE, 30 giorni). Controlla che non mostrino dati personali o della lezione che non vuoi condividere.
+                Testo e immagini arrivano allo sviluppatore tramite Sentry (dati in UE, 30 giorni). Controlla che non mostrino dati personali o della lezione che non vuoi condividere, e non scrivere dati sulla salute o altri dati sensibili, tuoi o di altre persone.
               </p>
 
               {failure && (

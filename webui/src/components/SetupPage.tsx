@@ -7,6 +7,7 @@ import { BrandLogo } from './BrandLogo';
 import { SetupErrorNotice } from './SetupErrorNotice';
 import { fadeUp } from '../motion';
 import { useChangedSinceMount } from '../hooks/useChangedSinceMount';
+import { WEB_PRIVACY_PATH } from '../branding';
 
 interface SetupPageProps {
   onSaved: (key: string, model?: string) => void;
@@ -26,14 +27,19 @@ export function SetupPage({
   const visibilitySwap = useChangedSinceMount(setupKeyShowRaw) ? ' icon-swap-in' : '';
   const [setupKeySaving, setSetupKeySaving] = useState(false);
   const [setupKeyError, setSetupKeyError] = useState<ValidationCheck | null>(null);
+  // The Gemini API terms ask for users of 18 or older and leave the key's plan to its owner:
+  // the first save asks for both, as one confirmation.
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const setLocalError = (message: string) => setSetupKeyError({ id: 'setup', label: 'Configurazione', status: 'error', message });
 
   const trimmedKey = setupKeyInput.trim();
   const isValidFormat = GEMINI_KEY_PATTERN.test(trimmedKey);
-  const canSave = trimmedKey.length > 0 && isValidFormat && !setupKeySaving;
+  const canSave = trimmedKey.length > 0 && isValidFormat && termsAccepted && !setupKeySaving;
+  // The status line under the field also tells the save button why it is off.
+  const showKeyStatus = trimmedKey.length > 0 && !setupKeyError;
 
   const handleSetupSave = async () => {
-    if (setupKeySaving) return;
+    if (setupKeySaving || !termsAccepted) return;
     setSetupKeySaving(true);
     setSetupKeyError(null);
     try {
@@ -73,13 +79,14 @@ export function SetupPage({
       {/* Document Header. The first screen of every new visitor, and the one search engines
           index (they keep no key): it says what the app does before asking for anything. */}
       <div className="space-y-3 text-left">
-        <BrandLogo size={52} welcome />
+        {/* The dashboard's mascot: same wave on arrival, rotating hover gestures and five click animations in turn. */}
+        <BrandLogo size={52} variant="home" welcome mood={setupKeyError ? 'alert-error' : undefined} />
         <div className="space-y-1.5">
           <h1 className="page-title">
             Dalle lezioni registrate alle sbobine
           </h1>
           <p className="text-base leading-relaxed text-[var(--text-muted)]" data-testid="setup-intro">
-            El Sbobinator trascrive con Google Gemini l’audio o il video di una lezione e lo riordina in una sbobina dettagliata e fedele all’audio, con capitoli ed elenchi. È gratis: ti basta una chiave Gemini gratuita.
+            El Sbobinator trascrive con Google Gemini l’audio o il video di una lezione e lo riordina in una sbobina dettagliata e fedele all’audio, con capitoli ed elenchi. L’app non costa nulla: usa Gemini con la tua chiave API. Costi, limiti e condizioni dipendono dal tuo progetto Google.
           </p>
         </div>
       </div>
@@ -93,9 +100,26 @@ export function SetupPage({
               Configura la tua API Key
             </h2>
             <p className="text-sm leading-relaxed text-[var(--text-muted)]" data-testid="setup-key-explainer">
-              La chiave API è un codice personale che Google ti dà gratis con il tuo account: permette a El Sbobinator di usare Gemini per conto tuo, con la quota gratuita che Google ti concede ogni giorno.
+              La chiave API è un codice personale che crei con il tuo account Google: permette a El Sbobinator di usare Gemini per conto tuo, con le quote e i costi del progetto Google a cui appartiene.
             </p>
           </div>
+          {/* The confirmation the save needs comes before the field and the save, in reading and
+              Tab order: once ticked, the enabled button is the next stop after the field. */}
+          <label className="setup-terms-check" data-testid="setup-terms-check">
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              disabled={setupKeySaving}
+              onChange={e => setTermsAccepted(e.target.checked)}
+            />
+            <span>
+              Ho almeno 18 anni e accetto le{' '}
+              <a href={`${WEB_PRIVACY_PATH}#condizioni`} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--accent-text)] hover:underline">
+                condizioni d’uso
+              </a>
+              , comprese quelle di Google per la mia chiave.
+            </span>
+          </label>
           <label htmlFor="gemini-setup-api-key" className="sr-only">
             Chiave API Gemini
           </label>
@@ -115,7 +139,7 @@ export function SetupPage({
                 onKeyDown={async e => {
                   if (e.key !== 'Enter') return;
                   if (!GEMINI_KEY_PATTERN.test(setupKeyInput.trim())) return;
-                  if (setupKeySaving) return;
+                  if (setupKeySaving || !termsAccepted) return;
                   await handleSetupSave();
                 }}
                 placeholder="Incolla qui la tua API Key (AIzaSy… o AQ.…)"
@@ -146,6 +170,7 @@ export function SetupPage({
             <button
               type="button"
               disabled={!canSave}
+              aria-describedby={showKeyStatus ? 'setup-key-status' : undefined}
               onClick={handleSetupSave}
               className="settings-pill-button setup-save-button"
             >
@@ -159,20 +184,25 @@ export function SetupPage({
           </div>
         </div>
 
-        {trimmedKey && !setupKeyError ? (
+        {showKeyStatus ? (
           <div
-            className={`flex items-center gap-1.5 text-xs font-medium transition-opacity ${
+            id="setup-key-status"
+            className={`flex items-start gap-1.5 text-xs font-medium transition-opacity ${
               isValidFormat ? 'text-[var(--success-text)]' : 'text-[var(--warning-text)]'
             }`}
           >
             {isValidFormat ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
             ) : (
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <AlertCircle className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">
+            {/* Wraps instead of truncating: on a 320px phone the invalid-format line is wider than
+                the row, and cutting it lost the AQ.… example it exists to give. */}
+            <span className="min-w-0" data-testid="setup-key-status-text">
               {isValidFormat
-                ? 'Formato valido — premi Salva per continuare'
+                ? termsAccepted
+                  ? 'Formato valido — premi Salva per continuare'
+                  : 'Formato valido — spunta la conferma'
                 : 'Formato non valido — le chiavi iniziano con AIzaSy… o AQ.…'}
             </span>
           </div>
@@ -227,7 +257,7 @@ export function SetupPage({
               3
             </span>
             <span className="leading-snug pt-0.5">
-              Incollala nel campo qui sopra e premi <strong className="font-semibold text-[var(--text-primary)]">Salva e inizia</strong>
+              Incollala nel campo qui sopra, spunta la conferma e premi <strong className="font-semibold text-[var(--text-primary)]">Salva e inizia</strong>
             </span>
           </li>
         </ol>

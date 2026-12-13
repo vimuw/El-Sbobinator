@@ -19,14 +19,14 @@ App web gratuita che trasforma lezioni audio e video in dispense di studio trami
 > ### [**Apri El Sbobinator → elsbobinator.com**](https://elsbobinator.com)
 > Funziona dal browser su computer, tablet e telefono, senza installare nulla, e si aggiorna da sola.
 
-**Requisiti**: un browser aggiornato (Chrome, Edge o Safari), una connessione a internet e una chiave API Google Gemini personale (vedi [Guida Rapida](#guida-rapida)).
+**Requisiti**: un browser aggiornato (Chrome, Edge o Safari), una connessione a internet, una chiave API Google Gemini personale (vedi [Guida Rapida](#guida-rapida)) e almeno 18 anni, come richiedono i termini di Google.
 
 ---
 
 ## Funzioni Principali
 
 - **Trascrizione e Rielaborazione**: Converte registrazioni audio e video in dispense di studio strutturate, ripulendo il parlato da intercalari e ripetizioni e organizzando i contenuti in capitoli, paragrafi ed elenchi puntati.
-- **Gratuita e con chiave personale**: Nessun abbonamento e nessun account; utilizzi Google Gemini con la tua API key.
+- **App gratuita, chiave personale**: Nessun abbonamento all'app e nessun account; utilizzi Google Gemini con la tua API key, con i costi e i limiti del tuo progetto Google.
 - **Editor con audio sincronizzato**: Riascolti la lezione con il player (velocità da 0,5x a 3x) mentre correggi la bozza, con supporto per formule scientifiche (LaTeX). Puoi copiare il documento con la formattazione oppure scaricarlo in formato **.docx**.
 - **Archivio e Ricerca**: Le sbobine restano nel tuo browser, organizzate in raccolte, con ricerca nel testo di tutte le lezioni. Puoi scaricarne un backup in qualsiasi momento.
 - **Salvataggio su Google Drive**: Se vuoi, salvi le sbobine sul tuo Google Drive e le ritrovi sincronizzate su tutti i tuoi dispositivi: computer, tablet e telefono.
@@ -44,10 +44,10 @@ Inizia a sbobinare in 4 passaggi:
 3. Copia la chiave generata (`AIzaSy...`).
 
 ### 2. Inserisci la chiave
-Apri [**elsbobinator.com**](https://elsbobinator.com), incolla la chiave nel campo iniziale e clicca su **Salva e inizia**. La chiave resta salvata in questo browser, non cifrata: chi usa il tuo dispositivo con lo stesso browser può vederla.
+Apri [**elsbobinator.com**](https://elsbobinator.com), incolla la chiave nel campo iniziale, spunta la conferma (almeno 18 anni e condizioni d'uso) e clicca su **Salva e inizia**. La chiave resta salvata in questo browser, non cifrata: chi usa il tuo dispositivo con lo stesso browser può vederla.
 
 > [!NOTE]
-> **Costi e quote Google**: modelli disponibili, costi e limiti dipendono dal piano del tuo **progetto Google Cloud**. Se raggiungi un limite al minuto, l'app attende e riprova da sola; se esaurisci la quota giornaliera, puoi usare una chiave di riserva oppure attendere il ripristino a mezzanotte (ora del Pacifico). Dettagli nelle [quote Gemini API](https://ai.google.dev/gemini-api/docs/rate-limits).
+> **Costi e quote Google**: modelli disponibili, costi e limiti dipendono dal piano del tuo **progetto Google Cloud**, e l'uso della chiave è soggetto ai termini di Google: nello Spazio Economico Europeo, in Svizzera e nel Regno Unito richiedono un progetto con fatturazione attiva.
 
 ### 3. Scegli la registrazione e avvia
 Trascina il file nella pagina oppure sceglilo dal dispositivo (puoi mettere più registrazioni in coda) e clicca su **Avvia sbobinatura**.
@@ -64,7 +64,7 @@ Al termine dell'elaborazione apri la lezione nell'editor per riascoltare l'audio
 ## Privacy e Architettura dei Dati
 
 - **Nel tuo browser**: Sbobine, raccolte, chiavi API e (se scegli di tenerlo) l'audio delle lezioni restano nella memoria del browser. Non serve un account e lo sviluppatore non riceve né le sbobine, né l'audio, né le chiavi.
-- **Google Gemini**: Per trascrivere, il browser invia l'audio e i testi direttamente e in forma cifrata agli endpoint ufficiali di Google Gemini (`generativelanguage.googleapis.com`) con la tua chiave. Nello Spazio Economico Europeo (Italia compresa), in Svizzera e nel Regno Unito Google applica anche alle chiavi gratuite le regole del livello a pagamento: non usa i contenuti per migliorare i suoi prodotti. Consulta i [Termini Aggiuntivi Gemini API](https://ai.google.dev/gemini-api/terms).
+- **Google Gemini**: Per trascrivere, il browser invia l'audio e i testi direttamente e in forma cifrata agli endpoint ufficiali di Google Gemini (`generativelanguage.googleapis.com`) con la tua chiave. Nello Spazio Economico Europeo (Italia compresa), in Svizzera e nel Regno Unito i dati sono trattati con le regole del livello a pagamento: Google non usa i contenuti per migliorare i suoi prodotti. Consulta i [Termini Aggiuntivi Gemini API](https://ai.google.dev/gemini-api/terms).
 - **Google Drive (facoltativo)**: Se attivi la sincronizzazione, le sbobine vanno dal browser a una cartella nascosta del tuo Drive. Audio e chiavi non vengono sincronizzati.
 - **Segnalazioni ed errori**: Allo sviluppatore arrivano quello che mandi con "Segnala un problema" o per email e i report automatici degli errori (senza i testi delle sbobine), che puoi spegnere in Impostazioni → Assistenza.
 

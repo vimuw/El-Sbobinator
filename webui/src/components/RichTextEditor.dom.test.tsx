@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/core';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { RichTextEditor } from './RichTextEditor';
+import { PHONE_TOOLBAR_HIDE_DELAY_MS } from './EditorToolbar';
 
 describe('RichTextEditor Component', () => {
   beforeEach(() => {
@@ -408,5 +409,39 @@ describe('RichTextEditor Component', () => {
     expect(screen.getByRole('dialog', { name: 'Link' })).toBeTruthy();
     fireEvent.scroll(editorContainer);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link' })).toBeNull());
+  });
+
+  it('phone: keeps the context menu open while the toolbar goes, a real scroll still closing it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 640px)' }));
+    try {
+      render(<RichTextEditor initialContent="<p>Vedi appunti</p>" />);
+      const element = document.querySelector('.tiptap-editor') as HTMLElement & { editor: Editor };
+      const page = document.querySelector('.editor-page-container') as HTMLElement;
+      const bar = document.querySelector('.editor-toolbar-compact') as HTMLElement;
+      await waitFor(() => expect(element.editor).toBeTruthy());
+      const menu = () => document.querySelector('.editor-context-menu');
+
+      // A right-click in the text being edited, then a press on "Inserisci link" that takes the
+      // focus from the text: the toolbar goes a moment later, during the press.
+      act(() => { fireEvent.focus(element); });
+      expect(bar.hidden).toBe(false);
+      fireEvent.contextMenu(element, { clientX: 40, clientY: 40 });
+      expect(menu()).toBeTruthy();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      act(() => { fireEvent.blur(element); });
+      act(() => { vi.advanceTimersByTime(PHONE_TOOLBAR_HIDE_DELAY_MS); });
+      expect(bar.hidden).toBe(true);
+      // The page's scroll that keeps the text still comes out before the next frame.
+      fireEvent.scroll(page);
+      expect(menu()).toBeTruthy();
+
+      // The reader scrolling the page still closes it.
+      page.scrollTop = 120;
+      fireEvent.scroll(page);
+      expect(menu()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

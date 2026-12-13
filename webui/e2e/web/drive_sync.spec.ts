@@ -79,6 +79,7 @@ async function fakeGoogle(context: BrowserContext, drive: FakeDrive, device: str
 async function startWithKey(page: Page) {
   await page.goto('/');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
 }
 

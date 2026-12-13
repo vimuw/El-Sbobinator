@@ -7,6 +7,8 @@ export interface CustomSelectOption {
   value: string;
   label: string;
   sublabel?: string;
+  /** Second line under the label in the open menu, in place of the sublabel; the closed trigger keeps the sublabel. */
+  description?: string;
   tooltip?: string;
   badge?: string;
   disabled?: boolean;
@@ -242,32 +244,40 @@ export const CustomSelect: React.FC<CustomSelectProps> = React.memo(({
                       : 'text-[var(--text-primary)] font-medium hover:bg-[var(--bg-hover)]'
                   }`}
                 >
-                  <div className="flex items-center gap-2 truncate pr-2">
-                    <span className="truncate">{opt.label}</span>
-                    {opt.tooltip && (
-                      <span
-                        role="img"
-                        aria-label={opt.tooltip}
-                        title={opt.tooltip}
-                        className="inline-flex shrink-0 cursor-help text-[var(--text-secondary)]"
-                      >
-                        <Info className="w-3.5 h-3.5" aria-hidden="true" />
-                      </span>
-                    )}
-                    {opt.badge && (
-                      <span
-                        className={`text-caption font-semibold px-2 py-0.5 rounded-full border leading-normal shrink-0 ${
-                          isSelected
-                            ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border-[var(--accent-ring)]'
-                            : 'bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]'
-                        }`}
-                      >
-                        {opt.badge}
-                      </span>
-                    )}
-                    {opt.sublabel && (
-                      <span className="text-xs text-[var(--text-secondary)] font-normal ml-1.5">
-                        ({opt.sublabel})
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="truncate">{opt.label}</span>
+                      {opt.tooltip && (
+                        <span
+                          role="img"
+                          aria-label={opt.tooltip}
+                          title={opt.tooltip}
+                          className="inline-flex shrink-0 cursor-help text-[var(--text-secondary)]"
+                        >
+                          <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                        </span>
+                      )}
+                      {opt.badge && (
+                        <span
+                          className={`text-caption font-semibold px-2 py-0.5 rounded-full border leading-normal shrink-0 ${
+                            isSelected
+                              ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] border-[var(--accent-ring)]'
+                              : 'bg-[var(--accent-subtle)] text-[var(--accent-text)] border-[var(--accent-ring)]'
+                          }`}
+                        >
+                          {opt.badge}
+                        </span>
+                      )}
+                      {opt.sublabel && !opt.description && (
+                        <span className="text-xs text-[var(--text-secondary)] font-normal ml-1.5">
+                          ({opt.sublabel})
+                        </span>
+                      )}
+                    </div>
+                    {/* Wraps instead of truncating: on a phone the whole note stays readable. */}
+                    {opt.description && (
+                      <span className="block mt-0.5 text-xs font-normal leading-snug text-[var(--text-secondary)]">
+                        {opt.description}
                       </span>
                     )}
                   </div>

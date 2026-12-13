@@ -153,7 +153,8 @@ describe('privacy page of the web site', () => {
     expect(summary).toContain('non passano da un server suo');
     // Both services of the site, the Drive login and the reports' tunnel (/api/report).
     expect(summary).toContain('Da due piccoli servizi del sito, che non tengono dati, passano solo il collegamento facoltativo a Google Drive');
-    expect(summary).toContain('le segnalazioni che mandi dall’app, inoltrate a Sentry');
+    // The tunnel carries the automatic error reports too, not only what the user sends.
+    expect(summary).toContain('le segnalazioni che mandi dall’app e i report automatici degli errori (che puoi spegnere), inoltrati a Sentry');
     const rows = [...summary.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)].map(([, what, where]) => [what, where]);
     expect(rows).toContainEqual([
       'Collegamento a Google Drive (permesso di rinnovo ed email dell’account)',
@@ -175,10 +176,14 @@ describe('privacy page of the web site', () => {
     expect(html.slice(html.indexOf('id="in-breve"'), html.indexOf('id="titolare"'))).toContain('Google Drive');
   });
 
-  it('applies the paid data terms to free keys in the EEA, as the Gemini API terms do', () => {
+  it('describes the paid data handling in the EEA without saying a free key satisfies the terms there', () => {
     const gemini = html.slice(html.indexOf('id="gemini"'), html.indexOf('id="google-drive"'));
     expect(gemini).toContain('Spazio economico europeo (Italia compresa), in Svizzera e nel Regno Unito');
-    expect(gemini).toContain('anche gratuita, le regole del livello a pagamento');
+    expect(gemini).toContain('i dati sono trattati con le regole del livello a pagamento');
+    // The terms section requires Paid Services there: a free key must not read as enough.
+    expect(gemini).not.toMatch(/anche gratuita|chiavi gratuite|ogni chiave/);
+    const terms = html.slice(html.indexOf('id="condizioni"'), html.indexOf('id="modifiche"'));
+    expect(terms).toContain('richiedono i servizi a pagamento (<em>Paid Services</em>): usa una chiave di un progetto con fatturazione attiva');
     // The old blanket advice against free keys contradicted those terms for Italian users.
     expect(html).not.toContain('non trascriverla con una chiave gratuita');
   });

@@ -1,13 +1,12 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  BellOff,
   CheckCheck,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { NotificationItem } from './notifications/NotificationItem';
+import { MascotSvg } from './MascotSvg';
 import { DURATION, enterTransition, popoverCaretVariants, popoverItemVariants, popoverVariants } from '../motion';
 import { PopoverCaret } from './sidebarParts';
 import { caretCenterFromBottom } from './sidebarCaret';
@@ -61,9 +60,11 @@ export interface NotificationDropdownProps {
 const CARET_FALLBACK_CENTER = 57;
 const CARET_ANCHOR = '[data-sidebar-anchor="notifications"]';
 
-// The content lands in three beats after the frame: header, filters, then rows.
-const HEADER_VARIANTS = popoverItemVariants({ y: -4, blur: 4 });
-const ROW_VARIANTS = popoverItemVariants({ x: -4, blur: 4 });
+// The content lands in three beats after the frame: header, filters, then rows. Only the frame
+// blurs, as a modal card does: blurred rows on their own staggered beats kept the panel soft for
+// half a second after it opened.
+const HEADER_VARIANTS = popoverItemVariants({ y: -4 });
+const ROW_VARIANTS = popoverItemVariants({ x: -4 });
 
 export function NotificationDropdown({
   isOpen,
@@ -151,7 +152,8 @@ export function NotificationDropdown({
       />
 
       {/* The panel materialises out of its caret, so it reads as coming from the bell it points
-          at. It is the app's largest popover, so it opens from further back than a menu. */}
+          at. It is the app's largest popover, so it opens from further back than a menu, but its
+          blur is a modal card's: 4px, gone within the usual 200ms. */}
       <motion.div
         ref={panelRef}
         key="notification-popover"
@@ -167,8 +169,6 @@ export function NotificationDropdown({
           x: hasCaret ? -6 : 0,
           y: hasCaret ? 0 : valign === 'bottom' ? 4 : -4,
           scale: 0.9,
-          blur: 8,
-          duration: DURATION.base * 1.2,
         })}
         className={`fixed z-[var(--z-dialog)] flex flex-col ${
           isOpen ? 'pointer-events-auto' : 'pointer-events-none'
@@ -328,19 +328,16 @@ export function NotificationDropdown({
                   key={`empty-${activeTab}`}
                   className="flex flex-col items-center justify-center gap-2.5 py-12 px-6 text-center h-full"
                 >
-                  <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center"
+                  <span
+                    className="inline-flex items-center justify-center w-14 h-14 p-1.5 rounded-full"
                     style={{
                       background: 'var(--accent-subtle)',
-                      color: 'var(--accent-text)',
                     }}
+                    data-testid="notifications-empty-mascot"
+                    aria-hidden="true"
                   >
-                    {activeTab === 'unread' ? (
-                      <Sparkles className="w-4 h-4" />
-                    ) : (
-                      <BellOff className="w-4 h-4 opacity-70" />
-                    )}
-                  </div>
+                    <MascotSvg mood={activeTab === 'unread' ? 'greet' : 'sidebar-home'} ariaHidden />
+                  </span>
                   <h4 className="text-xs font-semibold text-[var(--text-primary)]">
                     {activeTab === 'unread' ? 'Nessuna notifica non letta' : 'Nessuna notifica'}
                   </h4>

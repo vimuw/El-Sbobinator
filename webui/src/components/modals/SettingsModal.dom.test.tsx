@@ -1,4 +1,6 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -99,7 +101,7 @@ describe('SettingsModal — model parameters chunk display', () => {
   it('does not display technical chunk duration or temperature parameters in UI', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15 },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: '', default_chunk_minutes: 15 },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: '', default_chunk_minutes: 15 },
     ];
     render(
       <SettingsModal {...makeProps({ availableModels: models, preferredModel: 'gemini-3.6-flash' })} />,
@@ -534,7 +536,7 @@ describe('SettingsModal — main-section interactions', () => {
     const openUrl = vi.fn();
     setPywebview({ open_url: openUrl });
     render(<SettingsModal {...makeProps()} />);
-    fireEvent.click(screen.getByText(/Ottieni gratis su aistudio/));
+    fireEvent.click(screen.getByText(/Crea una chiave su aistudio/));
     expect(openUrl).toHaveBeenCalledWith('https://aistudio.google.com/apikey');
   });
 
@@ -639,11 +641,16 @@ describe('SettingsModal — keyboard in the dialogs it opens', () => {
 });
 
 describe('SettingsModal — model section', () => {
-  it('shows the 3.6 Flash default badge and the "Più lento" note of the slower models', async () => {
+  it('shows the 3.6 Flash default badge, and Hydrogen\'s peak-hour line only while choosing', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15, is_default: true },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: 'Più lento', default_chunk_minutes: 15 },
-      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: 'Più lento', default_chunk_minutes: 15 },
+      {
+        id: 'gemini-4-hydrogen',
+        label: 'Gemini 4 Hydrogen',
+        summary: '',
+        description: 'Qualità migliore, nelle ore di punta può fermarsi',
+        default_chunk_minutes: 15,
+      },
     ];
     const { rerender } = render(
       <SettingsModal
@@ -663,21 +670,23 @@ describe('SettingsModal — model section', () => {
     fireEvent.click(trigger);
     const selectedOption = screen.getByRole('option', { name: /^Gemini 3.6 Flash.*Predefinito/i });
     expect(selectedOption.getAttribute('aria-selected')).toBe('true');
-    expect(selectedOption.textContent).not.toContain('Più lento');
-    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(selectedOption.textContent).not.toContain('(');
+    expect(screen.getAllByRole('option')).toHaveLength(2);
     expect(screen.queryByRole('option', { name: /Gemini 2\.5 Flash/i })).toBeNull();
-    // Written out, not a tooltip: touch screens show it too.
-    expect(screen.getByRole('option', { name: /^Gemini 3.8 Flash/i }).textContent).toContain('(Più lento)');
-    expect(screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i }).textContent).toContain('(Più lento)');
+    // Written out under the name, not a tooltip: touch screens show it too, and it replaces the short note.
+    const hydrogen = screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i });
+    expect(hydrogen.textContent).toContain('Qualità migliore, nelle ore di punta può fermarsi');
     fireEvent.click(trigger);
     rerender(<SettingsModal {...makeProps({ availableModels: models, preferredModel: 'gemini-4-hydrogen' })} />);
-    expect(screen.getByRole('button', { name: /Gemini 4 Hydrogen/i }).textContent).toContain('(Più lento)');
+    // Closed, the choice shows the name alone: the line under it is for choosing.
+    const closed = screen.getByRole('button', { name: /Gemini 4 Hydrogen/i });
+    expect(closed.textContent).toBe('Gemini 4 Hydrogen');
   });
 
   it('calls setPreferredModel when another model is selected', async () => {
     const models = [
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', summary: '', default_chunk_minutes: 15 },
-      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', summary: 'Più lento', default_chunk_minutes: 15 },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', summary: '', default_chunk_minutes: 15 },
     ];
     const setPreferredModel = vi.fn();
     render(
@@ -694,9 +703,9 @@ describe('SettingsModal — model section', () => {
     });
     const trigger = screen.getByRole('button', { name: /Gemini 3.6 Flash/i });
     fireEvent.click(trigger);
-    const option = screen.getByRole('option', { name: /^Gemini 3.8 Flash/i });
+    const option = screen.getByRole('option', { name: /^Gemini 4 Hydrogen/i });
     fireEvent.click(option);
-    expect(setPreferredModel).toHaveBeenCalledWith('gemini-3.8-flash');
+    expect(setPreferredModel).toHaveBeenCalledWith('gemini-4-hydrogen');
   });
 });
 
@@ -728,35 +737,83 @@ describe('SettingsModal — tabs and footer', () => {
     expect(screen.getByRole('button', { name: 'Annulla' })).toBeTruthy();
   });
 
-  it('says in the footer of the other tabs that Generale has unsaved edits, and marks the Generale tab', async () => {
+  it('says in the footer from the first edit that it is unsaved, on every tab, and marks the Generale tab', async () => {
     const props = makeProps();
-    const { rerender } = render(<SettingsModal {...props} />);
+    const { container, rerender } = render(<SettingsModal {...props} />);
+    const footer = () => container.querySelector('.settings-footer')!;
     expect(screen.queryByLabelText('Modifiche non salvate')).toBeNull();
+    expect(footer().classList.contains('has-note')).toBe(false);
 
     rerender(<SettingsModal {...props} models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }} />);
-    // On Generale the edits are in sight: no footer note, only the dot on its tab.
+    // Not only the dot on its tab: before, only a click outside said there was anything to save.
     expect(screen.getByLabelText('Modifiche non salvate')).toBeTruthy();
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.getByText('Modifiche non salvate')).toBeTruthy();
+    // has-note gives the note its own row above the buttons on a phone (index.css).
+    expect(footer().classList.contains('has-note')).toBe(true);
 
     for (const tab of ['Archiviazione', 'Assistenza']) {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: tab }));
       });
-      expect(screen.getByText('Modifiche in Generale non ancora salvate.')).toBeTruthy();
+      expect(screen.getByText('Modifiche in Generale non salvate')).toBeTruthy();
     }
 
-    // A click outside swaps it for the shared unsaved-changes hint instead of showing both.
+    // A click outside turns the note into the shared warning line instead of showing both.
     fireEvent.click(screen.getByTestId('settings-backdrop'));
     expect(screen.getByText(UNSAVED_CHANGES_HINT)).toBeTruthy();
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.queryByText('Modifiche in Generale non salvate')).toBeNull();
+    expect(footer().classList.contains('has-note')).toBe(true);
   });
 
-  it('keeps the footer note away when nothing in Generale is pending', async () => {
-    render(<SettingsModal {...makeProps()} />);
+  it('keeps the footer note away, and the buttons on one row, when nothing in Generale is pending', async () => {
+    const { container } = render(<SettingsModal {...makeProps()} />);
+    expect(screen.queryByText('Modifiche non salvate')).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Assistenza' }));
     });
-    expect(screen.queryByText('Modifiche in Generale non ancora salvate.')).toBeNull();
+    expect(screen.queryByText('Modifiche in Generale non salvate')).toBeNull();
+    expect(container.querySelector('.settings-footer')!.classList.contains('has-note')).toBe(false);
+  });
+
+  it('marks "Non salvato" on the title of the Generale section that holds the pending edit', () => {
+    const props = makeProps();
+    const { rerender } = render(<SettingsModal {...props} />);
+    // The mark follows the title in the heading row (SettingsSectionHeading's adornment).
+    const marked = (title: string) =>
+      within(screen.getByRole('heading', { name: title }).parentElement!).queryByText('Non salvato') !== null;
+    expect(marked('Modello di trascrizione')).toBe(false);
+    expect(marked('Chiavi API')).toBe(false);
+
+    // The tab and the footer only said that something was pending, not which edit it was.
+    rerender(<SettingsModal {...props} models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }} />);
+    expect(marked('Modello di trascrizione')).toBe(true);
+    expect(marked('Chiavi API')).toBe(false);
+
+    rerender(<SettingsModal
+      {...props}
+      models={{ ...props.models, preferredModel: 'gemini-3.6-flash' }}
+      auth={{ ...props.auth, fallbackKeys: ['AIzaSyReserve1234567890456'] }}
+    />);
+    expect(marked('Modello di trascrizione')).toBe(true);
+    expect(marked('Chiavi API')).toBe(true);
+
+    // Back to the saved model by hand: only the keys are still pending.
+    rerender(<SettingsModal {...props} auth={{ ...props.auth, fallbackKeys: ['AIzaSyReserve1234567890456'] }} />);
+    expect(marked('Modello di trascrizione')).toBe(false);
+    expect(marked('Chiavi API')).toBe(true);
+  });
+
+  it('keeps the phone layout still when the unsaved dot and note come', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Indented: the rules inside the phone media queries (max-width: 767px).
+    const phoneRule = (selector: string) => css.match(new RegExp(`\\n  ${selector.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    // The dot sat in the tab's column under the label: the tab row grew 12px and the Generale
+    // icon rose above the others'. Out of the flow, on the icon's corner, nothing moves.
+    expect(phoneRule('.settings-nav-item > div')).toMatch(/position:\s*relative/);
+    expect(phoneRule('.settings-nav-dot')).toMatch(/position:\s*absolute/);
+    // The note had a column a word wide beside the buttons; it takes a full row above them.
+    expect(phoneRule('.settings-footer.has-note')).toMatch(/flex-wrap:\s*wrap/);
+    expect(phoneRule('.settings-footer.has-note > .settings-footer-status')).toMatch(/flex-basis:\s*100%/);
   });
 
   it('chooses Chiaro, Scuro or Sistema from Aspetto in Generale, marking the chosen one', () => {
@@ -943,19 +1000,19 @@ describe('SettingsModal on the web host', () => {
   it('shows from the web host which key is exhausted today and which takes over', async () => {
     const values = new Map<string, string>();
     const usage = createApiUsageStore({ getItem: key => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value) });
-    usage.markQuotaExhausted('AIzaSyPrimary1234567890123', 'gemini-3.8-flash');
+    usage.markQuotaExhausted('AIzaSyPrimary1234567890123', 'gemini-4-hydrogen');
     localStorage.setItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1, 'AIzaSyPrimary1234567890123\nAIzaSyReserve1234567890456');
     setPywebview(createWebPywebviewApi(() => {}, { database: new IDBFactory(), usage }) as unknown as Record<string, unknown>);
     onTestFinished(() => localStorage.removeItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1));
 
-    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890123', fallbackKeys: ['AIzaSyReserve1234567890456'], preferredModel: 'gemini-3.8-flash' })} />);
+    render(<SettingsModal {...makeProps({ apiKey: 'AIzaSyPrimary1234567890123', fallbackKeys: ['AIzaSyReserve1234567890456'], preferredModel: 'gemini-4-hydrogen' })} />);
 
     expect(await screen.findByText('Esaurita oggi')).toBeTruthy();
     expect(screen.getByText('Attiva')).toBeTruthy();
     expect(screen.getByTestId('api-key-availability').textContent).toContain('1 di 2 disponibili oggi · si ricaricano alle 09:00');
     expect(screen.getByTestId('api-key-availability').getAttribute('title')).toContain('Reset quote: ore 09:00 (ora italiana / 00:00 PT)');
     expect(screen.getByRole('table', { name: 'Disponibilità delle chiavi per modello' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'Chiave Principale: non disponibile per Gemini 3.8 Flash' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Chiave Principale: non disponibile per Gemini 4 Hydrogen' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: 'Chiave Principale: disponibile per Gemini 3.6 Flash' })).toBeTruthy();
   });
 

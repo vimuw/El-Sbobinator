@@ -32,6 +32,7 @@ test('"Usa qui" stops a tab in the middle of a run instead of leaving it working
   const first = await context.newPage();
   await first.goto('/?simulazione=1');
   await first.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await first.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await first.getByRole('button', { name: 'Salva e inizia' }).click();
   const chooserPromise = first.waitForEvent('filechooser');
   await first.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i }).click();

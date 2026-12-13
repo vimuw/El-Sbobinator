@@ -20,6 +20,7 @@ import {
 import { ConfirmActionModal } from '../ConfirmActionModal';
 import { QuotasSection } from './QuotasSection';
 import { SettingsSectionHeading, StatusBadge } from './SettingsLayout';
+import { UnsavedSectionMark } from './UnsavedSectionMark';
 import { KebabMenu, type KebabMenuItem } from '../../KebabMenu';
 import { DEFAULT_MODEL, GEMINI_KEY_PATTERN, getModelDisplayName } from '../../../utils';
 import type { ApiUsageResult, CredentialProfile } from '../../../bridge';
@@ -37,6 +38,8 @@ export interface ApiKeySectionProps {
   onRefreshUsage?: () => void;
   preferredModel?: string;
   statusSummary?: React.ReactNode;
+  /** A key added, removed or reordered since the settings opened, until "Salva e Chiudi". */
+  unsaved?: boolean;
 }
 
 interface DeleteKeyTarget {
@@ -56,6 +59,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
   onRefreshUsage,
   preferredModel,
   statusSummary,
+  unsaved = false,
 }) => {
   const [newKeyInput, setNewKeyInput] = useState('');
   const [notice, setNotice] = useState<{ type: 'error' | 'warning'; message: string } | null>(null);
@@ -471,7 +475,9 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
       {/* 1. Header: title and a quiet icon-only refresh, with the summary tucked right under it */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <SettingsSectionHeading icon={KeyRound}>Chiavi API</SettingsSectionHeading>
+          <SettingsSectionHeading icon={KeyRound} adornment={unsaved ? <UnsavedSectionMark /> : undefined}>
+            Chiavi API
+          </SettingsSectionHeading>
 
           {onRefreshUsage && (
             <button
@@ -691,7 +697,7 @@ export const ApiKeySection: React.FC<ApiKeySectionProps> = React.memo(({
           }}
           className="font-medium underline hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer text-[var(--accent-text)] shrink-0"
         >
-          <span>Ottieni gratis su aistudio.google.com</span>
+          <span>Crea una chiave su aistudio.google.com</span>
           <ExternalLink className="w-3 h-3 shrink-0" />
         </a>
       </div>

@@ -63,6 +63,11 @@ async function sendReport() {
 }
 
 describe('FeedbackModal', () => {
+  it('asks not to write health or other sensitive data, which Sentry may not receive', () => {
+    setup();
+    expect(screen.getByText(/non scrivere dati sulla salute o altri dati sensibili, tuoi o di altre persone/)).toBeTruthy();
+  });
+
   it('sends only once a type is chosen and the description says enough', async () => {
     const { send } = setup();
     const submit = screen.getByRole('button', { name: 'Invia' });

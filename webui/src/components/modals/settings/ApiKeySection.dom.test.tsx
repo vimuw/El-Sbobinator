@@ -441,7 +441,7 @@ describe('ApiKeySection component', () => {
     const addField = screen.getByLabelText('Nuova chiave di riserva');
     expect(rotationNote.compareDocumentPosition(primaryRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const link = screen.getByRole('link', { name: /Ottieni gratis su aistudio\.google\.com/i });
+    const link = screen.getByRole('link', { name: /Crea una chiave su aistudio\.google\.com/i });
     expect(addField.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(link);

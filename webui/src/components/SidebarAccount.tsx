@@ -150,7 +150,7 @@ export function SidebarAccount() {
             initial="closed"
             animate="open"
             exit="closed"
-            variants={popoverVariants({ x: isPhone ? 0 : -6, y: isPhone ? 4 : 0, scale: 0.94, blur: 6 })}
+            variants={popoverVariants({ x: isPhone ? 0 : -6, y: isPhone ? 4 : 0, scale: 0.94 })}
             className="sidebar-account-menu fixed z-[var(--z-dialog)] flex flex-col"
             style={isPhone
               ? { left: 8, right: 8, bottom: 64, transformOrigin: 'bottom center' }

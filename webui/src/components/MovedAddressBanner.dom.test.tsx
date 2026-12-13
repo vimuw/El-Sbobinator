@@ -12,6 +12,7 @@ describe('moved-address notice', () => {
     render(<MovedAddressBanner onOpenBackup={onOpenBackup} />);
 
     const banner = screen.getByRole('region', { name: 'El Sbobinator ora è su elsbobinator.com' });
+    expect(screen.getByTestId('moved-address-mascot').querySelector('.mascot-mood-greet')).toBeTruthy();
     expect(banner.textContent).toContain('Le tue sbobine sono in questo indirizzo: fai il backup (Impostazioni → Archiviazione) e importalo su elsbobinator.com');
     expect(banner.textContent).toContain('Le chiavi Gemini non sono nel backup');
     expect(screen.getByRole('link', { name: 'Vai a elsbobinator.com' }).getAttribute('href')).toBe('https://elsbobinator.com');

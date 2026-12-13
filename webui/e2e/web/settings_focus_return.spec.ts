@@ -10,6 +10,7 @@ const DUMMY_KEY = 'AIzaSyE2EDUMMYKEY000000000000000000000';
 test('closing Impostazioni returns the focus to its button, first open included @web-smoke', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
   await expect(page.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i })).toBeVisible();
 

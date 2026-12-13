@@ -7,6 +7,7 @@ export const WEB_MODEL_OPTIONS: ModelOption[] = PROFILE_MODEL_OPTIONS.map(option
   id: option.id,
   label: option.label,
   summary: option.summary,
+  ...(option.description ? { description: option.description } : {}),
   default_chunk_minutes: option.default_chunk_minutes,
   phase1_temperature: option.phase1_temperature,
   ...(option.is_default ? { is_default: true } : {}),

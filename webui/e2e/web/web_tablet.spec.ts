@@ -30,6 +30,7 @@ async function noSideScroll(page: Page) {
 test('the whole path works with taps on an iPad-sized screen @web-smoke', async ({ page }) => {
   await page.goto('/?simulazione=1');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).tap();
 
   // Nothing is dragged onto the page on a tablet: the copy asks to pick files.

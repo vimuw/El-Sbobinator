@@ -7,6 +7,7 @@ const DUMMY_KEY = 'AIzaSyE2EDUMMYKEY000000000000000000000';
 async function openSimulatedSbobina(page: Page) {
   await page.goto('/?simulazione=rapida');
   await page.getByLabel('Chiave API Gemini').fill(DUMMY_KEY);
+  await page.getByRole('checkbox', { name: /Ho almeno 18 anni/ }).check();
   await page.getByRole('button', { name: 'Salva e inizia' }).click();
   const chooserPromise = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: /Trascina i file qui o clicca per sfogliare/i }).click();

@@ -5,6 +5,8 @@ export const STORAGE_KEYS = {
   SHOW_CONSOLE: 'show_console',
   AUTO_CONTINUE: 'auto_continue',
   EDITOR_ZOOM: 'editor_zoom',
+  // Desktop and tablet editor: the title bar folded away, as "Hide the menus" does in Google Docs.
+  EDITOR_TITLE_BAR_HIDDEN_V1: 'el-sbobinator.editor-title-bar-hidden.v1',
   HAS_SESSIONS_V1: 'el-sbobinator.has_sessions.v1',
   EDITOR_SESSIONS_V1: 'el-sbobinator.editor-sessions.v1',
   QUEUE_V1: 'el-sbobinator.queue.v1',

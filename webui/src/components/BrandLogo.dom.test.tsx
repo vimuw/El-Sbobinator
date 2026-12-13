@@ -155,23 +155,157 @@ describe('BrandLogo', () => {
     expect(getSvg().classList.contains('mascot-mood-sidebar-home')).toBe(false);
   });
 
-  it('uses distinct wave on dashboard arrival and alternates easter eggs on click', () => {
+  it('uses distinct wave on dashboard arrival and cycles through all five easter eggs on click', () => {
     render(<WelcomeDashboard archiveSessions={[session]} />);
     const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
     expect(button.classList.contains('is-home')).toBe(true);
     expect(button.classList.contains('is-waving')).toBe(true);
 
-    // First click: hat-toss + cocktail cin-cin with sparkles
+    // 1st click: hat-toss + cocktail cin-cin with sparkles
     fireEvent.click(button);
     expect(button.classList.contains('is-toasting')).toBe(true);
     expect(button.classList.contains('is-waving')).toBe(false);
     expect(screen.queryByTestId('mascot-confetti')).toBeNull();
 
-    // Second click: fiesta dance + confetti burst
+    // 2nd click: fiesta dance + confetti burst
     fireEvent.click(button);
     expect(button.classList.contains('is-fiesta')).toBe(true);
     expect(button.classList.contains('is-toasting')).toBe(false);
     expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+
+    // 3rd click: 360° sombrero flip & catch
+    fireEvent.click(button);
+    expect(button.classList.contains('is-hat-flip')).toBe(true);
+    expect(button.classList.contains('is-fiesta')).toBe(false);
+    expect(screen.queryByTestId('mascot-confetti')).toBeNull();
+    dispatchAnimationEnd(svg.querySelector('.mascot-sombrero')!, 'mascot-hat-flip');
+    expect(button.classList.contains('is-hat-flip')).toBe(false);
+
+    // 4th click: refreshing gin tonic sip (keeps cocktail in hand, clears on mascot-click-sip)
+    fireEvent.click(button);
+    expect(button.classList.contains('is-sipping')).toBe(true);
+    expect(screen.getByTestId('mascot-prop-cocktail')).toBeTruthy();
+    expect(screen.queryByTestId('mascot-prop-coffee')).toBeNull();
+    dispatchAnimationEnd(svg.querySelector('.mascot-arm-right')!, 'mascot-click-sip');
+    expect(button.classList.contains('is-sipping')).toBe(false);
+    expect(screen.getByTestId('mascot-prop-cocktail')).toBeTruthy();
+
+    // 5th click: super-fiesta Olé + confetti burst
+    fireEvent.click(button);
+    expect(button.classList.contains('is-ole')).toBe(true);
+    expect(screen.getByTestId('mascot-confetti')).toBeTruthy();
+    dispatchAnimationEnd(svg.querySelector('.mascot-body-stage')!, 'mascot-ole-dance');
+    expect(button.classList.contains('is-ole')).toBe(false);
+
+    // 6th click wraps back to toast
+    fireEvent.click(button);
+    expect(button.classList.contains('is-toasting')).toBe(true);
+  });
+
+  it('cycles through the four hover variants across visits without flickering on enter', () => {
+    render(<BrandLogo size={48} variant="home" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+
+    fireEvent.pointerEnter(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('hat-tip');
+
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('clink');
+
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('cool');
+
+    fireEvent.blur(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+  });
+
+  it('keeps the single wave on a non-home logo such as the sidebar one', () => {
+    render(<BrandLogo size={36} onClick={() => {}} ariaLabel="Vai alla Dashboard" />);
+    const button = screen.getByRole('button', { name: 'Vai alla Dashboard' });
+    expect(button.hasAttribute('data-hover-variant')).toBe(false);
+
+    for (let visit = 0; visit < 3; visit += 1) {
+      fireEvent.pointerEnter(button);
+      fireEvent.pointerLeave(button);
+      fireEvent.focus(button);
+      fireEvent.blur(button);
+    }
+    expect(button.hasAttribute('data-hover-variant')).toBe(false);
+  });
+
+  it('advances one hover variant when a clicked mascot is left and then loses focus', () => {
+    render(<BrandLogo size={48} variant="home" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+
+    // A mouse click focuses the button: the visit lasts until both hover and focus are gone.
+    fireEvent.pointerEnter(button);
+    act(() => button.focus());
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+
+    act(() => button.blur());
+    expect(button.getAttribute('data-hover-variant')).toBe('hat-tip');
+
+    // The next visit shows the next gesture, so none is skipped.
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('clink');
+  });
+
+  it('keeps the focus gesture while the pointer passes over a keyboard-focused mascot', () => {
+    render(<BrandLogo size={48} variant="home" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+
+    act(() => button.focus());
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    expect(button.getAttribute('data-hover-variant')).toBe('wave');
+
+    act(() => button.blur());
+    expect(button.getAttribute('data-hover-variant')).toBe('hat-tip');
+  });
+
+  it('temporarily suspends an explicit error mood while a home click easter egg plays', () => {
+    render(<BrandLogo size={52} variant="home" mood="alert-error" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(true);
+    expect(screen.getByTestId('mascot-prop-none')).toBeTruthy();
+
+    fireEvent.click(button);
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(false);
+    expect(screen.getByTestId('mascot-prop-cocktail')).toBeTruthy();
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-toast-sparkle-4')!, 'mascot-toast-bubble');
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(true);
+    expect(screen.getByTestId('mascot-prop-none')).toBeTruthy();
+  });
+
+  it('keeps an explicit error mood suspended until the olé dance ends, not its earlier sparkle', () => {
+    render(<BrandLogo size={52} variant="home" mood="alert-error" />);
+    const button = screen.getByRole('button', { name: 'Saluta El Sbobinator' });
+    const svg = screen.getByRole('img', { name: 'El Sbobinator' });
+
+    // The fifth click plays the olé, which also animates sparkle 4 with mascot-toast-bubble.
+    for (let click = 0; click < 5; click += 1) fireEvent.click(button);
+    expect(button.classList.contains('is-ole')).toBe(true);
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(false);
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-toast-sparkle-4')!, 'mascot-toast-bubble');
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(false);
+
+    dispatchAnimationEnd(svg.querySelector('.mascot-body-stage')!, 'mascot-ole-dance');
+    expect(svg.classList.contains('mascot-mood-alert-error')).toBe(true);
   });
 
   it('keeps default click reaction active until its lens glint ends, ignoring hover and earlier parts', () => {

@@ -14,7 +14,7 @@ const LEGACY_EXPORT_PREFIX = 'Fase:esportazione';
 
 export const COMPLETED_PHASE = '__completed__';
 
-// Overall progress (0..1) of each visible step. The banner sizes its segments from these spans, so
+// Overall progress (0..1) of each visible step. The banner's single bar fills along these spans, so
 // the filled bar and the percent say the same thing; cutting and export are sub-second on the web
 // and carry no share of their own.
 export const PROGRESS_SPAN = {

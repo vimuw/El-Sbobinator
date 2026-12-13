@@ -19,14 +19,16 @@ interface SettingsSectionHeadingProps {
   id?: string;
   // Sits right after the title, e.g. a count chip.
   adornment?: ReactNode;
+  // A detailed icon that blurs at the usual 16 px (SunMoon on Aspetto) is drawn larger.
+  largeIcon?: boolean;
 }
 
 // A section title as on the desktop settings: an accent icon and small tracked caps, so it reads
 // as a title and not as one more line of text.
-export function SettingsSectionHeading({ icon: Icon, children, id, adornment }: SettingsSectionHeadingProps) {
+export function SettingsSectionHeading({ icon: Icon, children, id, adornment, largeIcon = false }: SettingsSectionHeadingProps) {
   return (
     <div className="flex items-center gap-2 min-w-0">
-      <Icon className="w-4 h-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+      <Icon className={`${largeIcon ? 'w-5 h-5' : 'w-4 h-4'} text-[var(--accent-text)] shrink-0`} aria-hidden="true" />
       <h3 id={id} className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] truncate">
         {children}
       </h3>

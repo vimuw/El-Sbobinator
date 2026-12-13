@@ -104,21 +104,21 @@ describe('web host', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const api = createWebPywebviewApi(recorder().emit);
 
-    await api.save_settings!(' AIzaSyMain12345678901234567 ', ['AIzaSyBackup1234567890123456', ''], 'gemini-3.8-flash');
+    await api.save_settings!(' AIzaSyMain12345678901234567 ', ['AIzaSyBackup1234567890123456', ''], 'gemini-4-hydrogen');
     expect(localStorage.getItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1)).toBe('AIzaSyMain12345678901234567\nAIzaSyBackup1234567890123456');
     expect(await api.load_settings!()).toMatchObject({
       api_key: 'AIzaSyMain12345678901234567',
       fallback_keys: ['AIzaSyBackup1234567890123456'],
-      preferred_model: 'gemini-3.8-flash',
+      preferred_model: 'gemini-4-hydrogen',
     });
 
     // null keeps what is saved, like the desktop contract.
-    await api.save_settings!(null, null, 'gemini-3.8-flash');
+    await api.save_settings!(null, null, 'gemini-4-hydrogen');
     expect((await api.load_settings!()).fallback_keys).toEqual(['AIzaSyBackup1234567890123456']);
 
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    await api.save_settings!('', [], 'gemini-3.8-flash');
+    await api.save_settings!('', [], 'gemini-4-hydrogen');
     expect(localStorage.getItem(STORAGE_KEYS.WEB_GEMINI_KEYS_V1)).toBeNull();
     fetchSpy.mockRestore();
   });
@@ -233,11 +233,11 @@ describe('web host', () => {
   });
 
   it('modelMissingRetryMessage: names the key to replace, never another model, since a retry keeps the session model', () => {
-    const main = modelMissingRetryMessage(1, 'gemini-3.8-flash');
-    expect(main).toBe('La chiave principale non può usare Gemini 3.8 Flash, il modello di questa sbobina: sostituiscila nelle impostazioni con una chiave che possa usarlo.');
+    const main = modelMissingRetryMessage(1, 'gemini-4-hydrogen');
+    expect(main).toBe('La chiave principale non può usare Gemini 4 Hydrogen, il modello di questa sbobina: sostituiscila nelle impostazioni con una chiave che possa usarlo.');
     expect(main).not.toContain('scegli un altro modello');
-    expect(modelMissingRetryMessage(2, 'gemini-3.8-flash')).toBe(
-      'La chiave di riserva 2 non può usare Gemini 3.8 Flash e la quota della chiave principale è esaurita: riprova domani o sostituisci la chiave di riserva nelle impostazioni.',
+    expect(modelMissingRetryMessage(2, 'gemini-4-hydrogen')).toBe(
+      'La chiave di riserva 2 non può usare Gemini 4 Hydrogen e la quota della chiave principale è esaurita: riprova domani o sostituisci la chiave di riserva nelle impostazioni.',
     );
   });
 });

@@ -89,6 +89,12 @@ describe('QueuePage Component', () => {
     expect(screen.getByText(/Connessione in corso/i)).toBeTruthy();
   });
 
+  it('shows the waiting mascot (coffee pause) while connecting', () => {
+    render(<QueuePage {...defaultProps} auth={{ ...defaultProps.auth, apiReady: false }} />);
+    const svg = screen.getByTestId('connecting-mascot').querySelector('.mascot-svg')!;
+    expect(svg.classList.contains('mascot-mood-waiting')).toBe(true);
+  });
+
   it('renders SetupPage when in setup mode', async () => {
     render(
       <QueuePage
