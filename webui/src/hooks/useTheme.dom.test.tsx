@@ -15,9 +15,15 @@ afterEach(() => {
 });
 
 describe('useTheme', () => {
-  it('defaults to dark mode', () => {
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.themeMode).toBe('dark');
+  // jsdom has matchMedia since 31.1 (never matching): take it away to test the browser without one.
+  it('defaults to dark mode without matchMedia', () => {
+    vi.stubGlobal('matchMedia', undefined);
+    try {
+      const { result } = renderHook(() => useTheme());
+      expect(result.current.themeMode).toBe('dark');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('restores persisted light theme from localStorage', async () => {
