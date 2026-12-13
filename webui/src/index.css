@@ -7468,8 +7468,9 @@ svg.lucide-cloud {
 
   /* The bar's flex items are the tooltip anchors around the buttons, not the buttons: each anchor
      takes an equal share and centres a button of one width, so the green active/hover box is the
-     same size whatever the label. 72px holds "Impostazioni" (68px at 11px semibold) with 2px a
-     side, and five of them fit a 360px screen because the bar has no side padding. */
+     same size whatever the label. The label gets all 72px: "Impostazioni" is 67.9px at 11px
+     semibold in Chromium on Windows and a little wider on Linux/Android, so side padding cut it.
+     Five of them fit a 360px screen because the bar has no side padding. */
   .app-sidebar .sidebar-tooltip-anchor {
     flex: 1 1 0;
     min-width: 0;
@@ -7484,7 +7485,7 @@ svg.lucide-cloud {
     height: 48px !important;
     flex-direction: column;
     gap: 3px;
-    padding: 4px 2px;
+    padding: 4px 0;
   }
 
   .app-sidebar .sidebar-phone-label {
