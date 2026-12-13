@@ -182,10 +182,13 @@ describe('BrandLogo', () => {
     dispatchAnimationEnd(svg.querySelector('.mascot-sombrero')!, 'mascot-hat-flip');
     expect(button.classList.contains('is-hat-flip')).toBe(false);
 
-    // 4th click: refreshing gin tonic sip (keeps cocktail in hand, clears on mascot-click-sip)
+    // 4th click: refreshing gin tonic sip (keeps cocktail in hand, in front of the face, clears on mascot-click-sip)
     fireEvent.click(button);
     expect(button.classList.contains('is-sipping')).toBe(true);
-    expect(screen.getByTestId('mascot-prop-cocktail')).toBeTruthy();
+    const cocktailProp = screen.getByTestId('mascot-prop-cocktail');
+    expect(cocktailProp).toBeTruthy();
+    expect(cocktailProp.querySelector('.mascot-gin-liquid')).toBeTruthy();
+    expect(svg.querySelector('.mascot-face')!.compareDocumentPosition(cocktailProp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByTestId('mascot-prop-coffee')).toBeNull();
     dispatchAnimationEnd(svg.querySelector('.mascot-arm-right')!, 'mascot-click-sip');
     expect(button.classList.contains('is-sipping')).toBe(false);

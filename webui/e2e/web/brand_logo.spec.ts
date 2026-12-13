@@ -62,6 +62,13 @@ test('changing the system preference does not disable logo gestures', async ({ p
   await expect(logo).not.toHaveCSS('transform', 'none');
   await expect(image).toHaveCSS('transform', 'none');
   await logo.click();
-  await expect(image).not.toHaveCSS('transform', 'none');
+  // The second home click is the fiesta: its dance is a CSS animation on the body stage,
+  // so the gesture is checked there rather than on the outer svg.
+  const bodyStage = logo.locator('.mascot-body-stage');
+  await expect(logo).toHaveClass(/\bis-fiesta\b/);
+  await expect(bodyStage).toHaveCSS('animation-name', 'mascot-fiesta-dance');
+  await expect(bodyStage).not.toHaveCSS('transform', 'none');
   await expect(image).toHaveCSS('opacity', '1');
+  await expect(logo).not.toHaveClass(/\bis-fiesta\b/);
+  await expect(bodyStage).toHaveCSS('transform', 'none');
 });

@@ -1068,5 +1068,36 @@ describe('app surfaces', () => {
       expect(clicked, `${mood} ${part} after a click`).toBeDefined();
       expect(clicked!.at).toBeGreaterThan(lastOffset);
     }
+
+    // Every is-sipping sub-animation must finish on or before mascot-click-sip, which clears the class.
+    const sipRules = rules.filter(({ selector, body }) =>
+      selector.startsWith('.brand-logo.is-sipping ') && body.includes('animation:'));
+    const sipEndMs = (body: string) => {
+      const times = [...body.matchAll(/(\d+(?:\.\d+)?)(m?s)\b/g)].map(match =>
+        Number(match[1]) * (match[2] === 's' ? 1000 : 1));
+      return (times[0] ?? 0) + (times[1] ?? 0);
+    };
+    const sipMain = sipRules.find(({ selector }) => selector === '.brand-logo.is-sipping .mascot-arm-right');
+    expect(sipMain).toBeDefined();
+    const sipMainEnd = sipEndMs(sipMain!.body);
+    expect(sipMainEnd).toBeGreaterThan(0);
+    for (const { selector, body } of sipRules) {
+      expect(sipEndMs(body), selector).toBeLessThanOrEqual(sipMainEnd);
+    }
+
+    // Hat-shadow lift durations match each click animation's own hat duration (no 920ms drift on fiesta/ole),
+    // and celebrate hides its shadow while airborne without double-hopping inside BrandLogo.
+    const ruleDuration = (selector: string) => {
+      const rule = rules.find(r => r.selector === selector && r.body.includes('animation:'));
+      expect(rule, selector).toBeDefined();
+      return sipEndMs(rule!.body);
+    };
+    expect(ruleDuration('.brand-logo.is-waving .mascot-hat-shadow')).toBe(ruleDuration('.brand-logo.is-waving .mascot-sombrero'));
+    expect(ruleDuration('.mascot-mood-greet .mascot-hat-shadow')).toBe(ruleDuration('.mascot-mood-greet .mascot-sombrero'));
+    expect(ruleDuration('.mascot-svg.is-reacting .mascot-hat-shadow')).toBe(ruleDuration('.mascot-svg.is-reacting .mascot-sombrero'));
+    expect(ruleDuration('.brand-logo.is-fiesta .mascot-hat-shadow')).toBe(ruleDuration('.brand-logo.is-fiesta .mascot-sombrero'));
+    expect(ruleDuration('.brand-logo.is-ole .mascot-hat-shadow')).toBe(ruleDuration('.brand-logo.is-ole .mascot-sombrero'));
+    expect(ruleDuration('.mascot-mood-celebrate .mascot-hat-shadow')).toBe(ruleDuration('.mascot-mood-celebrate .mascot-sombrero'));
+    expect(mascot).toMatch(/\.brand-logo\s+\.mascot-mood-celebrate\s+\.mascot-body-stage\s*\{\s*animation:\s*none;/);
   });
 });

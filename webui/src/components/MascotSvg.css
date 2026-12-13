@@ -1,5 +1,5 @@
 .mascot-svg {
-  --mascot-steam: #a8a299;
+  --mascot-steam: #8c8478;
   display: block;
   width: 100%;
   height: 100%;
@@ -25,6 +25,10 @@
 
 .mascot-sombrero-flip-under {
   opacity: 0;
+}
+
+.mascot-hat-shadow {
+  transform-origin: 112px 58px;
 }
 
 .mascot-crown-hair {
@@ -68,6 +72,10 @@
   transform-origin: 192px 140px;
 }
 
+.mascot-gin-liquid {
+  transform-origin: 191.5px 112px;
+}
+
 .mascot-lime {
   transform-origin: 210px 99px;
   transition: transform 220ms var(--ease-out);
@@ -88,7 +96,7 @@
 }
 
 .mascot-sparkle-1 {
-  transform-origin: 154px 77px;
+  transform-origin: 168px 72px;
 }
 
 .mascot-sparkle-2 {
@@ -124,7 +132,6 @@
 .brand-logo.is-toasting .mascot-smile-rest,
 .brand-logo.is-fiesta .mascot-smile-rest,
 .brand-logo.is-hat-flip .mascot-smile-rest,
-.brand-logo.is-sipping .mascot-smile-rest,
 .brand-logo.is-ole .mascot-smile-rest {
   opacity: 0;
 }
@@ -135,7 +142,6 @@
 .brand-logo.is-toasting .mascot-smile-open,
 .brand-logo.is-fiesta .mascot-smile-open,
 .brand-logo.is-hat-flip .mascot-smile-open,
-.brand-logo.is-sipping .mascot-smile-open,
 .brand-logo.is-ole .mascot-smile-open {
   opacity: 1;
 }
@@ -151,7 +157,7 @@
   transform: scale(0.3);
 }
 
-.mascot-toast-sparkle-1 { transform-origin: 174px 80px; }
+.mascot-toast-sparkle-1 { transform-origin: 182px 71px; }
 .mascot-toast-sparkle-2 { transform-origin: 225px 74px; }
 .mascot-toast-sparkle-3 { transform-origin: 194px 76px; }
 .mascot-toast-sparkle-4 { transform-origin: 206px 66px; }
@@ -165,7 +171,7 @@
 /* The waving hand is the logo's greeting: a one-shot keyframe, not a static pose.
    has-clicked keeps it from replaying once a click reaction ends while still hovered. */
 .brand-logo:focus-visible:where(:not(.has-clicked)) .mascot-arm-left {
-  animation: mascot-hover-wave 820ms var(--ease-out) 1;
+  animation: mascot-hover-wave 820ms ease-in-out 1;
 }
 
 .brand-logo:focus-visible .mascot-arm-right {
@@ -182,11 +188,15 @@
 
 /* Variant 2: jaunty sombrero tip + friendly bow */
 .brand-logo[data-hover-variant="hat-tip"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-sombrero {
-  animation: mascot-hover-hat-tip 780ms var(--ease-out) 1 forwards;
+  animation: mascot-hover-hat-tip 780ms ease-in-out 1 forwards;
+}
+
+.brand-logo[data-hover-variant="hat-tip"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-hat-shadow {
+  animation: mascot-hover-hat-tip-shadow 780ms ease-in-out 1 forwards;
 }
 
 .brand-logo[data-hover-variant="hat-tip"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-body-stage {
-  animation: mascot-hover-bow 760ms var(--ease-out) 1;
+  animation: mascot-hover-bow 760ms ease-in-out 1;
 }
 
 .brand-logo[data-hover-variant="hat-tip"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-left {
@@ -216,7 +226,7 @@
 }
 
 .brand-logo[data-hover-variant="clink"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-right {
-  animation: mascot-hover-clink 760ms var(--ease-out) 1 forwards;
+  animation: mascot-hover-clink 760ms ease-in-out 1 forwards;
 }
 
 .brand-logo[data-hover-variant="clink"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-ice-1 {
@@ -245,7 +255,7 @@
 
 /* Variant 4: aviator shades dip + double lens glint + cool nod */
 .brand-logo[data-hover-variant="cool"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-shades {
-  animation: mascot-hover-shades-dip 740ms var(--ease-out) 1;
+  animation: mascot-hover-shades-dip 740ms ease-in-out 1;
 }
 
 .brand-logo[data-hover-variant="cool"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-shades-glint {
@@ -253,7 +263,7 @@
 }
 
 .brand-logo[data-hover-variant="cool"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-left {
-  animation: mascot-hover-cool-nod 680ms var(--ease-out) 1;
+  animation: mascot-hover-cool-nod 680ms ease-in-out 1;
 }
 
 .brand-logo[data-hover-variant="cool"]:focus-visible:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-right {
@@ -270,7 +280,7 @@
   }
 
   .brand-logo:hover:where(:not(.has-clicked)) .mascot-arm-left {
-    animation: mascot-hover-wave 820ms var(--ease-out) 1;
+    animation: mascot-hover-wave 820ms ease-in-out 1;
   }
 
   .brand-logo:hover .mascot-arm-right {
@@ -282,11 +292,15 @@
   }
 
   .brand-logo[data-hover-variant="hat-tip"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-sombrero {
-    animation: mascot-hover-hat-tip 780ms var(--ease-out) 1 forwards;
+    animation: mascot-hover-hat-tip 780ms ease-in-out 1 forwards;
+  }
+
+  .brand-logo[data-hover-variant="hat-tip"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-hat-shadow {
+    animation: mascot-hover-hat-tip-shadow 780ms ease-in-out 1 forwards;
   }
 
   .brand-logo[data-hover-variant="hat-tip"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-body-stage {
-    animation: mascot-hover-bow 760ms var(--ease-out) 1;
+    animation: mascot-hover-bow 760ms ease-in-out 1;
   }
 
   .brand-logo[data-hover-variant="hat-tip"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-left {
@@ -315,7 +329,7 @@
   }
 
   .brand-logo[data-hover-variant="clink"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-right {
-    animation: mascot-hover-clink 760ms var(--ease-out) 1 forwards;
+    animation: mascot-hover-clink 760ms ease-in-out 1 forwards;
   }
 
   .brand-logo[data-hover-variant="clink"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-ice-1 {
@@ -343,7 +357,7 @@
   }
 
   .brand-logo[data-hover-variant="cool"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-shades {
-    animation: mascot-hover-shades-dip 740ms var(--ease-out) 1;
+    animation: mascot-hover-shades-dip 740ms ease-in-out 1;
   }
 
   .brand-logo[data-hover-variant="cool"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-shades-glint {
@@ -351,7 +365,7 @@
   }
 
   .brand-logo[data-hover-variant="cool"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-left {
-    animation: mascot-hover-cool-nod 680ms var(--ease-out) 1;
+    animation: mascot-hover-cool-nod 680ms ease-in-out 1;
   }
 
   .brand-logo[data-hover-variant="cool"]:hover:where(:not(.has-clicked, .is-waving, .is-toasting, .is-fiesta, .is-hat-flip, .is-sipping, .is-ole)) .mascot-arm-right {
@@ -380,11 +394,15 @@
 
 /* ── Home arrival: friendly hand wave + jaunty hat-tip ────────────────────── */
 .brand-logo.is-waving .mascot-arm-left {
-  animation: mascot-home-wave 950ms var(--ease-out) 1;
+  animation: mascot-home-wave 950ms ease-in-out 1;
 }
 
 .brand-logo.is-waving .mascot-sombrero {
-  animation: mascot-home-hat-tip 950ms var(--ease-out) 1;
+  animation: mascot-home-hat-tip 950ms ease-in-out 1;
+}
+
+.brand-logo.is-waving .mascot-hat-shadow {
+  animation: mascot-home-hat-tip-shadow 950ms ease-in-out 1;
 }
 
 .brand-logo.is-waving .mascot-shades-glint {
@@ -393,15 +411,23 @@
 
 /* ── Home click Easter Egg #1: Hat-toss + Cocktail Cin-Cin + Sparkles ─────── */
 .brand-logo.is-toasting .mascot-arm-right {
-  animation: mascot-toast-raise 920ms var(--ease-out) 1;
+  animation: mascot-toast-raise 920ms ease-in-out 1;
 }
 
 .brand-logo.is-toasting .mascot-arm-left {
-  animation: mascot-toast-arm-left 920ms var(--ease-out) 1;
+  animation: mascot-toast-arm-left 920ms ease-in-out 1;
 }
 
 .brand-logo.is-toasting .mascot-sombrero {
-  animation: mascot-hat-toss 920ms var(--ease-out) 1;
+  animation: mascot-hat-toss 920ms ease-in-out 1;
+}
+
+.brand-logo.is-toasting .mascot-hat-shadow {
+  animation: mascot-hat-shadow-toss 920ms linear 1;
+}
+
+.brand-logo.is-toasting .mascot-crown-hair {
+  animation: mascot-hair-pop 920ms ease-in-out 1;
 }
 
 .brand-logo.is-toasting .mascot-ice-1 {
@@ -434,19 +460,27 @@
 
 /* ── Home click Easter Egg #2: Fiesta wiggle + Sombrero pop + Confetti puff ─ */
 .brand-logo.is-fiesta .mascot-body-stage {
-  animation: mascot-fiesta-dance 980ms var(--ease-out) 1;
+  animation: mascot-fiesta-dance 980ms ease-in-out 1;
 }
 
 .brand-logo.is-fiesta .mascot-sombrero {
-  animation: mascot-celebrate-hat 980ms var(--ease-out) 1;
+  animation: mascot-celebrate-hat 980ms ease-in-out 1;
+}
+
+.brand-logo.is-fiesta .mascot-hat-shadow {
+  animation: mascot-hat-shadow-celebrate 980ms linear 1;
+}
+
+.brand-logo.is-fiesta .mascot-crown-hair {
+  animation: mascot-hair-pop 980ms ease-in-out 1;
 }
 
 .brand-logo.is-fiesta .mascot-arm-left {
-  animation: mascot-fiesta-arm-left 980ms var(--ease-out) 1;
+  animation: mascot-fiesta-arm-left 980ms ease-in-out 1;
 }
 
 .brand-logo.is-fiesta .mascot-arm-right {
-  animation: mascot-fiesta-arm-right 980ms var(--ease-out) 1;
+  animation: mascot-fiesta-arm-right 980ms ease-in-out 1;
 }
 
 .brand-logo.is-fiesta .mascot-shades-glint {
@@ -465,99 +499,117 @@
 }
 
 .brand-logo.is-hat-flip .mascot-body-stage {
-  animation: mascot-hat-flip-body 920ms var(--ease-out) 1;
+  animation: mascot-hat-flip-body 920ms ease-in-out 1;
 }
 
 .brand-logo.is-hat-flip .mascot-face {
-  animation: mascot-hat-flip-face 920ms var(--ease-out) 1;
+  animation: mascot-hat-flip-face 920ms ease-in-out 1;
 }
 
 .brand-logo.is-hat-flip .mascot-arm-left {
-  animation: mascot-hat-flip-arm-left 920ms var(--ease-out) 1;
+  animation: mascot-hat-flip-arm-left 920ms ease-in-out 1;
 }
 
 .brand-logo.is-hat-flip .mascot-arm-right {
-  animation: mascot-hat-flip-arm-right 920ms var(--ease-out) 1;
+  animation: mascot-hat-flip-arm-right 920ms ease-in-out 1;
 }
 
 .brand-logo.is-hat-flip .mascot-shades-glint {
   animation: mascot-hat-flip-glint 700ms var(--ease-out) 140ms 1;
 }
 
-.brand-logo.is-hat-flip .mascot-hat-shadow,
-.brand-logo.is-toasting .mascot-hat-shadow,
-.brand-logo.is-fiesta .mascot-hat-shadow,
-.brand-logo.is-ole .mascot-hat-shadow {
-  animation: mascot-hat-shadow-lift 920ms var(--ease-out) 1;
+.brand-logo.is-hat-flip .mascot-hat-shadow {
+  animation: mascot-hat-shadow-lift 920ms linear 1;
 }
 
-.brand-logo.is-hat-flip .mascot-crown-hair,
-.brand-logo.is-toasting .mascot-crown-hair,
-.brand-logo.is-fiesta .mascot-crown-hair,
-.brand-logo.is-ole .mascot-crown-hair {
-  animation: mascot-hair-pop 920ms var(--ease-out) 1;
+.brand-logo.is-hat-flip .mascot-crown-hair {
+  animation: mascot-hair-pop 920ms ease-in-out 1;
 }
 
 /* ── Home click Easter Egg #4: Refreshing Gin Tonic Sip ───────────────────── */
 .brand-logo.is-sipping .mascot-arm-right {
-  animation: mascot-click-sip 1080ms var(--ease-out) 1;
+  animation: mascot-click-sip 1160ms ease-in-out 1;
+}
+
+.brand-logo.is-sipping .mascot-cocktail {
+  animation: mascot-click-sip-glass 1160ms ease-in-out 1;
+}
+
+.brand-logo.is-sipping .mascot-gin-liquid {
+  animation: mascot-click-sip-liquid 1160ms ease-in-out 1;
 }
 
 .brand-logo.is-sipping .mascot-sombrero {
-  animation: mascot-click-sip-hat 1080ms var(--ease-out) 1;
+  animation: mascot-click-sip-hat 1160ms ease-in-out 1;
 }
 
 .brand-logo.is-sipping .mascot-body-stage {
-  animation: mascot-click-sip-body 1080ms var(--ease-out) 1;
+  animation: mascot-click-sip-body 1160ms ease-in-out 1;
 }
 
 .brand-logo.is-sipping .mascot-arm-left {
-  animation: mascot-click-sip-arm-left 1080ms var(--ease-out) 1;
+  animation: mascot-click-sip-arm-left 1160ms ease-in-out 1;
+}
+
+.brand-logo.is-sipping .mascot-smile-rest {
+  animation: mascot-click-sip-smile-rest 1160ms linear 1;
+}
+
+.brand-logo.is-sipping .mascot-smile-open {
+  animation: mascot-click-sip-smile-open 1160ms linear 1;
 }
 
 .brand-logo.is-sipping .mascot-ice-1 {
-  animation: mascot-ice-clink-1 760ms ease-in-out 120ms 1;
+  animation: mascot-sip-ice-1 1160ms ease-in-out 1;
 }
 
 .brand-logo.is-sipping .mascot-ice-2 {
-  animation: mascot-ice-clink-2 760ms ease-in-out 170ms 1;
+  animation: mascot-sip-ice-2 1160ms ease-in-out 1;
 }
 
 .brand-logo.is-sipping .mascot-lime {
-  animation: mascot-hover-lime-wiggle 820ms var(--ease-out) 140ms 1;
+  animation: mascot-hover-lime-wiggle 440ms var(--ease-out) 700ms 1;
 }
 
 .brand-logo.is-sipping .mascot-toast-sparkle-1 {
-  animation: mascot-toast-pop 760ms var(--ease-out) 300ms 1;
+  animation: mascot-toast-pop 400ms var(--ease-out) 740ms 1;
 }
 
 .brand-logo.is-sipping .mascot-toast-sparkle-3 {
-  animation: mascot-toast-bubble 800ms ease-out 240ms 1;
+  animation: mascot-toast-bubble 400ms ease-out 750ms 1;
 }
 
 .brand-logo.is-sipping .mascot-shades-glint {
-  animation: mascot-sip-glint 680ms var(--ease-out) 240ms 1;
+  animation: mascot-sip-glint 480ms var(--ease-out) 660ms 1;
 }
 
 /* ── Home click Easter Egg #5: Super-Fiesta Olé (Double Hop + Lime Spin) ──── */
 .brand-logo.is-ole .mascot-body-stage {
-  animation: mascot-ole-dance 1040ms var(--ease-out) 1;
+  animation: mascot-ole-dance 1040ms ease-in-out 1;
 }
 
 .brand-logo.is-ole .mascot-sombrero {
-  animation: mascot-ole-hat 1040ms var(--ease-out) 1;
+  animation: mascot-ole-hat 1040ms ease-in-out 1;
+}
+
+.brand-logo.is-ole .mascot-hat-shadow {
+  animation: mascot-hat-shadow-ole 1040ms linear 1;
+}
+
+.brand-logo.is-ole .mascot-crown-hair {
+  animation: mascot-hair-pop-ole 1040ms ease-in-out 1;
 }
 
 .brand-logo.is-ole .mascot-arm-left {
-  animation: mascot-ole-arm-left 1040ms var(--ease-out) 1;
+  animation: mascot-ole-arm-left 1040ms ease-in-out 1;
 }
 
 .brand-logo.is-ole .mascot-arm-right {
-  animation: mascot-ole-arm-right 1040ms var(--ease-out) 1;
+  animation: mascot-ole-arm-right 1040ms ease-in-out 1;
 }
 
 .brand-logo.is-ole .mascot-lime {
-  animation: mascot-ole-lime 920ms var(--ease-out) 1;
+  animation: mascot-ole-lime 780ms ease-in-out 1;
 }
 
 .brand-logo.is-ole .mascot-ice-1 {
@@ -590,11 +642,15 @@
 
 /* ── Alert & notice moods (banners & modals — one-shot entrance, then calm) ─ */
 .mascot-mood-greet .mascot-arm-left {
-  animation: mascot-home-wave 950ms var(--ease-out) 1;
+  animation: mascot-home-wave 950ms ease-in-out 1;
 }
 
 .mascot-mood-greet .mascot-sombrero {
-  animation: mascot-home-hat-tip 950ms var(--ease-out) 1;
+  animation: mascot-home-hat-tip 950ms ease-in-out 1;
+}
+
+.mascot-mood-greet .mascot-hat-shadow {
+  animation: mascot-home-hat-tip-shadow 950ms ease-in-out 1;
 }
 
 .mascot-mood-greet .mascot-shades-glint {
@@ -641,11 +697,15 @@
 
 /* ── Active hop reaction (default greet / welcome / celebrate in BrandLogo) ─ */
 .mascot-svg.is-reacting .mascot-sombrero {
-  animation: mascot-hat-pop 620ms var(--ease-out) 1;
+  animation: mascot-hat-pop 620ms ease-in-out 1;
+}
+
+.mascot-svg.is-reacting .mascot-hat-shadow {
+  animation: mascot-hat-pop-shadow 620ms ease-in-out 1;
 }
 
 .mascot-svg.is-reacting .mascot-arm-right {
-  animation: mascot-cheers-pop 620ms var(--ease-out) 1;
+  animation: mascot-cheers-pop 620ms ease-in-out 1;
 }
 
 .mascot-svg.is-reacting .mascot-shades-glint {
@@ -790,19 +850,32 @@
 
 /* ── Phase 3: Celebratory completion (cocktail returns + confetti burst!) ─── */
 .mascot-mood-celebrate .mascot-body-stage {
-  animation: mascot-celebrate-body 950ms var(--ease-out) 1;
+  animation: mascot-celebrate-body 950ms ease-in-out 1;
+}
+
+/* Inside BrandLogo, Motion drives the outer celebratory hop so the body does not double-hop. */
+.brand-logo .mascot-mood-celebrate .mascot-body-stage {
+  animation: none;
 }
 
 .mascot-mood-celebrate .mascot-sombrero {
-  animation: mascot-celebrate-hat 950ms var(--ease-out) 1;
+  animation: mascot-celebrate-hat 950ms ease-in-out 1;
+}
+
+.mascot-mood-celebrate .mascot-hat-shadow {
+  animation: mascot-hat-shadow-celebrate 950ms linear 1;
+}
+
+.mascot-mood-celebrate .mascot-crown-hair {
+  animation: mascot-hair-pop 950ms ease-in-out 1;
 }
 
 .mascot-mood-celebrate .mascot-arm-right {
-  animation: mascot-celebrate-cheers 950ms var(--ease-out) 1;
+  animation: mascot-celebrate-cheers 950ms ease-in-out 1;
 }
 
 .mascot-mood-celebrate .mascot-arm-left {
-  animation: mascot-celebrate-arm-left 950ms var(--ease-out) 1;
+  animation: mascot-celebrate-arm-left 950ms ease-in-out 1;
 }
 
 .mascot-mood-celebrate .mascot-shades-glint {
@@ -859,10 +932,51 @@
 }
 
 @keyframes mascot-hat-shadow-lift {
-  0% { opacity: 0.62; }
-  18% { opacity: 0; }
-  72% { opacity: 0; }
-  100% { opacity: 0.62; }
+  0%, 10% { opacity: 0.62; }
+  16%, 72% { opacity: 0; }
+  78%, 100% { opacity: 0.62; }
+}
+
+@keyframes mascot-hat-shadow-toss {
+  0%, 14% { opacity: 0.62; }
+  22%, 64% { opacity: 0; }
+  74%, 100% { opacity: 0.62; }
+}
+
+@keyframes mascot-hat-shadow-celebrate {
+  0%, 14% { opacity: 0.62; }
+  22%, 54% { opacity: 0; }
+  62%, 100% { opacity: 0.62; }
+}
+
+@keyframes mascot-hat-shadow-ole {
+  0%, 12% { opacity: 0.62; }
+  20%, 40% { opacity: 0; }
+  47%, 55% { opacity: 0.62; }
+  62%, 78% { opacity: 0; }
+  86%, 100% { opacity: 0.62; }
+}
+
+@keyframes mascot-hover-hat-tip-shadow {
+  0% { opacity: 0.62; transform: translateY(0); }
+  28% { opacity: 0; transform: translateY(-5px); }
+  62% { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 0.32; transform: translateY(-3px); }
+}
+
+@keyframes mascot-home-hat-tip-shadow {
+  0% { opacity: 0.62; transform: translateY(0); }
+  22% { opacity: 0; transform: translateY(-4px); }
+  62% { opacity: 0; transform: translateY(-3px); }
+  84%, 100% { opacity: 0.62; transform: translateY(0); }
+}
+
+@keyframes mascot-hat-pop-shadow {
+  0% { opacity: 0.62; transform: translateY(0); }
+  28% { opacity: 0; transform: translateY(-4px); }
+  58% { opacity: 0.62; transform: translateY(0); }
+  80% { opacity: 0.3; transform: translateY(-1.5px); }
+  100% { opacity: 0.62; transform: translateY(0); }
 }
 
 @keyframes mascot-hat-flip-under {
@@ -872,10 +986,19 @@
 }
 
 @keyframes mascot-hair-pop {
-  0% { transform: scaleY(0.70) scaleX(1.08); }
-  22% { transform: scaleY(1.16) scaleX(0.94); }
+  0%, 12% { transform: scaleY(0.70) scaleX(1.08); }
+  24% { transform: scaleY(1.16) scaleX(0.94); }
   46% { transform: scaleY(1) scaleX(1); }
   78% { transform: scaleY(0.84) scaleX(1.06); }
+  100% { transform: scaleY(1) scaleX(1); }
+}
+
+@keyframes mascot-hair-pop-ole {
+  0%, 12% { transform: scaleY(0.70) scaleX(1.08); }
+  26% { transform: scaleY(1.16) scaleX(0.94); }
+  48% { transform: scaleY(0.76) scaleX(1.06); }
+  66% { transform: scaleY(1.14) scaleX(0.95); }
+  86% { transform: scaleY(0.84) scaleX(1.05); }
   100% { transform: scaleY(1) scaleX(1); }
 }
 
@@ -976,23 +1099,23 @@
     animation-timing-function: linear;
   }
   21% {
-    transform: translateY(-23px) rotate(-62deg);
+    transform: translateY(-30px) rotate(-62deg);
     animation-timing-function: linear;
   }
   32% {
-    transform: translateY(-39px) rotate(-124deg);
+    transform: translateY(-45px) rotate(-124deg);
     animation-timing-function: linear;
   }
   44% {
-    transform: translateY(-46px) rotate(-186deg);
+    transform: translateY(-52px) rotate(-186deg);
     animation-timing-function: linear;
   }
   56% {
-    transform: translateY(-39px) rotate(-248deg);
+    transform: translateY(-45px) rotate(-248deg);
     animation-timing-function: linear;
   }
   67% {
-    transform: translateY(-23px) rotate(-308deg);
+    transform: translateY(-30px) rotate(-308deg);
     animation-timing-function: linear;
   }
   78% {
@@ -1039,41 +1162,130 @@
 
 @keyframes mascot-click-sip {
   0% { transform: translate(0, 0) rotate(0deg); }
-  14% { transform: translate(0, 2px) rotate(3deg); }
-  38% { transform: translate(-6px, -10px) rotate(-24deg); }
-  66% { transform: translate(-5px, -9px) rotate(-22deg); }
-  86% { transform: translate(0, 1.5px) rotate(2deg); }
+  12% { transform: translate(0, 1.5px) rotate(2.5deg); }
+  36% { transform: translate(-6px, 3px) rotate(-12deg); }
+  52% { transform: translate(-7px, 2px) rotate(-14deg); }
+  64% { transform: translate(-6px, 3px) rotate(-12deg); }
+  86% {
+    transform: translate(0, 1.5px) rotate(2deg);
+    animation-timing-function: var(--ease-out);
+  }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes mascot-click-sip-glass {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(0, 1px) rotate(3deg); }
+  36% { transform: translate(-14px, 7px) rotate(-36deg); }
+  52% { transform: translate(-15px, 6px) rotate(-42deg); }
+  64% { transform: translate(-14px, 7px) rotate(-36deg); }
+  86% {
+    transform: translate(0, 1px) rotate(2.5deg);
+    animation-timing-function: var(--ease-out);
+  }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes mascot-click-sip-liquid {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(0, 0) rotate(-3deg); }
+  36% { transform: translate(-2px, 2px) rotate(28deg); }
+  52% { transform: translate(-3px, 5px) rotate(34deg); }
+  64% { transform: translate(-2px, 4.5px) rotate(28deg); }
+  84% {
+    transform: translate(0, 1px) rotate(-5deg);
+    animation-timing-function: var(--ease-out);
+  }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes mascot-sip-ice-1 {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(0.5px, 0.5px) rotate(-3deg); }
+  36% { transform: translate(-2px, -3px) rotate(18deg); }
+  52% { transform: translate(-3px, -4px) rotate(24deg); }
+  64% { transform: translate(-2px, -2.5px) rotate(16deg); }
+  84% {
+    transform: translate(1.5px, 1px) rotate(-7deg);
+    animation-timing-function: var(--ease-out);
+  }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes mascot-sip-ice-2 {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(0.5px, 0.5px) rotate(-2deg); }
+  36% { transform: translate(-3px, -2px) rotate(14deg); }
+  52% { transform: translate(-4px, -3.5px) rotate(20deg); }
+  64% { transform: translate(-2.5px, -2px) rotate(12deg); }
+  84% {
+    transform: translate(1px, 1.5px) rotate(-6deg);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 
 @keyframes mascot-click-sip-hat {
   0% { transform: translateY(0) rotate(0deg); }
-  32% { transform: translateY(-3.5px) rotate(-7deg); }
-  66% { transform: translateY(-2.5px) rotate(-5.5deg); }
+  12% { transform: translateY(0.5px) rotate(1deg); }
+  36% { transform: translateY(-2px) rotate(-4.5deg); }
+  52% { transform: translateY(-2.5px) rotate(-6deg); }
+  64% { transform: translateY(-2px) rotate(-4.5deg); }
+  84% {
+    transform: translateY(-3px) rotate(1.5deg);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: translateY(0) rotate(0deg); }
 }
 
 @keyframes mascot-click-sip-body {
   0% { transform: translateY(0) rotate(0deg); }
-  34% { transform: translateY(-1.5px) rotate(-3.5deg); }
-  66% { transform: translateY(-1px) rotate(-2.5deg); }
+  12% { transform: translateY(1px) rotate(1deg); }
+  36% { transform: translateY(0.5px) rotate(-4.5deg); }
+  52% { transform: translateY(0px) rotate(-5.5deg); }
+  64% { transform: translateY(0.5px) rotate(-4deg); }
+  84% {
+    transform: translateY(-1.5px) rotate(1.2deg);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: translateY(0) rotate(0deg); }
 }
 
 @keyframes mascot-click-sip-arm-left {
   0% { transform: rotate(0deg); }
-  34% { transform: rotate(8deg); }
-  68% { transform: rotate(6deg); }
+  12% { transform: rotate(-2deg); }
+  36% { transform: rotate(6.5deg); }
+  52% { transform: rotate(8deg); }
+  64% { transform: rotate(6deg); }
+  84% {
+    transform: rotate(-2deg);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: rotate(0deg); }
+}
+
+@keyframes mascot-click-sip-smile-rest {
+  0%, 42% { opacity: 1; }
+  50%, 88% { opacity: 0; }
+  98%, 100% { opacity: 1; }
+}
+
+@keyframes mascot-click-sip-smile-open {
+  0%, 42% { opacity: 0; }
+  50%, 88% { opacity: 1; }
+  98%, 100% { opacity: 0; }
 }
 
 @keyframes mascot-ole-dance {
   0% { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
   12% { transform: translateY(2.5px) rotate(-4deg) scaleX(1.08) scaleY(0.91); }
-  28% { transform: translateY(-15px) rotate(6deg) scaleX(0.94) scaleY(1.07); }
-  46% { transform: translateY(1px) rotate(-5deg) scaleX(1.05) scaleY(0.94); }
-  64% { transform: translateY(-11px) rotate(5deg) scaleX(0.96) scaleY(1.05); }
-  82% { transform: translateY(1px) rotate(-2deg) scaleX(1.02) scaleY(0.98); }
+  28% { transform: translateY(-18px) rotate(7deg) scaleX(0.94) scaleY(1.07); }
+  46% { transform: translateY(1.5px) rotate(-5.5deg) scaleX(1.06) scaleY(0.93); }
+  64% { transform: translateY(-12px) rotate(5.5deg) scaleX(0.96) scaleY(1.05); }
+  84% {
+    transform: translateY(1.5px) rotate(-2deg) scaleX(1.02) scaleY(0.98);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
 }
 
@@ -1209,10 +1421,13 @@
 
 @keyframes mascot-fiesta-dance {
   0% { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
-  14% { transform: translateY(2px) rotate(-4deg) scaleX(1.07) scaleY(0.92); }
-  32% { transform: translateY(-12px) rotate(6deg) scaleX(0.95) scaleY(1.06); }
-  52% { transform: translateY(-3px) rotate(-7deg) scaleX(1.03) scaleY(0.97); }
-  72% { transform: translateY(-7px) rotate(4deg) scaleX(0.98) scaleY(1.03); }
+  14% { transform: translateY(2.5px) rotate(-4.5deg) scaleX(1.07) scaleY(0.92); }
+  32% { transform: translateY(-16px) rotate(6.5deg) scaleX(0.95) scaleY(1.06); }
+  52% { transform: translateY(-2px) rotate(-7deg) scaleX(1.04) scaleY(0.96); }
+  72% {
+    transform: translateY(-8px) rotate(4.5deg) scaleX(0.98) scaleY(1.03);
+    animation-timing-function: var(--ease-out);
+  }
   100% { transform: translateY(0) rotate(0deg) scaleX(1) scaleY(1); }
 }
 
