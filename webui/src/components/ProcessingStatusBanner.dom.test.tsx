@@ -544,7 +544,7 @@ describe('ProcessingStatusBanner', () => {
     // The sheen was drawn on the whole track: at 12% it spent most of each pass over work not yet done.
     // jsdom computes no pseudo-element styles: the stylesheet is the contract.
     const css = readFileSync(resolve(import.meta.dirname, '../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const block = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.:]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+    const block = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
     expect(block('.phase-track-fill')).toMatch(/overflow:\s*hidden;/);
     // The sheen rides the gradient overlay, which is scaled from the leading edge to the work done:
     // on the track-wide fill a 40% sheen flashed over the whole track at low progress.
