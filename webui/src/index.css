@@ -2577,31 +2577,6 @@ button {
   background: var(--progress-bg);
 }
 
-/* While the first block runs (0%), a quiet pulse anchored at the origin shows the run is alive
-   without crossing the empty track or faking progress. */
-.phase-track-pulse-wrap {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.phase-track-pulse {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 24px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-gradient-end);
-  transform-origin: left center;
-  animation: processing-origin-pulse var(--processing-beat, 2.8s) ease-in-out infinite;
-}
-
-@keyframes processing-origin-pulse {
-  0%, 100% { opacity: 0.22; transform: scaleX(0.75); }
-  50% { opacity: 0.65; transform: scaleX(1); }
-}
-
 /* The fill clips its own sheen and edge light, so the light only ever crosses work already done. */
 .phase-track-fill {
   position: relative;
