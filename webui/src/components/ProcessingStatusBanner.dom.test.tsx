@@ -562,28 +562,23 @@ describe('ProcessingStatusBanner', () => {
     expect(block('.phase-track-fill-gradient')).toMatch(/transition:\s*opacity /);
   });
 
-  it('shows a quiet origin pulse at 0% while live, and hides it once work advances or pauses', async () => {
-    const props = {
-      appState: 'processing' as const,
-      currentModel: 'gemini-2.5-flash',
-      workTotals: { chunks: 6, macro: 3, audioSec: 3600 },
-      currentFileIndex: 0,
-      currentBatchTotal: 1,
-      currentFileName: 'lesson.mp3',
-    };
-    const { rerender } = render(
-      <ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 1/6)" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />,
+  it('keeps the track cleanly empty at 0% instead of pulsing a partial bar', () => {
+    render(
+      <ProcessingStatusBanner
+        appState="processing"
+        currentPhase="Fase 1/2: trascrizione (chunk 1/6)"
+        currentModel="gemini-2.5-flash"
+        activeProgress={0}
+        workDone={{ chunks: 0, macro: 0, audioSec: 0 }}
+        workTotals={{ chunks: 6, macro: 3, audioSec: 3600 }}
+        currentFileIndex={0}
+        currentBatchTotal={1}
+        currentFileName="lesson.mp3"
+      />,
     );
-    expect(screen.getByTestId('phase-track-pulse')).toBeTruthy();
-
-    rerender(
-      <ProcessingStatusBanner {...props} currentPhase="Server Gemini occupato (503). Nuovo tentativo tra 20s" activeProgress={0} workDone={{ chunks: 0, macro: 0, audioSec: 0 }} />,
-    );
-    await waitFor(() => expect(screen.queryByTestId('phase-track-pulse')).toBeNull());
-
-    rerender(
-      <ProcessingStatusBanner {...props} currentPhase="Fase 1/2: trascrizione (chunk 2/6)" activeProgress={12} workDone={{ chunks: 1, macro: 0, audioSec: 600 }} />,
-    );
+    const track = screen.getByTestId('phase-track');
+    expect(track.children).toHaveLength(1);
+    expect(readFillPercent(screen.getByTestId('phase-track-fill'))).toBe(0);
     expect(screen.queryByTestId('phase-track-pulse')).toBeNull();
   });
 

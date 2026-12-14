@@ -747,21 +747,6 @@ export const ProcessingStatusBanner = memo(function ProcessingStatusBanner({
             data-testid="phase-track"
             data-phase={barPhase}
           >
-            <AnimatePresence initial={false}>
-              {isLive && barFraction === 0 && (
-                <motion.span
-                  key="origin-pulse"
-                  className="phase-track-pulse-wrap"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: enterTransition(DURATION.fast) }}
-                  exit={{ opacity: 0, transition: exitTransition }}
-                  aria-hidden="true"
-                  data-testid="phase-track-pulse"
-                >
-                  <span className="phase-track-pulse" />
-                </motion.span>
-              )}
-            </AnimatePresence>
             {/* Animated on the compositor via translateX instead of width: zero layout work per
                 spring frame, the rounded leading cap never squashes, and the sheen/edge light
                 stay clipped inside the filled work. The fill is as wide as the track, so its
