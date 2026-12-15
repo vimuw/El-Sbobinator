@@ -59,6 +59,7 @@ pnpm-debug.log*
 /.agents/
 /.agent/
 /.claude/
+/.codex/
 /.impeccable/
 /plans/
 /PRODUCT.md
